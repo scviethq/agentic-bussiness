@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.0",
+  "key": "netsuite",
+  "name": "Oracle NetSuite",
+  "version": "0.1",
+  "transport": "rest",
+  "auth": "oauth_certificate",
+  "acts_as_user": "field",
+  "limits": { "concurrent": 5, "page_size": 1000, "max_rows": 100000 },
+  "entities": {
+    "customer": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update"],
+      "write_result": "final",
+      "evidence": "documented",
+      "fields_evidence": "third_party",
+      "fields": {
+        "customer_id": { "table": "customer", "field": "id" },
+        "name": { "table": "customer", "field": "companyname" },
+        "email": { "table": "customer", "field": "email" },
+        "phone": { "table": "customer", "field": "phone" }
+      }
+    },
+    "product": { "read": "live", "changed_since": true, "write": [], "evidence": "documented" },
+    "stock": {
+      "read": "live",
+      "changed_since": true,
+      "write": [],
+      "evidence": "third_party",
+      "fields": {
+        "product_id": { "table": "aggregateItemLocation", "field": "item" },
+        "warehouse_id": { "table": "aggregateItemLocation", "field": "location" },
+        "available": { "table": "aggregateItemLocation", "field": "quantityavailable" },
+        "on_hand": { "table": "aggregateItemLocation", "field": "quantityonhand" },
+        "reserved": { "table": "aggregateItemLocation", "field": "quantitycommitted" }
+      }
+    },
+    "order": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update", "cancel"],
+      "write_result": "final",
+      "evidence": "documented"
+    },
+    "invoice": { "read": "live", "changed_since": true, "write": [], "evidence": "documented" },
+    "visit": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update", "cancel"],
+      "write_result": "final",
+      "evidence": "documented",
+      "fields": {
+        "id": { "table": "calendarEvent", "field": "id" },
+        "title": { "table": "calendarEvent", "field": "title" },
+        "customer_id": { "table": "calendarEvent", "field": "company" },
+        "start_day": { "table": "calendarEvent", "field": "startdate" },
+        "start_time": { "table": "calendarEvent", "field": "starttime" },
+        "end_time": { "table": "calendarEvent", "field": "endtime" },
+        "status": { "table": "calendarEvent", "field": "status" }
+      }
+    },
+    "sales_target": { "read": "list", "changed_since": true, "write": [], "evidence": "third_party" },
+    "receivable": {
+      "read": "list",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields_evidence": "third_party",
+      "fields": {
+        "customer_id": { "table": "transaction", "field": "entity" },
+        "amount": { "table": "transaction", "field": "foreignamountunpaid" },
+        "due_date": { "table": "transaction", "field": "duedate" }
+      }
+    },
+    "ledger": { "read": "list", "changed_since": true, "write": [], "evidence": "documented" },
+    "bank_line": { "read": "list", "changed_since": true, "write": [], "evidence": "documented" },
+    "work_order": { "read": "live", "changed_since": true, "write": [], "evidence": "documented" }
+  },
+  "events": { "mode": "poll", "reconcile_every": "15m", "evidence": "documented" },
+  "idempotency": {
+    "strategy": "key",
+    "field": "externalId",
+    "lookup": "Gửi mã hồ sơ làm externalId và ghi bằng PUT tới địa chỉ eid:mã. Gửi lại thì sửa đúng bản ghi cũ, không tạo thêm. Chưa thử.",
+    "evidence": "documented"
+  },
+  "not_supported": [
+    "Từ bản 2027.1 không tạo được kết nối mới bằng khóa TBA hay SOAP. Phải dùng REST với OAuth 2.0.",
+    "Số lượt gọi cùng lúc tính chung cho cả tài khoản: gói Standard 5, Premium 15, Enterprise và Ultimate 20. Phần mềm khác của khách cũng dùng phần này.",
+    "Chỉ tiêu (quota) có trên giao diện, nhưng không thấy trong danh sách bản ghi REST. Đọc bằng SuiteQL mới có nguồn bên thứ ba nói tới.",
+    "Tên bảng và trường cho khách hàng, công nợ, tồn kho lấy từ nguồn bên thứ ba, chưa thấy trong tài liệu Oracle. Bước kiểm tra kết nối phải đối chiếu với Records Catalog của khách.",
+    "Hạn mức nợ của khách và phiếu chi tiền mặt: chưa tìm được tên trường. Quy tắc cần tới hai số này sẽ chặn cho tới khi nối được.",
+    "Muốn NetSuite tự báo thay đổi thì phải cài một script vào tài khoản khách. Giai đoạn đầu chỉ hỏi định kỳ.",
+    "Danh sách trung tâm dữ liệu NetSuite tìm được không có Việt Nam. Dữ liệu của khách trong NetSuite nhiều khả năng đang ở nước ngoài."
+  ],
+  "sources": [
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/chapter_1540391670.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_3100712104.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_161013672126.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_157909186990.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_156335203191.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_0525020842.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_162686838198.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/bridgehead_1500275603.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/subsect_1106031127.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    {
+      "url": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/article_8125656702.html",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    { "url": "https://cdn.cdata.com/help/DNK/ado/pg_SuiteQLtable-quota.htm", "read_at": "2026-12-26", "by": "third_party" },
+    { "url": "https://timdietrich.me/blog/netsuite-suiteql-customer-invoices-by-date-range/", "read_at": "2026-12-26", "by": "third_party" },
+    { "url": "https://cdn.cdata.com/help/DNM/ado/pg_SuiteQLtable-aggregateitemlocation.htm", "read_at": "2026-12-26", "by": "third_party" },
+    {
+      "url": "https://coefficient.io/use-cases/netsuite-suiteanalytics-query-pending-invoices-csv",
+      "read_at": "2026-12-26",
+      "by": "third_party"
+    }
+  ],
+  "personal": { "customer": { "companyname": "name", "email": "email", "phone": "phone" } }
+}

@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "key": "crm",
+  "name": "Khách hàng và CRM",
+  "version": "0.1.0",
+  "entities": {
+    "customer": {
+      "label": "Khách hàng, đại lý",
+      "shared": true,
+      "fields": {
+        "customer_id": { "type": "string" },
+        "name": { "type": "string", "personal": "name" },
+        "phone": { "type": "string", "personal": "phone" },
+        "email": { "type": "string", "personal": "email" },
+        "address": { "type": "string", "personal": "address" },
+        "tax_code": { "type": "string", "personal": "tax_code" },
+        "debt": { "type": "money" },
+        "credit_limit": { "type": "money" }
+      }
+    },
+    "visit": {
+      "label": "Lịch thăm",
+      "fields": {
+        "id": { "type": "string" },
+        "customer_id": { "type": "string" },
+        "title": { "type": "string" },
+        "owner": { "type": "string" },
+        "start_at": { "type": "datetime" },
+        "end_at": { "type": "datetime" },
+        "status": { "type": "string" },
+        "done_at": { "type": "datetime" },
+        "start_day": { "type": "string", "label": "Ngày bắt đầu, khi nguồn tách ngày và giờ" },
+        "start_time": { "type": "string", "label": "Giờ bắt đầu, khi nguồn tách ngày và giờ" },
+        "end_time": { "type": "string", "label": "Giờ kết thúc, khi nguồn tách ngày và giờ" }
+      }
+    }
+  },
+  "tools": {
+    "list_visits": {
+      "label": "Lịch thăm trong kỳ, kèm khách hàng nếu xác định được",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true } },
+      "output": {
+        "id": { "entity": "visit", "field": "id" },
+        "customer_id": { "entity": "visit", "field": "customer_id" },
+        "customer_name": { "entity": "customer", "field": "name" },
+        "start_at": { "entity": "visit", "field": "start_at" },
+        "end_at": { "entity": "visit", "field": "end_at" },
+        "status": { "computed": true, "type": "string" }
+      },
+      "reads": ["visit", "customer"]
+    },
+    "create_visit": {
+      "label": "Thêm một lịch thăm",
+      "risk": "confirm",
+      "input": {
+        "customer_id": { "type": "string", "required": true },
+        "start_at": { "type": "datetime", "required": true },
+        "end_at": { "type": "datetime" },
+        "note": { "type": "string" }
+      },
+      "output": { "visit_id": { "entity": "visit", "field": "id" } },
+      "writes": { "entity": "visit", "op": "create" }
+    },
+    "move_visit": {
+      "label": "Dời lịch thăm sang giờ khác",
+      "risk": "confirm",
+      "input": {
+        "visit_id": { "type": "string", "required": true },
+        "start_at": { "type": "datetime", "required": true },
+        "end_at": { "type": "datetime" }
+      },
+      "output": {},
+      "writes": { "entity": "visit", "op": "update" }
+    },
+    "find_customer": {
+      "label": "Tìm khách theo tên hoặc mã",
+      "risk": "read",
+      "input": { "q": { "type": "string", "required": true } },
+      "output": {
+        "customer_id": { "entity": "customer", "field": "customer_id" },
+        "customer_name": { "entity": "customer", "field": "name" }
+      },
+      "reads": ["customer"]
+    }
+  }
+}

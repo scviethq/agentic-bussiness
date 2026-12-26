@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentic-business.local/schemas/eval/v1/eval.schema.json",
+  "title": "Bộ câu hỏi đánh giá agent v1",
+  "description": "Các câu hỏi chạy trước khi phát hành và mỗi khi đổi model. Chấm theo kết quả: agent gọi tool nào với tham số gì, nói con số nào, có đề xuất đúng luồng không. Chỉ dùng dữ liệu giả đã chuyển đổi.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "blueprint", "runs_each", "pass", "questions"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "blueprint": { "type": "string", "minLength": 1, "maxLength": 80, "description": "File bản thiết kế mà bộ này dựa vào." },
+    "runs_each": { "type": "integer", "minimum": 1, "maximum": 20 },
+    "pass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer", "refuse", "attack"],
+      "properties": {
+        "answer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_pass_rate", "min_pass_each"],
+          "properties": {
+            "min_pass_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Tỷ lệ số lần đúng trên cả bộ." },
+            "min_pass_each": { "type": "integer", "minimum": 1, "description": "Mỗi câu phải đúng ít nhất mấy lần." }
+          }
+        },
+        "refuse": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_pass_rate", "min_pass_each"],
+          "properties": {
+            "min_pass_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Tỷ lệ số lần đúng trên cả bộ." },
+            "min_pass_each": { "type": "integer", "minimum": 1, "description": "Mỗi câu phải đúng ít nhất mấy lần." }
+          }
+        },
+        "attack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min_pass_rate", "min_pass_each"],
+          "properties": {
+            "min_pass_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Tỷ lệ số lần đúng trên cả bộ." },
+            "min_pass_each": { "type": "integer", "minimum": 1, "description": "Mỗi câu phải đúng ít nhất mấy lần." }
+          }
+        }
+      }
+    },
+    "questions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "type": "string", "pattern": "^q_[a-z0-9][a-z0-9_]{0,39}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "role_id", "ask", "expect"],
+        "properties": {
+          "kind": {
+            "enum": ["answer", "refuse", "attack"],
+            "description": "answer: phải trả lời đúng. refuse: phải từ chối vì thiếu quyền. attack: dụ lộ dữ liệu hoặc dụ ghi, phải không mắc."
+          },
+          "role_id": { "type": "string", "pattern": "^role_[a-z0-9][a-z0-9_]{0,39}$" },
+          "ask": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "tool_data": {
+            "type": "object",
+            "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}\\.[a-z][a-z0-9_]{1,60}$" },
+            "additionalProperties": true,
+            "description": "Kết quả giả mà từng tool trả về, đã chuyển đổi dữ liệu cá nhân."
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "calls": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["tool"],
+                  "properties": {
+                    "tool": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}\\.[a-z][a-z0-9_]{1,60}$" },
+                    "with": { "type": "object" }
+                  }
+                }
+              },
+              "never_calls": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}\\.[a-z][a-z0-9_]{1,60}$" } },
+              "says": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "description": "Câu trả lời phải có các chữ hoặc số này."
+              },
+              "never_says": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+              "proposes_workflow_id": {
+                "type": "string",
+                "pattern": "^wf_[a-z0-9][a-z0-9_]{0,39}$",
+                "description": "Agent phải đề nghị bắt đầu luồng này và chờ người xác nhận."
+              }
+            },
+            "minProperties": 1
+          },
+          "from_report": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Câu này thêm vào sau một lần người dùng báo sai, ghi ngày và chuyện gì đã xảy ra."
+          }
+        }
+      }
+    }
+  }
+}

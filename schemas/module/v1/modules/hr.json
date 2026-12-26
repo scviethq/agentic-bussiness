@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "key": "hr",
+  "name": "Nhân sự",
+  "version": "0.1.0",
+  "entities": {
+    "employee": {
+      "label": "Nhân viên",
+      "shared": true,
+      "fields": {
+        "employee_id": { "type": "string" },
+        "name": { "type": "string", "personal": "name" },
+        "phone": { "type": "string", "personal": "phone" },
+        "email": { "type": "string", "personal": "email" },
+        "id_number": { "type": "string", "personal": "id_number" },
+        "bank_account": { "type": "string", "personal": "bank_account" },
+        "birth_date": { "type": "date", "personal": "birth_date" },
+        "leave_reason": { "type": "string" }
+      }
+    }
+  }
+}

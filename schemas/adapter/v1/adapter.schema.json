@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentic-business.local/schemas/adapter/v1/adapter.schema.json",
+  "title": "Khai báo adapter v1",
+  "description": "Một adapter nối nền tảng với một phần mềm nguồn. Khai báo này nói phần mềm đó làm được gì và đã được kiểm tới đâu. Studio dùng nó để báo sớm cho BA; cổng tool dùng nó để điều tiết lượt gọi, nhận sự kiện và chống ghi trùng. Không chứa địa chỉ, tài khoản hay mật khẩu của khách.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "key", "name", "version", "transport", "auth", "entities", "events", "idempotency"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,48}$",
+      "description": "Khóa trong danh mục adapter, trùng với systems.*.connection.platform."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "transport": { "enum": ["rest", "mcp", "database", "file"] },
+    "auth": {
+      "description": "Loại thông tin đăng nhập mà quản trị kỹ thuật phải nhập ở bản chạy.",
+      "enum": ["oauth_client", "oauth_certificate", "oauth_user", "api_key", "db_user", "none"]
+    },
+    "credential_max_days": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Khóa kết nối sống lâu nhất bao nhiêu ngày. Bản chạy phải đổi khóa trước hạn và báo quản trị."
+    },
+    "acts_as_user": { "description": "Phần mềm nguồn ghi đúng tên người thao tác được không.", "enum": ["yes", "field", "no", "unknown"] },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reads_per_hour": { "type": "integer", "minimum": 1 },
+        "writes_per_hour": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1 },
+        "concurrent": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Số lượt gọi cùng lúc của cả tài khoản khách, tính chung với những phần mềm khác đang nối vào."
+        },
+        "max_rows": { "type": "integer", "minimum": 1, "description": "Số dòng tối đa của một truy vấn." }
+      }
+    },
+    "entities": {
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,48}$" },
+      "additionalProperties": { "$ref": "#/$defs/entity" },
+      "minProperties": 1
+    },
+    "events": { "$ref": "#/$defs/events", "description": "Phần mềm báo thay đổi bằng cách nào." },
+    "idempotency": { "$ref": "#/$defs/idempotency" },
+    "not_supported": {
+      "description": "Những việc hay được hỏi mà phần mềm này không làm được hoặc chưa rõ. Studio hiện nguyên văn cho BA.",
+      "type": "array",
+      "items": { "type": "string", "maxLength": 300 }
+    },
+    "sources": {
+      "description": "Tài liệu đã đọc để viết khai báo này.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "read_at", "by"],
+        "properties": {
+          "url": { "type": "string" },
+          "read_at": { "type": "string", "format": "date" },
+          "by": { "enum": ["vendor", "third_party"] }
+        }
+      }
+    },
+    "variants": {
+      "description": "Các cách nối khác nhau của cùng một phần mềm, tùy phiên bản hoặc gói của khách. Bước kiểm tra kết nối tự nhận ra và chọn; màn hình, quy tắc và luồng không cần biết.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,48}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "detect", "evidence"],
+        "properties": {
+          "label": { "type": "string", "maxLength": 80 },
+          "detect": { "type": "string", "maxLength": 300, "description": "Nhận ra bằng cách nào." },
+          "evidence": { "$ref": "#/$defs/evidence" }
+        }
+      }
+    },
+    "personal": {
+      "description": "Các trường thường là dữ liệu cá nhân trong từng bảng của phần mềm này, để Studio gợi ý và K12, K13 đối chiếu. Danh sách không đầy đủ; bước kiểm tra kết nối đọc thêm từ phần mềm thật.",
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]{0,127}$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]{0,127}$" },
+        "additionalProperties": {
+          "enum": ["name", "phone", "email", "address", "id_number", "tax_code", "bank_account", "birth_date", "vehicle_plate", "other"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "evidence": {
+      "description": "tested: đã chạy với tài khoản thật của khách. sandbox: đã chạy với tài khoản thử. documented: mới đọc tài liệu của hãng. third_party: mới đọc nguồn khác. unknown: chưa biết. Chỉ tested mới được bật ghi trong môi trường chạy thật.",
+      "enum": ["tested", "sandbox", "documented", "third_party", "unknown"]
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["read", "evidence"],
+      "properties": {
+        "read": {
+          "description": "live: hỏi được từng bản ghi ngay lúc cần. list: chỉ lấy được danh sách. import: người dùng nạp file. none: không đọc được.",
+          "enum": ["live", "list", "import", "none"]
+        },
+        "changed_since": { "description": "Lọc được các bản ghi đổi sau một thời điểm.", "type": "boolean" },
+        "deleted_ids": { "description": "Báo được các bản ghi đã xóa.", "type": "boolean" },
+        "write": { "type": "array", "uniqueItems": true, "items": { "enum": ["create", "update", "cancel"] } },
+        "write_result": {
+          "description": "final: ghi là có hiệu lực. request: chỉ tạo đề nghị, còn chờ người trong phần mềm nguồn. async: kết quả về sau.",
+          "enum": ["final", "request", "async"]
+        },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "fields": {
+          "description": "Nối tên trường chuẩn của nền tảng với bảng và trường thật ở nguồn. Bộ chuyển đổi dữ liệu cá nhân dựa vào đây để biết một trường trong kết quả tool ứng với trường nào BA đã khai.",
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,48}$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["table", "field"],
+            "properties": {
+              "table": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]{0,127}$" },
+              "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]{0,127}$" }
+            }
+          }
+        },
+        "fields_evidence": {
+          "$ref": "#/$defs/evidence",
+          "description": "Tên bảng và trường trong fields biết từ đâu, khi khác với evidence của cả loại dữ liệu."
+        }
+      }
+    },
+    "events": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "evidence"],
+      "properties": {
+        "mode": { "enum": ["push", "poll", "none"] },
+        "types": { "type": "array", "items": { "type": "string" } },
+        "signature": { "enum": ["hmac_sha256", "none", "unknown"] },
+        "reply_within_seconds": { "type": "integer", "minimum": 1 },
+        "reconcile_every": {
+          "description": "Dù có push vẫn quét lại theo chu kỳ này để bù sự kiện bị mất.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(m|h|d)$"
+        },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    },
+    "idempotency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "evidence"],
+      "properties": {
+        "strategy": {
+          "description": "key: nguồn có trường khóa chống trùng. reference: ghi mã của nền tảng vào một trường rồi tra lại. none: không tra lại được, lỗi không rõ kết quả thì chuyển cho người.",
+          "enum": ["key", "reference", "none"]
+        },
+        "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]{0,127}$" },
+        "lookup": { "type": "string", "maxLength": 300 },
+        "evidence": { "$ref": "#/$defs/evidence" }
+      }
+    }
+  }
+}

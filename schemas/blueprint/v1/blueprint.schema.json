@@ -1,0 +1,1699 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentic-business.local/schemas/blueprint/v1/blueprint.schema.json",
+  "title": "Bản thiết kế doanh nghiệp (blueprint) v1",
+  "description": "Mô tả một business: hồ sơ, tổ chức, hệ thống và kết nối, bản phân hệ, vai trò và quyền, dữ liệu cá nhân, tham số, quy tắc, luồng nghiệp vụ, agent, màn hình (views) và thao tác trên màn hình (methods). Mỗi phần tử nằm trong một map có khóa là định danh; tham chiếu luôn dùng định danh. Schema chỉ kiểm hình dạng; việc tham chiếu có tồn tại hay không do bộ kiểm tra K01 trở đi làm.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "business", "org_units", "systems", "module_instances", "roles"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": {
+      "description": "Phiên bản của schema này mà tài liệu tuân theo. Bản cũ nằm ở versions/, nâng bằng hàm nâng từng bước.",
+      "const": "1.3"
+    },
+    "business": { "$ref": "#/$defs/business" },
+    "org_units": {
+      "description": "Cơ cấu tổ chức dạng cây. Khóa là định danh đơn vị.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_org_unit" },
+      "additionalProperties": { "$ref": "#/$defs/org_unit" },
+      "minProperties": 1
+    },
+    "systems": {
+      "description": "Component system: mỗi khối là một hệ thống quản lý riêng, chứa một hoặc nhiều bản phân hệ. Phần mềm thật chọn ở bước Kết nối, ghi ở `connection.platform`. Địa chỉ và tài khoản không lưu ở đây.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_system" },
+      "additionalProperties": { "$ref": "#/$defs/system" },
+      "minProperties": 1
+    },
+    "module_instances": {
+      "description": "Các bản phân hệ. Một loại phân hệ có thể có nhiều bản, mỗi bản có mã riêng và thuộc đúng một component system.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_module_instance" },
+      "additionalProperties": { "$ref": "#/$defs/module_instance" }
+    },
+    "roles": {
+      "description": "Vai trò trong business và phạm vi dữ liệu của mỗi vai trò. Người cụ thể được gán trong Workspace, không lưu ở đây.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_role" },
+      "additionalProperties": { "$ref": "#/$defs/role" }
+    },
+    "data_objects": {
+      "description": "Bảng dữ liệu của các bản phân hệ, kèm khai báo trường nào phải chuyển đổi trước khi gửi cho AI. Bảng hoặc trường không khai thì AI nhận giá trị thật.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_data_object" },
+      "additionalProperties": { "$ref": "#/$defs/data_object" }
+    },
+    "params": {
+      "description": "Tham số doanh nghiệp tự chỉnh được trên Workspace. Giá trị đang dùng nằm ở bản cấu hình của bản chạy.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/param" }
+    },
+    "param_checks": {
+      "description": "Ràng buộc giữa hai tham số, ví dụ mức tự duyệt phải nhỏ hơn mức trưởng phòng duyệt.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_param_check" },
+      "additionalProperties": { "$ref": "#/$defs/param_check" }
+    },
+    "rules": {
+      "description": "Quy tắc cứng và quy tắc động.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_rule" },
+      "additionalProperties": { "$ref": "#/$defs/rule" }
+    },
+    "workflows": {
+      "description": "Luồng nghiệp vụ.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_workflow" },
+      "additionalProperties": { "$ref": "#/$defs/workflow" }
+    },
+    "agents": {
+      "description": "Agent chạy trong luồng hoặc chạy nền.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_agent" },
+      "additionalProperties": { "$ref": "#/$defs/agent" }
+    },
+    "ai": { "$ref": "#/$defs/ai" },
+    "views": {
+      "description": "Màn hình nghiệp vụ. Chỉ nói cách hiển thị và cách người dùng bấm; không thêm quyền, không chứa logic nghiệp vụ.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_view" },
+      "additionalProperties": { "$ref": "#/$defs/view" }
+    },
+    "tests": {
+      "description": "Kịch bản mẫu, chạy trước khi phát hành và mỗi lần đổi quy tắc hoặc luồng.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_test" },
+      "additionalProperties": { "$ref": "#/$defs/test" }
+    },
+    "layout": {
+      "description": "Vị trí khối trên canvas của Studio. Chỉ để hiển thị, không ảnh hưởng logic; bộ máy chạy bỏ qua phần này.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_any" },
+      "additionalProperties": { "$ref": "#/$defs/position" }
+    }
+  },
+  "$defs": {
+    "id_org_unit": { "type": "string", "pattern": "^ou_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_system": { "type": "string", "pattern": "^sys_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_module_instance": { "type": "string", "pattern": "^mi_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_role": { "type": "string", "pattern": "^role_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_data_object": { "type": "string", "pattern": "^obj_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_any": {
+      "description": "Định danh của một khối, hoặc wf_ten.ten_buoc cho một bước trong luồng.",
+      "type": "string",
+      "pattern": "^((ou|sys|mi|role|wf)_[a-z0-9][a-z0-9_]{0,39}|wf_[a-z0-9][a-z0-9_]{0,39}\\.[a-z][a-z0-9_]{0,39})$"
+    },
+    "catalog_key": {
+      "description": "Khóa trong một danh mục của nền tảng, chữ thường tiếng Anh nối bằng gạch dưới.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,48}$"
+    },
+    "description": {
+      "description": "Mô tả bằng lời cho người và agent: phần tử này để làm gì, khác các phần tử cùng loại ở đâu.",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "business": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "business_types", "structure"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "business_types": {
+          "description": "Các mảng kinh doanh, chọn nhiều. Khóa trong danh mục business_type.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/catalog_key" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "structure": {
+          "description": "small_company: một pháp nhân, không chia phòng ban. single_company: một pháp nhân, nhiều phòng ban hoặc chi nhánh. multi_company: nhiều công ty trong một nhóm, vẫn chung một bản chạy.",
+          "enum": ["small_company", "single_company", "multi_company"]
+        },
+        "expected_users": { "enum": ["1-10", "11-50", "51-200", "200+"] },
+        "description": { "$ref": "#/$defs/description" },
+        "approval_policy": {
+          "description": "Luật chọn người duyệt khi công ty ít người.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "owner_role_id": { "$ref": "#/$defs/id_role", "description": "Vai trò của chủ doanh nghiệp." },
+            "owner_self_approve": {
+              "type": "boolean",
+              "description": "true: chủ doanh nghiệp được duyệt hồ sơ do mình lập, luôn ghi nhật ký. Dành cho công ty nhỏ."
+            },
+            "second_approval_fallback": {
+              "description": "Khi chỉ có một người giữ quyền đặt luật: block là không đổi được; delay_24h là có hiệu lực sau 24 giờ và báo cho chủ doanh nghiệp.",
+              "enum": ["block", "delay_24h"]
+            }
+          }
+        },
+        "working_time": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["days", "start", "end"],
+          "properties": {
+            "days": {
+              "type": "array",
+              "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "start": { "$ref": "#/$defs/time_of_day" },
+            "end": { "$ref": "#/$defs/time_of_day" }
+          },
+          "description": "Giờ làm việc chung, dùng cho thời hạn ghi bằng wh và wd. Ngày nghỉ lễ mỗi năm một khác nên nằm ở bản cấu hình trên Workspace, không nằm ở đây."
+        }
+      }
+    },
+    "org_unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "parent_id"],
+      "properties": {
+        "kind": {
+          "description": "group: nhóm công ty. company: pháp nhân. branch: chi nhánh, địa điểm. department: phòng ban, xưởng, kho dưới một công ty hoặc chi nhánh.",
+          "enum": ["group", "company", "branch", "department"]
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "parent_id": {
+          "description": "Đơn vị cha. null chỉ ở gốc cây; cây có đúng một gốc.",
+          "oneOf": [{ "$ref": "#/$defs/id_org_unit" }, { "type": "null" }]
+        },
+        "order": { "description": "Thứ tự hiển thị giữa các đơn vị cùng cha.", "type": "integer", "minimum": 0 },
+        "description": { "$ref": "#/$defs/description" },
+        "tax_code": {
+          "description": "Mã số thuế, chỉ dùng cho pháp nhân (kind: company).",
+          "type": "string",
+          "pattern": "^[0-9]{10}(-[0-9]{3})?$"
+        }
+      },
+      "if": { "properties": { "kind": { "not": { "const": "company" } } } },
+      "then": { "properties": { "tax_code": false } }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["no", "name"],
+      "properties": {
+        "no": { "description": "Số thứ tự hiển thị 1, 2, 3… theo thứ tự tạo. Không mang ý nghĩa ưu tiên.", "type": "integer", "minimum": 1 },
+        "name": { "description": "Tên đại diện do người dùng đặt. Được để trống khi còn là bản nháp.", "type": "string", "maxLength": 80 },
+        "description": { "$ref": "#/$defs/description" },
+        "connection": {
+          "description": "Nối tới phần mềm nào và bằng cách nào. Không có địa chỉ, tài khoản hay mật khẩu; quản trị kỹ thuật nhập các thứ đó tại bản chạy.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["platform", "kind"],
+          "properties": {
+            "platform": {
+              "$ref": "#/$defs/catalog_key",
+              "description": "Phần mềm thật, khóa trong danh mục adapter: odoo, netsuite, kiotviet, misa_amis_accounting, spreadsheet…"
+            },
+            "kind": {
+              "description": "Cách nối. file: nhập bảng tính, dùng cho cả dữ liệu khách mới chỉ giữ trong Excel. Nền tảng không tự giữ bản gốc của dữ liệu nghiệp vụ.",
+              "enum": ["api", "mcp", "database", "file"]
+            },
+            "adapter_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+            "data_location": {
+              "description": "Nơi phần mềm nguồn đặt dữ liệu. abroad hoặc unknown thì hiện cảnh báo.",
+              "enum": ["vietnam", "abroad", "unknown"]
+            }
+          }
+        },
+        "external_roles": {
+          "description": "Vai trò có sẵn trong phần mềm nguồn mà BA được chọn. Mã thật nằm ở bản chạy.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id_external_role" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label"],
+            "properties": { "label": { "type": "string", "minLength": 1, "maxLength": 80 } }
+          }
+        }
+      }
+    },
+    "module_instance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "system_id"],
+      "properties": {
+        "type": { "description": "Loại phân hệ, khóa trong danh mục module_type.", "$ref": "#/$defs/catalog_key" },
+        "code": {
+          "description": "Mã hiển thị: tiền tố của loại phân hệ, gạch nối, số thứ tự từ 01. Không trùng trong business và không dùng lại sau khi xoá. Workflow tham chiếu bằng định danh, không bằng mã.",
+          "type": "string",
+          "pattern": "^[A-Z]{2,4}-[0-9]{2,3}$"
+        },
+        "label": {
+          "description": "Tên gọi tùy chọn để phân biệt các bản cùng loại, ví dụ Bán lẻ, Bán buôn.",
+          "type": "string",
+          "maxLength": 80
+        },
+        "system_id": { "$ref": "#/$defs/id_system" },
+        "description": { "$ref": "#/$defs/description" },
+        "org_unit_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id_org_unit" },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Bản phân hệ này phục vụ những đơn vị nào, gồm cả đơn vị con. Trống là mọi đơn vị. Hai công ty có hai sổ kế toán thì khai hai bản phân hệ, mỗi bản một công ty."
+        },
+        "data": {
+          "description": "Dữ liệu lấy từ bản phân hệ này. Khóa là loại dữ liệu trong danh mục: customer, order, stock, receivable…",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/catalog_key" },
+          "additionalProperties": { "$ref": "#/$defs/data_feed" }
+        }
+      }
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "scope", "enabled"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "template": {
+          "description": "Mẫu vai trò sinh ra vai trò này, khóa trong danh mục role_template. Trống nếu người dùng tự tạo.",
+          "$ref": "#/$defs/catalog_key"
+        },
+        "source_module_type": { "description": "Loại phân hệ khiến vai trò này xuất hiện, nếu có.", "$ref": "#/$defs/catalog_key" },
+        "scope": { "$ref": "#/$defs/scope" },
+        "enabled": { "type": "boolean" },
+        "description": { "$ref": "#/$defs/description" },
+        "system_access": {
+          "description": "Vai trò này dùng hệ thống nào, với vai trò gì trong đó, được xem hay được ghi ở phân hệ nào.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id_system" },
+          "additionalProperties": { "$ref": "#/$defs/system_access" }
+        },
+        "duties": {
+          "description": "Công việc của vai trò.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id_duty" },
+          "additionalProperties": { "$ref": "#/$defs/duty" }
+        },
+        "menu": {
+          "description": "Màn hình riêng của vai trò, hiện trên menu. Khóa là định danh màn hình. Màn hình chung (trang chủ, hộp duyệt, việc của tôi, chat, nhật ký agent) luôn có nên không khai ở đây.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id_view" },
+          "additionalProperties": { "$ref": "#/$defs/menu_item" }
+        },
+        "home": {
+          "description": "Các thẻ trên trang chủ của vai trò. Mỗi thẻ là một khối lấy từ một màn hình.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/home_card" }
+        }
+      }
+    },
+    "source_name": {
+      "description": "Tên bảng hoặc trường đúng như trong hệ thống nguồn.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,127}$"
+    },
+    "data_object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module_instance_id", "table", "fields"],
+      "properties": {
+        "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+        "table": { "$ref": "#/$defs/source_name" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "people": {
+          "description": "Những người mà bảng này nói tới. Khóa do BA đặt, ví dụ customer, creator. Một bảng có thể nói về nhiều người.",
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+          "additionalProperties": { "$ref": "#/$defs/data_person" }
+        },
+        "fields": {
+          "description": "Chỉ ghi trường được khai. Khóa là tên trường trong hệ thống nguồn.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/source_name" },
+          "additionalProperties": { "$ref": "#/$defs/data_field" }
+        },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+    "data_person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "key"],
+      "properties": {
+        "kind": {
+          "description": "Quyết định tiền tố của mã thay thế: employee là emp_, customer là cus_, contact là con_.",
+          "enum": ["employee", "customer", "contact"]
+        },
+        "key": {
+          "description": "Trường cho biết là người nào, ví dụ id ở bảng nhân viên, customer_id ở bảng đơn hàng. Nhờ nó mọi thông tin của một người về cùng một mã.",
+          "$ref": "#/$defs/source_name"
+        }
+      }
+    },
+    "data_field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ai"],
+      "properties": {
+        "ai": {
+          "description": "token: thay bằng mã. scan: giữ văn bản, chỉ thay các giá trị đã biết. hide: AI không thấy giá trị.",
+          "enum": ["token", "scan", "hide"]
+        },
+        "person": {
+          "description": "Thông tin của ai, là một khóa trong people của bảng này.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "part": {
+          "description": "Trường này là thông tin gì của người đó. Thành phần đuôi của mã, ví dụ emp_7k2m9xq4.phone.",
+          "enum": ["name", "phone", "email", "address", "id_number", "tax_code", "bank_account", "birth_date", "vehicle_plate", "other"]
+        },
+        "description": { "$ref": "#/$defs/description" }
+      },
+      "if": { "required": ["ai"], "properties": { "ai": { "const": "token" } } },
+      "then": { "required": ["person", "part"] },
+      "else": { "properties": { "person": false, "part": false } }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "id_rule": { "type": "string", "pattern": "^rule_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_workflow": { "type": "string", "pattern": "^wf_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_agent": { "type": "string", "pattern": "^agent_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_view": { "type": "string", "pattern": "^view_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_duty": { "type": "string", "pattern": "^duty_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_external_role": { "type": "string", "pattern": "^xr_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_param_check": { "type": "string", "pattern": "^chk_[a-z0-9][a-z0-9_]{0,39}$" },
+    "key": {
+      "description": "Khóa đặt trong phạm vi một phần tử: tên tham số, bước, khối, thao tác.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+    },
+    "tool_name": {
+      "description": "Tên tool dạng loai_phan_he.hanh_dong, do gói phân hệ khai.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,40}\\.[a-z][a-z0-9_]{1,60}$"
+    },
+    "ref": {
+      "description": "Đường dẫn tới dữ liệu, ví dụ $start.total, $row.id, $params.big_order. Không phải biểu thức.",
+      "type": "string",
+      "pattern": "^\\$[a-z][a-z0-9_]*(\\.[A-Za-z0-9_]+)*$"
+    },
+    "duration": {
+      "description": "Khoảng thời gian theo đồng hồ: m phút, h giờ, d ngày.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,3}(m|h|d)$"
+    },
+    "scalar": { "description": "Giá trị cố định, hoặc đường dẫn bắt đầu bằng $.", "type": ["string", "number", "boolean", "null"] },
+    "bindings": {
+      "description": "Tham số truyền vào. Khóa là tên tham số của tool, luồng hoặc màn hình.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/source_name" },
+      "additionalProperties": { "anyOf": [{ "$ref": "#/$defs/scalar" }, { "type": "array", "items": { "$ref": "#/$defs/scalar" } }] }
+    },
+    "scope": {
+      "description": "group: mọi công ty. company: công ty của người dùng. branch: chi nhánh của người dùng. unit: đơn vị của người dùng và đơn vị con. assigned: đơn vị, kho, dự án được giao. own: chỉ bản ghi của chính người dùng.",
+      "enum": ["group", "company", "branch", "unit", "assigned", "own"]
+    },
+    "data_feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "description": "live: hỏi thẳng phần mềm nguồn mỗi lần xem. synced: giữ một bản sao chỉ đọc trong bản chạy, dùng cho báo cáo và biểu đồ.",
+          "enum": ["live", "synced"]
+        },
+        "every": { "$ref": "#/$defs/duration", "description": "Chu kỳ đồng bộ, bắt buộc khi mode là synced." },
+        "master": {
+          "type": "boolean",
+          "description": "true: đây là nơi giữ bản gốc của loại dữ liệu này cho các đơn vị mà bản phân hệ phục vụ. Mỗi đơn vị có đúng một nơi giữ. Loại dùng chung cả nhóm (khách hàng, sản phẩm, nhân viên, nhà cung cấp) thì cả doanh nghiệp chỉ có một nơi."
+        },
+        "system_id": {
+          "$ref": "#/$defs/id_system",
+          "description": "Chỉ khai khi loại dữ liệu này nằm ở hệ thống khác với hệ thống của phân hệ. Ví dụ đơn hàng ở Odoo nhưng chỉ tiêu ở Excel."
+        },
+        "fields": {
+          "description": "Chỉ khai khi công ty này dùng trường khác với mặc định của adapter, ví dụ trường tự thêm. Khóa là tên trường chuẩn của nền tảng, giá trị là bảng và trường ở phần mềm nguồn.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/catalog_key" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["table", "field"],
+            "properties": { "table": { "$ref": "#/$defs/source_name" }, "field": { "$ref": "#/$defs/source_name" } }
+          }
+        }
+      },
+      "if": { "properties": { "mode": { "const": "synced" } } },
+      "then": { "required": ["every"] },
+      "else": { "properties": { "every": false } }
+    },
+    "system_access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["external_role_ids", "module_access"],
+      "properties": {
+        "external_role_ids": { "type": "array", "items": { "$ref": "#/$defs/id_external_role" }, "minItems": 1, "uniqueItems": true },
+        "module_access": {
+          "description": "write gồm cả read. Phân hệ không ghi ở đây là không có quyền.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id_module_instance" },
+          "additionalProperties": { "enum": ["read", "write"] }
+        },
+        "tools": {
+          "description": "Ngoại lệ cho từng tool, thắng mức read/write của phân hệ.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/tool_name" },
+          "additionalProperties": { "enum": ["allow", "deny"] }
+        }
+      }
+    },
+    "duty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "module_instance_ids", "writes", "performed_by"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "module_instance_ids": { "type": "array", "items": { "$ref": "#/$defs/id_module_instance" }, "minItems": 1, "uniqueItems": true },
+        "writes": { "type": "boolean" },
+        "performed_by": {
+          "description": "person: người làm. agent_draft: agent soạn, người xác nhận. agent: agent tự làm, chỉ được đọc.",
+          "enum": ["person", "agent_draft", "agent"]
+        },
+        "start": { "$ref": "#/$defs/start" },
+        "agent_id": { "$ref": "#/$defs/id_agent" },
+        "workflow_id": { "$ref": "#/$defs/id_workflow" },
+        "view_id": { "$ref": "#/$defs/id_view" },
+        "description": { "$ref": "#/$defs/description" }
+      },
+      "if": { "properties": { "performed_by": { "const": "agent" } } },
+      "then": { "properties": { "writes": { "const": false } } }
+    },
+    "start": {
+      "description": "Việc bắt đầu thế nào: đúng một trong bốn cách.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "manual": {
+          "description": "Có người bấm.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "input": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/source_name" },
+              "additionalProperties": { "$ref": "#/$defs/input_field" }
+            }
+          }
+        },
+        "assigned": { "type": "object", "additionalProperties": false, "properties": {}, "description": "Khi được giao." },
+        "schedule": {
+          "description": "Theo lịch, giờ Việt Nam. Chạy bằng quyền của vai trò được giao.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["time"],
+          "properties": {
+            "days": {
+              "type": "array",
+              "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Trống là mọi ngày."
+            },
+            "month_day": {
+              "description": "Ngày trong tháng, hoặc last là ngày cuối tháng.",
+              "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 28 }, { "const": "last" }]
+            },
+            "time": { "anyOf": [{ "$ref": "#/$defs/time_of_day" }, { "$ref": "#/$defs/ref" }] }
+          }
+        },
+        "event": {
+          "description": "Khi phần mềm nguồn báo có thay đổi.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "module_instance_id"],
+          "properties": {
+            "name": { "$ref": "#/$defs/tool_name" },
+            "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+            "when": { "$ref": "#/$defs/conditions" }
+          }
+        }
+      }
+    },
+    "input_field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["string", "number", "boolean", "date", "money", "percent", "list", "object"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "required": { "type": "boolean" }
+      }
+    },
+    "menu_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order"],
+      "properties": {
+        "group": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "order": { "type": "integer", "minimum": 0 },
+        "hide_methods": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/key" },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Thao tác không hiện cho vai trò này. Giấu nút không phải là chặn quyền; quyền luôn do cổng tool kiểm."
+        }
+      }
+    },
+    "home_card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["view_id", "block", "order"],
+      "properties": {
+        "view_id": { "$ref": "#/$defs/id_view" },
+        "block": { "$ref": "#/$defs/key" },
+        "order": { "type": "integer", "minimum": 0 },
+        "size": { "enum": ["small", "half", "full"] }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "eq": { "$ref": "#/$defs/scalar" },
+        "ne": { "$ref": "#/$defs/scalar" },
+        "gt": { "$ref": "#/$defs/scalar" },
+        "gte": { "$ref": "#/$defs/scalar" },
+        "lt": { "$ref": "#/$defs/scalar" },
+        "lte": { "$ref": "#/$defs/scalar" },
+        "in": { "type": "array", "items": { "$ref": "#/$defs/scalar" }, "minItems": 1 }
+      }
+    },
+    "conditions": {
+      "description": "Mọi điều kiện phải cùng đúng. Khóa là tên dữ liệu vào, tên trong facts hoặc tên trong calc.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/source_name" },
+      "additionalProperties": { "$ref": "#/$defs/condition" }
+    },
+    "approver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role_id", "at"],
+      "properties": {
+        "role_id": { "$ref": "#/$defs/id_role" },
+        "at": {
+          "description": "Tìm người giữ vai trò ở cấp nào, tính từ đơn vị của hồ sơ.",
+          "enum": ["unit", "branch", "company", "group"]
+        }
+      }
+    },
+    "levels": {
+      "description": "Các cấp duyệt theo thứ tự. Trong một cấp, bất kỳ ai được liệt kê cũng duyệt được.",
+      "type": "array",
+      "items": { "type": "array", "items": { "$ref": "#/$defs/approver" }, "minItems": 1 }
+    },
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "type", "default", "apply"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "enum": ["number", "percent", "money", "duration", "boolean", "choice", "time"] },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "default": { "type": ["string", "number", "boolean"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "options": { "type": "array", "items": { "type": ["string", "number", "boolean"] }, "minItems": 2, "uniqueItems": true },
+        "apply": { "enum": ["on_start", "immediately"] },
+        "second_approval": { "type": "boolean" },
+        "per_org_unit": { "type": "boolean", "description": "true: mỗi pháp nhân hoặc chi nhánh đặt được giá trị riêng." },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+    "param_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["left", "op", "right", "message"],
+      "properties": {
+        "left": { "$ref": "#/$defs/key" },
+        "op": { "enum": ["lt", "lte", "gt", "gte", "ne"] },
+        "right": { "$ref": "#/$defs/key" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
+    "fact": {
+      "description": "Một số liệu quy tắc cần, luôn lấy từ một tool đọc.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "module_instance_id", "field", "on_missing"],
+      "properties": {
+        "tool": { "$ref": "#/$defs/tool_name" },
+        "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+        "with": { "$ref": "#/$defs/bindings" },
+        "field": { "$ref": "#/$defs/source_name" },
+        "on_missing": {
+          "description": "Khi không lấy được số: block là chặn thao tác, exception là đưa hồ sơ vào hàng ngoại lệ. Không có lựa chọn bỏ qua.",
+          "enum": ["block", "exception"]
+        },
+        "max_age": {
+          "$ref": "#/$defs/duration",
+          "description": "Số liệu được cũ tối đa bao lâu. Bắt buộc khi nguồn là synced (K28). Cũ hơn thì cổng tool đồng bộ lại ngay; vẫn không được thì theo on_missing."
+        }
+      }
+    },
+    "calc": {
+      "description": "Phép tính ngắn trên dữ liệu vào, facts hoặc calc khác. Phép phức tạp hơn thì viết trong tool.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "type": "array",
+          "items": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/ref" }, { "$ref": "#/$defs/key" }] },
+          "minItems": 2,
+          "maxItems": 4
+        },
+        "subtract": {
+          "type": "array",
+          "items": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/ref" }, { "$ref": "#/$defs/key" }] },
+          "minItems": 2,
+          "maxItems": 4
+        },
+        "multiply": {
+          "type": "array",
+          "items": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/ref" }, { "$ref": "#/$defs/key" }] },
+          "minItems": 2,
+          "maxItems": 4
+        }
+      }
+    },
+    "rule_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["when", "then"],
+      "properties": {
+        "when": { "$ref": "#/$defs/conditions" },
+        "then": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action"],
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/key",
+              "description": "Kết quả để luồng rẽ nhánh. auto: đi tiếp, không cần duyệt. approve: chờ duyệt theo levels. reject: từ chối thẳng. Kết quả khác thì tự đặt tên và phải ghi levels, để rỗng nếu không cần ai duyệt."
+            },
+            "levels": { "$ref": "#/$defs/levels" },
+            "values": { "$ref": "#/$defs/bindings" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "action": { "const": "approve" } } },
+              "then": { "required": ["levels"], "properties": { "levels": { "minItems": 1 } } }
+            },
+            { "if": { "properties": { "action": { "enum": ["auto", "reject"] } } }, "then": { "properties": { "levels": false } } },
+            {
+              "if": { "properties": { "action": { "not": { "enum": ["approve", "auto", "reject"] } } } },
+              "then": { "required": ["levels"] }
+            }
+          ]
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "apply"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "kind": {
+          "description": "dynamic: bảng quyết định, xét từ trên xuống, dừng ở dòng khớp đầu tiên. hard: chốt chặn gắn vào một tool, luôn chạy, không ai tắt được ở Workspace.",
+          "enum": ["dynamic", "hard"]
+        },
+        "module_instance_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id_module_instance" },
+          "minItems": 0,
+          "uniqueItems": true,
+          "description": "Trống là mọi bản phân hệ."
+        },
+        "org_unit_ids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id_org_unit" },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Chỉ áp cho các đơn vị này."
+        },
+        "apply": { "enum": ["on_start", "immediately"] },
+        "effective_from": { "type": "string", "format": "date" },
+        "effective_to": { "type": "string", "format": "date" },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["document"],
+          "properties": {
+            "document": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "clause": { "type": "string", "minLength": 1, "maxLength": 80 }
+          }
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/source_name" },
+          "additionalProperties": { "$ref": "#/$defs/input_field" }
+        },
+        "facts": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": { "$ref": "#/$defs/fact" } },
+        "calc": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": { "$ref": "#/$defs/calc" } },
+        "rows": { "type": "array", "items": { "$ref": "#/$defs/rule_row" }, "minItems": 1, "description": "Dòng cuối phải có when rỗng." },
+        "on_tool": {
+          "description": "Tool mà quy tắc cứng canh. Ghi được một hoặc nhiều tool; tool nào cũng phải nhận đủ các tham số trong input.",
+          "anyOf": [
+            { "$ref": "#/$defs/tool_name" },
+            { "type": "array", "items": { "$ref": "#/$defs/tool_name" }, "minItems": 2, "uniqueItems": true }
+          ]
+        },
+        "when": { "$ref": "#/$defs/conditions" },
+        "effect": { "enum": ["block", "require_approval"] },
+        "levels": { "$ref": "#/$defs/levels" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "waiver": {
+          "description": "Cho qua một lần cho một hồ sơ, có người duyệt và lý do.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["approvers", "uses", "expires_after"],
+          "properties": {
+            "approvers": { "type": "array", "items": { "$ref": "#/$defs/approver" }, "minItems": 1 },
+            "uses": { "const": 1 },
+            "expires_after": {
+              "$ref": "#/$defs/wait_or_ref",
+              "description": "Chờ người cho qua tối đa bao lâu. Quá hạn coi như không cho qua."
+            }
+          }
+        },
+        "description": { "$ref": "#/$defs/description" },
+        "replaces": {
+          "$ref": "#/$defs/id_rule",
+          "description": "Quy tắc này thay cho quy tắc kia ở đơn vị hoặc bản phân hệ hẹp hơn, ví dụ mức chiết khấu riêng của một chi nhánh. Luồng vẫn gọi quy tắc chung; bộ máy tự chọn bản cụ thể nhất."
+        },
+        "expires_after": { "$ref": "#/$defs/wait_or_ref", "description": "Chờ duyệt tối đa bao lâu, khi effect là require_approval." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "dynamic" } } },
+          "then": {
+            "required": ["rows"],
+            "properties": {
+              "on_tool": false,
+              "when": false,
+              "effect": false,
+              "message": false,
+              "waiver": false,
+              "levels": false,
+              "expires_after": false
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "hard" } } },
+          "then": {
+            "required": ["on_tool", "when", "effect", "message"],
+            "properties": { "rows": false, "apply": { "const": "immediately" }, "replaces": false }
+          }
+        },
+        {
+          "if": { "required": ["effect"], "properties": { "effect": { "const": "require_approval" } } },
+          "then": { "required": ["levels", "expires_after"], "properties": { "levels": { "minItems": 1 } } }
+        }
+      ]
+    },
+    "next": {
+      "description": "Tên bước hoặc điểm kết thúc tiếp theo, hoặc rẽ nhánh theo một trường kết quả.",
+      "anyOf": [
+        { "$ref": "#/$defs/key" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "cases", "default"],
+          "properties": {
+            "field": { "$ref": "#/$defs/source_name" },
+            "cases": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/key" } },
+            "default": { "$ref": "#/$defs/key" }
+          }
+        }
+      ]
+    },
+    "performer": {
+      "description": "Ai đứng tên thao tác ở phần mềm nguồn.",
+      "type": "string",
+      "pattern": "^(requester|system|(performer|approver):[a-z][a-z0-9_]{0,39})$"
+    },
+    "undo": {
+      "description": "Cách lùi bước này: một tool, hoặc giao cho người khi không có tool lùi được, ví dụ hóa đơn điện tử đã phát hành.",
+      "anyOf": [
+        { "$ref": "#/$defs/tool_name" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role_id", "instruction"],
+          "properties": { "role_id": { "$ref": "#/$defs/id_role" }, "instruction": { "type": "string", "minLength": 1, "maxLength": 500 } }
+        }
+      ]
+    },
+    "step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "tool", "module_instance_id", "as", "next"],
+          "properties": {
+            "type": { "const": "tool" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "tool": { "$ref": "#/$defs/tool_name" },
+            "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+            "as": { "$ref": "#/$defs/performer" },
+            "with": { "$ref": "#/$defs/bindings" },
+            "for_each": {
+              "$ref": "#/$defs/ref",
+              "description": "Gọi tool cho từng dòng của một danh sách có sẵn. Kết quả là một bản ghi: `items` là danh sách kết quả cùng thứ tự; mỗi trường đúng/sai `x` của tool có thêm `all_x`, đúng khi mọi dòng đều đúng."
+            },
+            "undo": { "$ref": "#/$defs/undo" },
+            "next": { "$ref": "#/$defs/next" },
+            "description": { "$ref": "#/$defs/description" },
+            "on_blocked": {
+              "$ref": "#/$defs/key",
+              "description": "Đi đâu khi quy tắc cứng chặn hẳn hoặc người duyệt không cho qua. Không ghi thì hồ sơ vào hàng ngoại lệ."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "rule_id", "next"],
+          "properties": {
+            "type": { "const": "rule" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "rule_id": { "$ref": "#/$defs/id_rule" },
+            "with": { "$ref": "#/$defs/bindings" },
+            "next": { "$ref": "#/$defs/next" },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "levels", "expires_after", "on"],
+          "properties": {
+            "type": { "const": "approval" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "levels": { "anyOf": [{ "$ref": "#/$defs/ref" }, { "$ref": "#/$defs/levels", "minItems": 1 }] },
+            "remind_every": { "$ref": "#/$defs/wait_duration" },
+            "expires_after": { "$ref": "#/$defs/wait_or_ref" },
+            "return_to": {
+              "description": "Cho người duyệt trả lại để sửa, quay về một bước human_task, có giới hạn số lần.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["step", "max_rounds"],
+              "properties": { "step": { "$ref": "#/$defs/key" }, "max_rounds": { "type": "integer", "minimum": 1, "maximum": 5 } }
+            },
+            "on": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["approved", "rejected", "expired"],
+              "properties": {
+                "approved": { "$ref": "#/$defs/key" },
+                "rejected": { "$ref": "#/$defs/key" },
+                "expired": { "$ref": "#/$defs/key" }
+              }
+            },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "role_id", "expires_after", "on"],
+          "properties": {
+            "type": { "const": "human_task" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "role_id": { "$ref": "#/$defs/id_role" },
+            "at": {
+              "description": "Tìm người giữ vai trò ở cấp nào, tính từ đơn vị của hồ sơ.",
+              "enum": ["unit", "branch", "company", "group"]
+            },
+            "duty_id": { "$ref": "#/$defs/id_duty" },
+            "view_id": {
+              "$ref": "#/$defs/id_view",
+              "description": "Màn hình mở ra cho việc này. Mở từ một việc thì nút gửi của biểu mẫu chỉ trả dữ liệu về luồng, không chạy thao tác của màn hình."
+            },
+            "review_of": { "$ref": "#/$defs/key", "description": "Tên bước agent mà người này đọc lại và xác nhận." },
+            "remind_after": { "$ref": "#/$defs/wait_duration" },
+            "expires_after": { "$ref": "#/$defs/wait_or_ref" },
+            "on": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["done", "expired"],
+              "properties": { "done": { "$ref": "#/$defs/key" }, "expired": { "$ref": "#/$defs/key" } }
+            },
+            "description": { "$ref": "#/$defs/description" },
+            "output": {
+              "description": "Dữ liệu người làm phải nhập hoặc xác nhận. Bước sau chỉ đọc được các trường ghi ở đây.",
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/source_name" },
+              "additionalProperties": { "$ref": "#/$defs/input_field" },
+              "minProperties": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "agent_id", "output", "next"],
+          "properties": {
+            "type": { "const": "agent" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "agent_id": { "$ref": "#/$defs/id_agent" },
+            "with": { "$ref": "#/$defs/bindings" },
+            "output": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/source_name" },
+              "additionalProperties": { "$ref": "#/$defs/input_field" },
+              "minProperties": 1
+            },
+            "next": { "$ref": "#/$defs/next" },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "event", "module_instance_id", "match", "expires_after", "on"],
+          "properties": {
+            "type": { "const": "wait_event" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "event": { "$ref": "#/$defs/tool_name" },
+            "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+            "match": { "$ref": "#/$defs/bindings" },
+            "expires_after": { "$ref": "#/$defs/wait_or_ref" },
+            "on": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["received", "expired"],
+              "properties": { "received": { "$ref": "#/$defs/key" }, "expired": { "$ref": "#/$defs/key" } }
+            },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "wait", "next"],
+          "properties": {
+            "type": { "const": "timer" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "wait": { "$ref": "#/$defs/wait_or_ref" },
+            "next": { "$ref": "#/$defs/next" },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "branches", "join"],
+          "properties": {
+            "type": { "const": "parallel" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "branches": { "type": "array", "items": { "$ref": "#/$defs/key" }, "minItems": 2, "uniqueItems": true },
+            "join": { "$ref": "#/$defs/key" },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "to", "text", "next"],
+          "properties": {
+            "type": { "const": "notify" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "to": {
+              "description": "Gửi cho ai: người đã tham gia hồ sơ, mọi người giữ một vai trò, hoặc khách hàng. Địa chỉ của khách do nền tảng tra, luồng chỉ giữ mã.",
+              "anyOf": [
+                { "$ref": "#/$defs/performer" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["role_id", "at"],
+                  "properties": {
+                    "role_id": { "$ref": "#/$defs/id_role" },
+                    "at": {
+                      "description": "Tìm người giữ vai trò ở cấp nào, tính từ đơn vị của hồ sơ.",
+                      "enum": ["unit", "branch", "company", "group"]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["customer_id"],
+                  "properties": { "customer_id": { "$ref": "#/$defs/ref" } }
+                }
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "Nội dung gửi. {ten} được thay bằng giá trị cùng tên trong with."
+            },
+            "with": { "$ref": "#/$defs/bindings" },
+            "next": { "$ref": "#/$defs/next" },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "workflow_id", "next"],
+          "properties": {
+            "type": { "const": "subflow" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "workflow_id": { "$ref": "#/$defs/id_workflow" },
+            "with": { "$ref": "#/$defs/bindings" },
+            "next": { "$ref": "#/$defs/next", "description": "Luồng con trả về một trường end: tên điểm kết thúc của nó." },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        }
+      ]
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "start", "first", "steps", "ends"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "start": { "$ref": "#/$defs/start" },
+        "first": { "$ref": "#/$defs/key" },
+        "cancel_by": { "type": "array", "items": { "$ref": "#/$defs/performer" } },
+        "steps": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/step" },
+          "minProperties": 1
+        },
+        "ends": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["result"],
+            "properties": {
+              "result": { "enum": ["success", "stopped", "exception"] },
+              "undo": { "type": "boolean" },
+              "message": { "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          },
+          "minProperties": 1
+        },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "kind", "instructions", "tools", "module_instance_ids", "limits"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kind": {
+          "description": "workflow_step: chạy trong một bước của luồng. background: chạy theo lịch hoặc sự kiện của một công việc. Trợ lý chat có sẵn cho mọi người dùng nên không khai.",
+          "enum": ["workflow_step", "background"]
+        },
+        "instructions": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "skills": { "type": "array", "items": { "$ref": "#/$defs/catalog_key" }, "minItems": 1, "uniqueItems": true },
+        "tools": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/tool_name" },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Chỉ tool đọc."
+        },
+        "module_instance_ids": { "type": "array", "items": { "$ref": "#/$defs/id_module_instance" }, "minItems": 1, "uniqueItems": true },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_steps"],
+          "properties": {
+            "max_steps": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "max_cost_vnd": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "model_profile": {
+          "description": "Cỡ model. Model thật cho từng cỡ do quản trị kỹ thuật chọn ở môi trường. Trống là default.",
+          "enum": ["fast", "default", "strong"]
+        }
+      }
+    },
+    "ai": {
+      "description": "Ngân sách và thời hạn lưu cho phần AI của cả business.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "monthly_budget_vnd": { "type": "integer", "minimum": 0 },
+        "over_budget": { "enum": ["warn", "stop"] },
+        "conversation_retention_days": { "type": "integer", "minimum": 1 },
+        "call_log_retention_days": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "source": {
+      "description": "Khối lấy dữ liệu từ đâu.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool"],
+      "properties": {
+        "tool": { "$ref": "#/$defs/tool_name", "description": "Phải là tool đọc." },
+        "module_instance_id": { "$ref": "#/$defs/id_module_instance", "description": "Trống thì lấy phân hệ của màn hình." },
+        "with": { "$ref": "#/$defs/bindings" }
+      }
+    },
+    "format": { "enum": ["text", "number", "money", "percent", "date", "datetime", "status", "person"] },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "format": { "$ref": "#/$defs/format" },
+        "order": { "type": "integer", "minimum": 0 },
+        "total": { "type": "boolean", "description": "Cộng tổng ở chân bảng." }
+      }
+    },
+    "block": {
+      "description": "Một khối trên màn hình. Danh sách loại khối là đóng; việc nào không khối nào làm được thì dùng custom.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "metric" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value"],
+              "properties": {
+                "value": { "$ref": "#/$defs/source_name" },
+                "format": { "$ref": "#/$defs/format" },
+                "target": { "$ref": "#/$defs/source_name" },
+                "compare_to": { "$ref": "#/$defs/source_name" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "table" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["columns"],
+              "properties": {
+                "columns": {
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/source_name" },
+                  "additionalProperties": { "$ref": "#/$defs/column" },
+                  "minProperties": 1
+                },
+                "group_by": { "$ref": "#/$defs/source_name" },
+                "search_first": { "type": "boolean", "description": "true: chờ người dùng gõ tìm rồi mới tải, dành cho tra nhanh." }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "chart" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["shape", "x", "series"],
+              "properties": {
+                "shape": { "enum": ["column", "stacked_column", "bar", "line"] },
+                "x": { "$ref": "#/$defs/source_name" },
+                "series": {
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/source_name" },
+                  "additionalProperties": { "$ref": "#/$defs/column" },
+                  "minProperties": 1,
+                  "maxProperties": 5
+                },
+                "format": { "$ref": "#/$defs/format" },
+                "limit_line": { "$ref": "#/$defs/source_name" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "sources"],
+          "properties": {
+            "kind": { "const": "compare" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "sources": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["left", "right"],
+              "properties": { "left": { "$ref": "#/$defs/source" }, "right": { "$ref": "#/$defs/source" } }
+            },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["match", "values", "left_label", "right_label"],
+              "properties": {
+                "match": {
+                  "description": "Cặp trường dùng để ghép dòng hai bên.",
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/key" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["left", "right"],
+                    "properties": { "left": { "$ref": "#/$defs/source_name" }, "right": { "$ref": "#/$defs/source_name" } }
+                  },
+                  "minProperties": 1
+                },
+                "values": {
+                  "description": "Cặp số được so. Lệch quá tolerance thì đánh dấu.",
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/key" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["label", "left", "right"],
+                    "properties": {
+                      "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+                      "left": { "$ref": "#/$defs/source_name" },
+                      "right": { "$ref": "#/$defs/source_name" },
+                      "tolerance": { "type": "number", "minimum": 0 }
+                    }
+                  },
+                  "minProperties": 1
+                },
+                "left_label": { "type": "string", "minLength": 1, "maxLength": 60 },
+                "right_label": { "type": "string", "minLength": 1, "maxLength": 60 }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "calendar" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title", "start"],
+              "properties": {
+                "title": { "$ref": "#/$defs/source_name" },
+                "start": { "$ref": "#/$defs/source_name" },
+                "end": { "$ref": "#/$defs/source_name" },
+                "person": { "$ref": "#/$defs/source_name" },
+                "status": { "$ref": "#/$defs/source_name" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "gantt" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["row", "title", "start", "end"],
+              "properties": {
+                "row": { "$ref": "#/$defs/source_name" },
+                "title": { "$ref": "#/$defs/source_name" },
+                "start": { "$ref": "#/$defs/source_name" },
+                "end": { "$ref": "#/$defs/source_name" },
+                "status": { "$ref": "#/$defs/source_name" },
+                "progress": { "$ref": "#/$defs/source_name" },
+                "depends_on": { "$ref": "#/$defs/source_name" },
+                "due": { "$ref": "#/$defs/source_name" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "board" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["column", "title"],
+              "properties": {
+                "column": { "$ref": "#/$defs/source_name" },
+                "title": { "$ref": "#/$defs/source_name" },
+                "fields": {
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/source_name" },
+                  "additionalProperties": { "$ref": "#/$defs/column" }
+                },
+                "column_order": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show", "source"],
+          "properties": {
+            "kind": { "const": "record" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fields"],
+              "properties": {
+                "fields": {
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/source_name" },
+                  "additionalProperties": { "$ref": "#/$defs/column" },
+                  "minProperties": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show"],
+          "properties": {
+            "kind": { "const": "form" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["submit"],
+              "properties": {
+                "submit": {
+                  "$ref": "#/$defs/key",
+                  "description": "Thao tác được gọi khi bấm gửi. Ô nhập lấy từ tham số của tool hoặc luồng đó."
+                },
+                "inputs": {
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/source_name" },
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+                      "order": { "type": "integer", "minimum": 0 },
+                      "default": { "$ref": "#/$defs/scalar" },
+                      "hidden": { "type": "boolean" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "order", "show"],
+          "properties": {
+            "kind": { "const": "custom" },
+            "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "order": { "type": "integer", "minimum": 0 },
+            "size": { "enum": ["small", "half", "full"] },
+            "source": { "$ref": "#/$defs/source" },
+            "show": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["component"],
+              "properties": {
+                "component": {
+                  "$ref": "#/$defs/tool_name",
+                  "description": "Khối viết bằng code trong gói phân hệ, ví dụ manufacturing.shift_board."
+                },
+                "options": { "$ref": "#/$defs/bindings" }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "method": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "on", "run"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "on": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["event"],
+          "properties": {
+            "block": { "$ref": "#/$defs/key" },
+            "event": {
+              "description": "toolbar: nút đầu màn hình. row: nút trên từng dòng hoặc từng thẻ. drag: kéo thả. submit: gửi biểu mẫu. empty_slot: bấm vào ô trống của lịch.",
+              "enum": ["toolbar", "row", "drag", "submit", "empty_slot"]
+            }
+          }
+        },
+        "run": {
+          "description": "Đúng một đích. tool và workflow_id đi qua cổng tool như mọi lời gọi khác. ask_agent mở chat kèm ngữ cảnh. open_view chuyển màn hình. export xuất bảng tính từ khối.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "tool": { "$ref": "#/$defs/tool_name" },
+            "workflow_id": { "$ref": "#/$defs/id_workflow" },
+            "ask_agent": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "open_view_id": { "$ref": "#/$defs/id_view" },
+            "export": { "$ref": "#/$defs/key" }
+          }
+        },
+        "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+        "with": { "$ref": "#/$defs/bindings" },
+        "confirm": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Câu hỏi lại trước khi làm. Tool mức confirm_strong luôn hỏi lại dù không khai."
+        },
+        "direct_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Vì sao nút này được gọi thẳng một tool ghi mà trong luồng tool đó phải qua quy tắc động (K26). Không ghi thì bị chặn."
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "module_instance_id", "blocks"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+        "template": { "$ref": "#/$defs/tool_name", "description": "Mẫu màn hình trong gói phân hệ mà màn hình này sinh ra từ đó." },
+        "filters": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "type"],
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+              "type": { "enum": ["date", "date_range", "month", "choice", "text", "org_unit", "person"] },
+              "default": { "$ref": "#/$defs/scalar" },
+              "options": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "blocks": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/block" },
+          "minProperties": 1
+        },
+        "methods": {
+          "description": "Những gì người dùng làm được trên màn hình này.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/method" }
+        },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+    "id_test": { "type": "string", "pattern": "^test_[a-z0-9][a-z0-9_]{0,39}$" },
+    "test": {
+      "description": "Một kịch bản mẫu. Chỉ dùng dữ liệu giả.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "rule_id", "input", "expect"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "rule_id": { "$ref": "#/$defs/id_rule" },
+            "input": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": true },
+            "facts": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/key" },
+              "additionalProperties": true,
+              "description": "Số liệu giả thay cho lời gọi tool đọc."
+            },
+            "params": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/key" },
+              "additionalProperties": true,
+              "description": "Giá trị tham số dùng khi thử. Không ghi thì lấy mặc định."
+            },
+            "expect": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 3,
+              "properties": {
+                "action": { "$ref": "#/$defs/key" },
+                "levels": {
+                  "description": "Vai trò duyệt ở từng cấp, theo thứ tự.",
+                  "type": "array",
+                  "items": { "type": "array", "items": { "$ref": "#/$defs/id_role" }, "minItems": 1 }
+                },
+                "triggered": { "type": "boolean", "description": "Quy tắc cứng có chặn hoặc đòi duyệt không." },
+                "values": {
+                  "type": "object",
+                  "propertyNames": { "$ref": "#/$defs/source_name" },
+                  "additionalProperties": true,
+                  "minProperties": 1,
+                  "description": "Con số quy tắc trả ra, ví dụ tỷ lệ hoa hồng."
+                }
+              }
+            },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "workflow_id", "input", "answers", "expect"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+            "workflow_id": { "$ref": "#/$defs/id_workflow" },
+            "input": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": true },
+            "params": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": true },
+            "facts": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/id_rule" },
+              "additionalProperties": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": true },
+              "description": "Số liệu giả cho từng quy tắc mà luồng hỏi."
+            },
+            "answers": {
+              "description": "Kết quả giả của từng bước: outcome là nhánh trong on, data là dữ liệu bước đó trả ra.",
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/key" },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "outcome": { "$ref": "#/$defs/key" },
+                  "data": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": true }
+                }
+              }
+            },
+            "expect": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["end"],
+              "properties": {
+                "end": { "$ref": "#/$defs/key" },
+                "visits": {
+                  "description": "Các bước phải đi qua.",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/key" },
+                  "uniqueItems": true
+                },
+                "skips": {
+                  "description": "Các bước không được đi qua.",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/key" },
+                  "uniqueItems": true
+                }
+              }
+            },
+            "description": { "$ref": "#/$defs/description" }
+          }
+        }
+      ]
+    },
+    "wait_duration": {
+      "description": "Thời hạn hoặc nhịp nhắc. Thêm wh (giờ làm việc) và wd (ngày làm việc), tính theo business.working_time.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,3}(m|h|d|wh|wd)$"
+    },
+    "wait_or_ref": { "anyOf": [{ "$ref": "#/$defs/wait_duration" }, { "$ref": "#/$defs/ref" }] },
+    "time_of_day": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+  }
+}

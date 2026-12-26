@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "key": "misa_amis_accounting",
+  "name": "MISA AMIS Kế toán",
+  "version": "0.1",
+  "transport": "rest",
+  "auth": "api_key",
+  "acts_as_user": "unknown",
+  "entities": {
+    "customer": { "read": "list", "write": ["create"], "evidence": "third_party" },
+    "product": { "read": "list", "write": ["create"], "evidence": "third_party" },
+    "voucher": { "read": "none", "write": ["create", "cancel"], "write_result": "request", "evidence": "third_party" },
+    "receivable": { "read": "none", "evidence": "unknown" },
+    "ledger": { "read": "none", "evidence": "unknown" },
+    "stock": { "read": "none", "evidence": "unknown" },
+    "bank_line": { "read": "none", "evidence": "unknown" }
+  },
+  "events": { "mode": "push", "types": ["SaveVoucher", "DeleteVoucher"], "signature": "hmac_sha256", "evidence": "third_party" },
+  "idempotency": { "strategy": "none", "evidence": "unknown" },
+  "not_supported": [
+    "Đọc công nợ, sổ cái, tồn kho qua API: chưa tìm thấy tài liệu. Trong lúc chờ, nạp bằng bảng tính xuất từ MISA.",
+    "Chứng từ gửi vào chỉ là đề nghị; kế toán bấm sinh chứng từ trong MISA."
+  ],
+  "sources": [
+    {
+      "url": "https://helpact.misa.vn/kb/lap-chung-tu-hach-toan-tu-du-lieu-ket-noi-voi-cac-ung-dung-khac-qua-api/",
+      "read_at": "2026-12-26",
+      "by": "vendor"
+    },
+    { "url": "https://github.com/DOS/Ludy/issues/3854", "read_at": "2026-12-26", "by": "third_party" }
+  ]
+}

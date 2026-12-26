@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dữ liệu của một business</title>
+<meta name="claude:search" content="Mô hình hoạt hình từng bước, theo một công ty ví dụ: BA thiết lập business trên Studio, dữ liệu ghi vào bảng nào, bản nháp thay đổi ra sao, tạo bản phát hành, gửi tới bản chạy và lùi bản, khai quy tắc, vẽ luồng nghiệp vụ và đổi hạn mức. Có nút chạy, bước trước, bước sau. Tiếng Việt, tông đỏ và xám than.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#191b1e);--ink:light-dark(#1f2328,#eceef0);--ink2:light-dark(#525a65,#b0b7c0);--soft:light-dark(#f2f3f5,#24272b);--line:light-dark(#c9ced5,#454b53);--card:light-dark(#fff,#1f2226);--red:light-dark(#c9151b,#ff6b6f);--fill:#c9151b;--hot:light-dark(#fde3e3,#4a2325);--dark:light-dark(#25272b,#33373d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:22px max(4vw,16px)}.band>*{max-width:1280px;margin-inline:auto}
+h1{font-size:clamp(28px,3.4vw,40px);line-height:1.1;margin:0 auto 8px;letter-spacing:-.02em}
+h2{font-size:clamp(21px,2.4vw,28px);line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}h3{font-size:16px;margin:0}
+p{margin:0}.note{font-size:14px;color:var(--ink2)}code{font:13px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+/* điều khiển */
+.ctl{background:#25272b;color:#fff;position:sticky;top:0;z-index:6;padding-block:12px}
+.ctl>div{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.ctl button{font:600 15px/1 "Be Vietnam Pro",system-ui,sans-serif;min-height:44px;padding:0 18px;border:0;border-radius:8px;background:#454a52;color:#fff;cursor:pointer}
+.ctl button:disabled{opacity:.4;cursor:default}.ctl #play{background:var(--fill);min-width:112px}
+.btns{display:flex;gap:8px}
+#dots{display:flex;gap:16px;flex:1 1 480px;overflow-x:auto}
+.ph{flex:1 0 auto;font-size:13px;color:#c5cad1}.ph.on{color:#fff;font-weight:600}.ph div{display:flex;gap:4px;margin-top:2px}
+.ctl .ph button{flex:1;min-width:26px;min-height:28px;padding:10px 0;background:none;border-radius:4px}
+.ph button::before{content:"";display:block;height:6px;border-radius:3px;background:#5d636c}.ph button.done::before{background:#c5cad1}.ph button.cur::before{background:#ff5a5f}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#say{min-height:112px;padding-bottom:20px}#say code{font-size:15px}#say p{max-width:86ch}
+/* sân khấu */
+#stage{position:relative}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,.95fr);gap:26px;align-items:stretch}
+.pane{border:1.5px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}
+.pane>header{padding:10px 16px;background:var(--soft);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pane>header span{font-size:13px;color:var(--ink2)}
+.body{padding:16px;flex:1}
+#docp>header{background:var(--dark);color:#fff}#docp>header span{color:#fff;font-weight:600;font-size:14px}
+#doc{margin:0;padding:12px 0;font:12.5px/1.6 ui-monospace,Menlo,monospace;flex:1 1 0;min-height:430px;contain:size;overflow:auto}
+#docp{display:flex;flex-direction:column}
+#doc div{padding:0 14px;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:calc(14px + var(--d)*16px)}
+#doc .k{font-weight:700}.hot{background:var(--hot)}#doc .hot{box-shadow:inset 4px 0 var(--fill)}
+.out{display:flex;flex-direction:column;gap:14px}
+.rel{background:var(--fill);color:#fff;border-radius:8px;padding:10px 12px;font-size:14px;margin-top:8px}.rel b{font-size:16px}
+.run{border:1.5px dashed var(--line);border-radius:12px;padding:12px 16px}.run b{font-size:18px}.run.live b{color:var(--red)}
+.empty{color:var(--ink2);font-size:14px}
+/* màn hình BA */
+.f{margin-bottom:12px;font-size:14px}.f>span{display:block;color:var(--ink2);font-size:13px;margin-bottom:3px}
+.f>b{display:block;font-weight:500;border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips i{font-style:normal;font-size:14px;border:1px solid var(--line);border-radius:16px;padding:4px 11px}.chips i.on{background:var(--dark);color:#fff;border-color:var(--dark)}.chips i.nw{background:var(--fill);color:#fff;border-color:var(--fill)}
+.tree div{font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;margin:0 0 6px calc(var(--d)*22px)}.tree .nw,.sys.nw{border:2px solid var(--fill)}
+.sys{border:1.5px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px;font-size:14px}.sys b{display:block;margin-bottom:6px}
+.btn{display:inline-block;background:var(--fill);color:#fff;border-radius:6px;padding:8px 14px;font-weight:600;font-size:14px;margin-top:6px}
+.msg{border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:10px;background:var(--soft)}.msg.bad{background:var(--hot)}
+.wf{display:block;width:100%;max-width:380px;margin:auto;font-size:13px;fill:var(--ink)}.wf text{text-anchor:middle}.wf .n{font-size:14.5px;font-weight:600}.wf rect{fill:var(--card);stroke:var(--line);stroke-width:1.5}.wf .q{stroke:var(--fill);stroke-width:2}.wf .e{fill:none;stroke:var(--ink2);stroke-width:1.5;marker-end:url(#ah)}.wf .l text{text-anchor:start;fill:var(--ink2)}.wf .l .m{text-anchor:middle;font-weight:600;fill:var(--ink)}.wf .l .r{fill:var(--red)}
+/* bảng */
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 26px;margin-top:14px}
+.t{border-top:2px solid var(--line);padding-top:8px}.t.w{border-color:var(--fill)}
+.t header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.t header em{font-style:normal;font-size:13px;font-weight:600;color:#fff;background:var(--fill);border-radius:10px;padding:1px 9px;flex:none}
+table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.4;margin-top:4px}th,td{text-align:start;vertical-align:top;padding:5px 8px 5px 4px;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--ink2);font-size:13px}
+.tok{position:absolute;z-index:5;pointer-events:none;background:var(--fill);color:#fff;font-weight:600;font-size:14px;border-radius:16px;padding:5px 13px;white-space:nowrap;box-shadow:0 4px 12px #0005;opacity:0}
+.sum{background:var(--soft)}.sum ul{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px 30px}.sum li{border-top:2px solid var(--ink);padding-top:8px;font-size:15px}.sum b{display:block;font-size:17px}
+@media(max-width:980px){.flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.out{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}#doc{min-height:360px}}
+@media(max-width:620px){.flow,.tabs,.out{grid-template-columns:minmax(0,1fr)}.flow{gap:16px}#doc{min-height:260px}#dots{flex-basis:100%}.ctl button{padding:0 14px}}
+</style></head><body>
+<header class="band"><h1>Từ lúc khai báo tới lúc phát hành, dữ liệu đi vào đâu</h1>
+<p class="note">Theo một công ty ví dụ: Cơ khí Minh Phát. Lan là BA, Hùng là người có quyền phát hành, Mai là người của công ty có quyền đặt luật. Tên người và số liệu là minh họa; cấu trúc bảng đã chốt ngày 25/12/2026, nội dung bản nháp theo schema 1.3.</p></header>
+<div class="band ctl"><div><div class="btns"><button id="prev">Trước</button><button id="play">Chạy</button><button id="next">Sau</button></div><div id="dots" aria-label="Các bước"></div></div></div>
+<main class="band"><div id="say" aria-live="polite"></div>
+<div id="stage"><div class="flow">
+<section class="pane" id="scr"><header><h3 id="scrt"></h3><span id="who"></span></header><div class="body" id="scrb"></div></section>
+<section class="pane" id="docp"><header><h3>Bản nháp</h3><span id="rev"></span></header><div id="doc" tabindex="0" aria-label="Nội dung bản nháp"></div></section>
+<div class="out"><section class="pane" id="relp" style="flex:1"><header><h3>Bản phát hành</h3><span>đã khóa</span></header><div class="body" id="rel"></div></section>
+<section class="run" id="test"></section><section class="run live" id="live"></section></div></div>
+<h2 style="margin-top:30px">Các bảng dữ liệu sau bước này</h2><p class="note">Nền đỏ nhạt là dòng vừa thêm hoặc vừa đổi. Mỗi bảng hiện tối đa 4 dòng mới nhất. Chín bảng đầu nằm ở Studio, bảng cuối nằm ở bản chạy của công ty.</p>
+<div class="tabs" id="tabs"></div></div></main>
+<section class="band sum"><h2>Năm điều rút ra</h2><ul>
+<li><b>Bản nháp chỉ có một dòng</b>Mỗi lần lưu là sửa dòng đó và tăng số lần sửa. Lịch sử nằm ở bảng riêng.</li>
+<li><b>Quy tắc, luồng và màn hình nằm trong bản nháp</b>Sửa chúng phải phát hành lại. Riêng con số đã khai là tham số thì công ty tự đổi tại bản chạy.</li>
+<li><b>Agent không sửa thẳng bản nháp</b>Đề xuất nằm chờ ở bảng riêng cho tới khi BA nhận.</li>
+<li><b>Phát hành là chụp lại bản nháp</b>Sau đó sửa nháp thế nào, bản đã phát hành vẫn giữ nguyên.</li>
+<li><b>Lùi bản là gửi lại bản cũ</b>Không xóa, không sửa gì. Chỉ thêm một dòng lần gửi.</li></ul></section>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=(l,v)=>`<div class="f"><span>${l}</span><b>${v}</b></div>`,
+C=a=>`<div class="chips">${a.map(x=>{const[t,c='']=[].concat(x);return`<i class="${c}">${t}</i>`}).join('')}</div>`,
+TR=a=>`<div class="tree">${a.map(([d,t,c=''])=>`<div class="${c}" style="--d:${d}">${t}</div>`).join('')}</div>`,
+SY=(n,m,c='')=>`<div class="sys ${c}"><b>${n}</b>${C(m)}</div>`,B=t=>`<span class="btn">${t}</span>`,M=(t,c='')=>`<div class="msg ${c}">${t}</div>`;
+const TB=[['business','Business','registry.business',['Tên miền con','Tên','Bản mới nhất']],
+['draft','Bản nháp','design.draft',['Business','Nội dung','Lần sửa']],
+['change','Lịch sử sửa nháp','design.draft_change',['Lần','Ai','Đổi gì']],
+['proposal','Đề xuất của agent','design.proposal',['Dựa trên','Đề xuất','Trạng thái']],
+['check','Kết quả kiểm tra','design.check_result',['Lần sửa','Mức','Nội dung']],
+['release','Bản phát hành','design.release',['Bản','Chụp từ','Người phát hành']],
+['deploy','Lần gửi','design.deployment',['Số','Bản','Tới','Kết quả']],
+['tested','Kết quả chạy thử','design.test_result',['Lần gửi','Kịch bản','Kết quả']],
+['audit','Nhật ký','audit.entry',['Ai','Làm gì']],
+['config','Bản cấu hình (ở bản chạy)','config.version',['Bản','Mức tự duyệt','Ai đổi']]];
+// ---- hình vẽ luồng ở màn hình BA
+const nd=(x,y,w,a,b,c='')=>`<rect class="${c}" x="${x}" y="${y}" width="${w}" height="46" rx="8"/><text x="${x+w/2}" y="${y+20}"><tspan class="n">${a}</tspan><tspan x="${x+w/2}" dy="17">${b}</tspan></text>`,
+WF=`<svg class="wf" viewBox="0 0 330 494" role="img" aria-label="Tính giá trị đơn, rồi xét chiết khấu theo quy tắc. Tự duyệt thì tạo đơn ngay. Cần duyệt thì Giám đốc duyệt rồi mới tạo đơn, từ chối thì dừng. Sau đó giữ hàng và xuất hóa đơn."><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>
+${nd(5,1,150,'Tính giá trị đơn','BAN-01')}<path class="e" d="M80 47V86"/><g transform="translate(0 86)">
+<path class="e" d="M80 47V166"/><path class="e" d="M155 24H245V80"/><path class="e" d="M230 127V189H156"/><path class="e" d="M285 127V166"/><path class="e" d="M80 213V252"/><path class="e" d="M80 299V338"/>
+${nd(5,1,150,'Xét chiết khấu','hỏi quy tắc','q')}${nd(175,81,150,'Giám đốc duyệt','chờ người','')}${nd(5,167,150,'Tạo đơn','BAN-01')}${nd(5,253,150,'Giữ hàng','KHO-01')}${nd(5,339,150,'Xuất hóa đơn','KT-01')}
+<g class="l"><text x="88" y="112">tự duyệt</text><text x="253" y="58">cần duyệt</text><text x="180" y="182">duyệt</text><text x="237" y="150">từ chối</text><text x="285" y="184" class="m">Dừng</text><text x="167" y="272" class="r">quy tắc cứng</text><text x="167" y="290" class="r">tự kiểm ở đây</text></g></g></svg>`;
+// ---- thao tác lên dữ liệu
+const save=(s,who,what)=>{s.rev++;s.draft=[['minh-phat','JSON ở khung trên',s.rev]];s.change.push([s.rev,who,what])},
+send=(s,v,to,ok='Đã nhận')=>{s.deploy.push([s.deploy.length+1,'v'+v,to==='test'?'Bản thử':'Chạy thật',ok]);s[to+'V']=v;s.audit.push(['Hùng',ok==='Lùi bản'?`Lùi bản chạy thật về v${v}`:`Gửi v${v} tới ${to==='test'?'bản thử':'bản chạy thật'}`])},
+rel=s=>{const v=s.release.length+1,d=s.doc;s.release.push(['v'+v,'lần sửa '+s.rev,'Hùng']);s.rels.push({v,rev:s.rev,txt:`${Object.keys(d.org_units).length} đơn vị, ${Object.keys(d.module_instances).length} phân hệ, ${Object.keys(d.roles).length} vai trò, ${Object.keys(d.rules).length} quy tắc, ${Object.keys(d.workflows).length} luồng, ${Object.keys(d.views).length} màn hình`});s.business[0][2]='v'+v;s.audit.push(['Hùng','Phát hành v'+v])};
+const P=['1. Khởi tạo','2. Bản đồ','3. Kết nối','4. Quy tắc, luồng, màn hình','5. Kiểm tra, phát hành','Sửa tiếp, lùi bản'];
+const ST=[
+{p:0,t:'Lan đặt tên công ty và chọn mảng kinh doanh',x:'Hệ thống tạo <b>một dòng business</b> và <b>một dòng bản nháp</b>. Nội dung thiết kế nằm trong bản nháp dưới dạng JSON. Tên miền con nằm ở bảng Business vì không được trùng với công ty khác.',
+ s:'Khởi tạo business',w:'Lan',h:F('Tên công ty','Cơ khí Minh Phát')+F('Tên miền con','minh-phat')+'<div class="f"><span>Mảng kinh doanh</span></div>'+C([['Sản xuất theo đơn','on'],['Bán buôn','on'],['Bán lẻ','on'],'Dịch vụ','Vận tải']),
+ f:[['scr','t-business','minh-phat'],['scr','docp','tên, mảng kinh doanh']],
+ d(s){s.business=[['minh-phat','Cơ khí Minh Phát','chưa có']];s.doc={schema_version:'1.3',business:{name:'Cơ khí Minh Phát',business_types:['mfg_make_to_order','wholesale','retail'],structure:'single_company'}};save(s,'Lan','Thêm hồ sơ công ty');s.audit.push(['Lan','Tạo business minh-phat'])}},
+{p:0,t:'Lan khai cơ cấu tổ chức',x:'Không có bảng “phòng ban” trong Studio. Ba đơn vị được ghi vào phần <code>org_units</code> của <b>cùng bản nháp đó</b>. Số lần sửa tăng từ 1 lên 2, và bảng lịch sử thêm một dòng.',
+ s:'Cơ cấu tổ chức',w:'Lan',h:TR([[0,'Cơ khí Minh Phát'],[1,'Xưởng 1','nw'],[1,'Phòng Kinh doanh','nw']]),f:[['scr','docp','3 đơn vị'],['docp','t-change','lần sửa 2']],
+ d(s){s.doc.org_units={ou_root:{kind:'company',name:'Cơ khí Minh Phát',parent_id:null},ou_ws1:{kind:'department',name:'Xưởng 1',parent_id:'ou_root'},ou_sales:{kind:'department',name:'Phòng Kinh doanh',parent_id:'ou_root'}};save(s,'Lan','Thêm 3 đơn vị')}},
+{p:0,t:'Lan chọn phân hệ',x:'Danh sách để chọn lấy từ vùng Danh mục có sẵn. Mỗi lựa chọn thành một bản phân hệ có mã riêng. Bán hàng có hai bản: BAN-01 và BAN-02. Ban đầu tất cả nằm chung một component system, <code>sys_1</code>.',
+ s:'Phân hệ',w:'Lan',h:C([['Kho','on'],['Kế toán','on'],['Bán hàng × 2','on'],'Mua hàng','Nhân sự','Tài sản'])+'<div style="height:14px"></div>'+SY('Component system 1',['KHO-01','KT-01','BAN-01 Bán buôn','BAN-02 Bán lẻ']),f:[['scr','docp','4 bản phân hệ'],['docp','t-change','lần sửa 3']],
+ d(s){s.doc.systems={sys_1:{no:1,name:'Hệ thống chính'}};s.doc.module_instances={mi_kho1:{type:'inventory',code:'KHO-01',system_id:'sys_1'},mi_kt1:{type:'accounting',code:'KT-01',system_id:'sys_1'},mi_ban1:{type:'sales',code:'BAN-01',label:'Bán buôn',system_id:'sys_1'},mi_ban2:{type:'sales',code:'BAN-02',label:'Bán lẻ',system_id:'sys_1'}};save(s,'Lan','Thêm sys_1, 4 phân hệ')}},
+{p:0,t:'Lan chọn vai trò, xong phần khởi tạo',x:'Bản nháp đã đủ khung doanh nghiệp. Để ý bảng Bản nháp: vẫn <b>chỉ một dòng</b>, nay ở lần sửa 4. Chưa có gì chạy và chưa ai trong công ty thấy gì.',
+ s:'Vai trò',w:'Lan',h:C([['Giám đốc','on'],['Nhân viên kinh doanh','on'],['Kế toán trưởng','on'],'Thủ kho','Quản đốc'])+'<div style="height:10px"></div>'+B('Hoàn tất khởi tạo'),f:[['scr','docp','3 vai trò'],['docp','t-change','lần sửa 4']],
+ d(s){s.doc.roles={role_director:{label:'Giám đốc',scope:'company',enabled:true},role_sales_rep:{label:'Nhân viên kinh doanh',scope:'own',enabled:true},role_accountant:{label:'Kế toán trưởng',scope:'company',enabled:true}};save(s,'Lan','Thêm 3 vai trò')}},
+{p:1,t:'Lan kéo phân hệ Bán lẻ sang component system mới',x:'Cửa hàng dùng phần mềm khác, nên Lan tạo component system 2 và kéo BAN-02 sang. Bản nháp thêm <code>sys_2</code>, và phân hệ chỉ đổi một giá trị: <code>system_id</code> của <code>mi_ban2</code> từ <code>sys_1</code> thành <code>sys_2</code>. Lịch sử giữ cả giá trị cũ để hoàn tác được.',
+ s:'Bản đồ doanh nghiệp',w:'Lan',h:SY('1. Hệ thống chính',['KHO-01','KT-01','BAN-01'])+SY('2. (chưa đặt tên)',[['BAN-02 Bán lẻ','nw']],'nw'),f:[['scr','docp','BAN-02 → sys_2'],['docp','t-change','lần sửa 5']],
+ d(s){s.doc.systems.sys_2={no:2,name:''};s.doc.module_instances.mi_ban2.system_id='sys_2';save(s,'Lan','Thêm sys_2; mi_ban2: sys_1 → sys_2')}},
+{p:1,t:'Agent đề xuất thêm vai trò Thủ kho',x:'Agent thấy có phân hệ kho mà chưa có vai trò nào phụ trách. Đề xuất được ghi vào <b>bảng riêng</b>. Bản nháp chưa đổi gì, vẫn ở lần sửa 5.',
+ s:'Trợ lý thiết kế',w:'Agent',h:M('Công ty có phân hệ KHO-01 nhưng chưa có vai trò phụ trách kho. Tôi đề xuất thêm vai trò <b>Thủ kho</b>, phạm vi là kho được giao.')+B('Xem thay đổi'),f:[['scr','t-proposal','đề xuất']],
+ d(s){s.proposal.push(['lần sửa 5','Thêm vai trò Thủ kho','Chờ duyệt'])}},
+{p:1,t:'Lan nhận đề xuất',x:'Bây giờ bản nháp mới đổi, thành lần sửa 6. Lịch sử ghi rõ thay đổi này đến từ agent và do Lan nhận. Nếu Lan bỏ qua thì chỉ trạng thái đề xuất đổi, bản nháp giữ nguyên.',
+ s:'Trợ lý thiết kế',w:'Lan',h:M('Thêm vai trò <b>Thủ kho</b>')+C([['Đã nhận','nw'],'Bỏ qua']),f:[['t-proposal','docp','vai trò Thủ kho'],['docp','t-change','lần sửa 6']],
+ d(s){s.proposal[0][2]='Đã nhận';s.doc.roles.role_storekeeper={label:'Thủ kho',scope:'assigned',enabled:true};save(s,'Lan, từ agent','Thêm vai trò Thủ kho')}},
+{p:2,t:'Lan chọn phần mềm thật và trường phải đổi thành mã',x:'Lan ghi component system 1 là Odoo, component system 2 là KiotViet, và từng loại dữ liệu nằm ở đâu. Riêng phần <code>data_objects</code> nói trường nào phải <b>đổi thành mã trước khi gửi cho AI</b>: ở đây là tên đại lý. Địa chỉ, tài khoản và mật khẩu không có ở đây; quản trị kỹ thuật nhập chúng tại bản chạy.',
+ s:'Kết nối',w:'Lan',h:F('1. Hệ thống chính','Odoo, nối bằng API')+F('2. (chưa đặt tên)','KiotViet, nối bằng API')+F('Tồn kho','Hỏi trực tiếp Odoo')+F('Công nợ','Đồng bộ mỗi giờ từ Odoo')+F('Tên đại lý, khi gửi cho AI','Đổi thành mã'),f:[['scr','docp','2 phần mềm, 1 trường đổi mã'],['docp','t-change','lần sửa 7']],
+ d(s){const D=s.doc,I=D.module_instances;D.systems.sys_1.connection={platform:'odoo',kind:'api'};D.systems.sys_1.external_roles={xr_sales_user:{label:'Kinh doanh'}};D.systems.sys_2.connection={platform:'kiotviet',kind:'api'};I.mi_kho1.data={stock:{mode:'live',master:true}};I.mi_kt1.data={receivable:{mode:'synced',every:'1h',master:true}};I.mi_ban1.data={order:{mode:'live',master:true}};I.mi_ban2.data={invoice:{mode:'synced',every:'15m',master:true}};D.data_objects={obj_receivable:{module_instance_id:'mi_kt1',table:'res.partner',people:{customer:{kind:'customer',key:'id'}},fields:{name:{ai:'token',person:'customer',part:'name'}}}};save(s,'Lan','Thêm kết nối, nguồn dữ liệu, 1 trường đổi mã')}},
+{p:3,t:'Lan khai quy tắc hoạt động',x:'Quy tắc cũng nằm <b>trong cùng bản nháp</b>, ở hai phần. <code>rules</code> giữ quy tắc: loại <b>cứng</b> thì chặn hẳn, loại <b>động</b> là bảng quyết định. <code>params</code> giữ con số mà công ty được tự chỉnh, kèm khoảng cho phép.',
+ s:'Quy tắc và tham số',w:'Lan',h:SY('Quy tắc cứng',[['Nợ, đơn chưa ra hóa đơn và đơn mới cộng lại vượt hạn mức thì không giữ hàng','nw']])+SY('Quy tắc động: duyệt chiết khấu',['Tới 5%: tự duyệt','Còn lại: Giám đốc duyệt'])+F('Tham số: mức tự duyệt','5%, được chỉnh từ 0 tới 10%'),f:[['scr','docp','2 quy tắc, 1 tham số'],['docp','t-change','lần sửa 8']],
+ d(s){s.doc.params={self_approve_max:{label:'Mức chiết khấu tự duyệt',type:'percent',default:5,min:0,max:10,apply:'on_start'}};const debtOf=f=>({tool:'accounting.customer_debt',module_instance_id:'mi_kt1',with:{customer_id:'$input.customer_id'},field:f,on_missing:'block',max_age:'1h'});s.doc.rules={rule_credit_limit:{name:'Vượt hạn mức nợ thì không giữ hàng',kind:'hard',apply:'immediately',on_tool:'inventory.reserve',input:{customer_id:{type:'string'},order_id:{type:'string'},order_value:{type:'money'}},facts:{debt:debtOf('amount'),open_orders:{tool:'sales.open_order_value',module_instance_id:'mi_ban1',with:{customer_id:'$input.customer_id',exclude_order_id:'$input.order_id'},field:'amount',on_missing:'block'},credit_limit:debtOf('credit_limit')},calc:{exposure:{add:['$facts.debt','$facts.open_orders','$input.order_value']}},when:{exposure:{gt:'$facts.credit_limit'}},effect:'block',message:'Nợ, đơn chưa ra hóa đơn và đơn này cộng lại vượt hạn mức.'},rule_discount:{name:'Thẩm quyền duyệt chiết khấu',kind:'dynamic',module_instance_ids:['mi_ban1'],apply:'on_start',input:{discount:{type:'percent'}},rows:[{when:{discount:{gt:'$params.self_approve_max'}},then:{action:'approve',levels:[[{role_id:'role_director',at:'company'}]]}},{when:{},then:{action:'auto'}}]}};save(s,'Lan','Thêm 2 quy tắc, 1 tham số')}},
+{p:3,t:'Lan vẽ luồng xử lý đơn bán buôn',x:'Luồng nối những thứ đã khai thành <b>trình tự làm việc</b>, ghi vào phần <code>workflows</code> của cùng bản nháp. Luồng không chép lại mức 5% hay tên người duyệt, chỉ gọi <code>rule_discount</code> để hỏi. Quy tắc cứng không cần vẽ vào: hệ thống tự kiểm mỗi khi tới bước giữ hàng. Lan cũng viết hai kịch bản mẫu: đơn 3% và đơn 8%.',
+ s:'Luồng nghiệp vụ',w:'Lan',h:WF,f:[['scr','docp','1 luồng, 2 kịch bản'],['docp','t-change','lần sửa 9']],
+ d(s){s.doc.workflows={wf_wholesale_order:{name:'Xử lý đơn bán buôn',start:{manual:{input:{customer_id:{type:'string'},items:{type:'list'},discount:{type:'percent'}}}},first:'quote',steps:{
+  quote:{type:'tool',tool:'sales.quote_order',module_instance_id:'mi_ban1',as:'system',with:{customer_id:'$start.customer_id',items:'$start.items',discount:'$start.discount'},next:'check'},
+  check:{type:'rule',rule_id:'rule_discount',with:{discount:'$start.discount'},next:{field:'action',cases:{auto:'order'},default:'approve'}},
+  approve:{type:'approval',levels:'$check.levels',expires_after:'48h',on:{approved:'order',rejected:'refused',expired:'refused'}},
+  order:{type:'tool',tool:'sales.create_order',module_instance_id:'mi_ban1',as:'requester',with:{customer_id:'$start.customer_id',items:'$start.items',discount:'$start.discount'},undo:'sales.cancel_order',on_blocked:'refused',next:'reserve'},
+  reserve:{type:'tool',tool:'inventory.reserve',module_instance_id:'mi_kho1',as:'system',with:{order_id:'$order.order_id',customer_id:'$start.customer_id',order_value:'$quote.total',product_id:'$item.product_id',quantity:'$item.quantity'},for_each:'$start.items',undo:'inventory.release',on_blocked:'refused',next:{field:'all_reserved',cases:{true:'invoice'},default:'refused'}},
+  invoice:{type:'tool',tool:'accounting.issue_einvoice',module_instance_id:'mi_kt1',as:'system',with:{order_id:'$order.order_id'},next:'done'}},
+  ends:{done:{result:'success'},refused:{result:'stopped',undo:true}}}};
+  const don=(name,discount,answers,expect)=>({name,workflow_id:'wf_wholesale_order',input:{customer_id:'KH-0001',items:[],discount},answers:{quote:{data:{total:50000000}},...answers,order:{data:{order_id:'DH-0001'}},reserve:{data:{all_reserved:true}}},expect});
+  s.doc.tests={test_small:don('Đơn 3% đi thẳng',3,{},{end:'done',skips:['approve']}),test_big:don('Đơn 8% chờ Giám đốc',8,{approve:{outcome:'approved'}},{end:'done',visits:['approve']})};save(s,'Lan','Thêm luồng Xử lý đơn bán buôn, 2 kịch bản')}},
+{p:3,t:'Lan chọn màn hình cho nhân viên kinh doanh',x:'Mỗi vai trò có menu riêng. Lan cho nhân viên kinh doanh được đọc KHO-01 và thấy màn hình <b>Tra tồn kho</b>, lấy từ mẫu có sẵn trong gói phân hệ. Màn hình nằm ở phần <code>views</code>, còn ai thấy nó thì ghi trong <code>roles</code>. Quyền vẫn do cổng tool kiểm, màn hình không thêm quyền nào.',
+ s:'Màn hình theo vai trò',w:'Lan',h:F('Vai trò','Nhân viên kinh doanh')+'<div class="f"><span>Menu</span></div>'+C([['Tra tồn kho','nw'],'Lên đơn nhanh','Lịch thăm đại lý']),f:[['scr','docp','1 màn hình'],['docp','t-change','lần sửa 10']],
+ d(s){const D=s.doc;Object.assign(D.roles.role_sales_rep,{system_access:{sys_1:{external_role_ids:['xr_sales_user'],module_access:{mi_ban1:'write',mi_kho1:'read'}}},menu:{view_stock:{group:'Bán hàng',order:0}}});D.views={view_stock:{label:'Tra tồn kho',module_instance_id:'mi_kho1',filters:{q:{label:'Mã hoặc tên hàng',type:'text'}},blocks:{list:{kind:'table',order:0,size:'full',source:{tool:'inventory.check_stock',with:{q:'$filters.q'}},show:{columns:{product_name:{label:'Tên hàng',order:0},available:{label:'Bán được',order:1}}}}}}};save(s,'Lan','Thêm màn hình Tra tồn kho cho Nhân viên kinh doanh')}},
+{p:4,t:'Kiểm tra thấy một lỗi',x:'Trước khi phát hành, hệ thống đọc bản nháp lần sửa 10 và ghi kết quả vào bảng kiểm tra. Có một lỗi mức chặn, nên chưa phát hành được.',
+ s:'Kiểm tra',w:'Hệ thống',h:M('<b>Chặn, K16:</b> component system 2 chưa có tên','bad')+M('Tham chiếu: đạt')+M('Cây tổ chức: đạt')+M('Luồng: mọi nhánh đều tới điểm kết thúc'),f:[['docp','t-check','lần sửa 10']],
+ d(s){s.check=[[10,'Chặn','sys_2 chưa có tên']]}},
+{p:4,t:'Lan đặt tên, kiểm tra lại thì đạt',x:'Sửa lỗi cũng chỉ là một lần lưu nháp như mọi lần khác. Kiểm tra chạy lại trên lần sửa 11 và không còn lỗi chặn.',
+ s:'Bản đồ doanh nghiệp',w:'Lan',h:SY('1. Hệ thống chính',['KHO-01','KT-01','BAN-01'])+SY('2. Bán lẻ',['BAN-02 Bán lẻ'],'nw')+M('Không còn lỗi chặn'),f:[['scr','docp','tên: Bán lẻ'],['docp','t-check','lần sửa 11']],
+ d(s){s.doc.systems.sys_2.name='Bán lẻ';save(s,'Lan','sys_2: đặt tên Bán lẻ');s.check.push([11,'Đạt','Không còn lỗi chặn'])}},
+{p:4,t:'Hùng phát hành bản v1',x:'Hệ thống <b>chụp nguyên</b> bản nháp ở lần sửa 11 thành một dòng trong bảng Bản phát hành rồi khóa lại. Từ đây không ai sửa được v1, kể cả quản trị. Bản nháp vẫn còn đó để sửa tiếp.',
+ s:'Phát hành',w:'Hùng',h:F('Chụp từ','Bản nháp, lần sửa 11')+F('Người soạn','Lan')+F('Người phát hành','Hùng')+B('Phát hành v1'),f:[['docp','relp','chụp lần sửa 11'],['relp','t-release','v1']],
+ d(s){rel(s)}},
+{p:4,t:'Gửi v1 tới bản thử',x:'Gói v1 được ký rồi gửi sang bản thử, nơi có CSDL riêng. Bản thử kiểm chữ ký, lưu bản sao và chạy hai kịch bản mẫu trong <code>tests</code>: đơn chiết khấu 3% đi thẳng, đơn 8% phải chờ Giám đốc. Studio ghi <b>lần gửi</b> và <b>kết quả chạy thử</b>.',
+ s:'Phát hành',w:'Hùng',h:F('Gửi bản','v1')+F('Tới','Bản thử')+M('2 trên 2 kịch bản đạt'),f:[['relp','test','v1, đã ký'],['test','t-tested','kết quả']],
+ d(s){send(s,1,'test');s.tested.push([1,'2 kịch bản','Đạt'])}},
+{p:4,t:'Gửi v1 tới bản chạy thật',x:'Vẫn là <b>đúng bản v1 đó</b>, không tạo bản phát hành mới, chỉ thêm một lần gửi. Bây giờ nhân viên Minh Phát dùng Workspace theo v1.',
+ s:'Phát hành',w:'Hùng',h:F('Gửi bản','v1')+F('Tới','Bản chạy thật')+B('Đưa vào chạy thật'),f:[['relp','live','v1, đã ký'],['relp','t-deploy','lần gửi 2']],
+ d(s){send(s,1,'live');s.config.push(['CH-01','5%','Mặc định của v1'])}},
+{p:5,t:'Công ty tự đổi hạn mức, không cần phát hành lại',x:'Mai được cấp quyền đặt luật. Ngay trên Workspace, Mai đổi mức tự duyệt từ 5% lên 7%, nằm trong khoảng Lan cho phép. Giá trị mới ghi ở <b>CSDL của bản chạy</b>, không về Studio. Đơn chiết khấu 6% nay đi thẳng, dù luồng không đổi bước nào. Còn muốn sửa chính quy tắc hay luồng thì phải qua bản nháp và phát hành.',
+ s:'Workspace: Cài đặt vận hành',w:'Mai',h:F('Mức chiết khấu tự duyệt','5% → 7%')+F('Khoảng cho phép','0 tới 10%')+F('Lý do','Mùa khuyến mãi cuối năm')+B('Áp dụng'),f:[['scr','live','tự duyệt 7%'],['live','t-config','CH-02']],
+ d(s){s.config.push(['CH-02','7%','Mai'])}},
+{p:5,t:'Công ty mở chi nhánh, Lan sửa bản nháp',x:'Bản nháp lên lần sửa 12. Bản v1 vẫn ghi 3 đơn vị và nhân viên vẫn làm việc theo v1. <b>Sửa nháp không ảnh hưởng người đang làm việc.</b>',
+ s:'Cơ cấu tổ chức',w:'Lan',h:TR([[0,'Cơ khí Minh Phát'],[1,'Xưởng 1'],[1,'Phòng Kinh doanh'],[1,'Chi nhánh Bình Dương','nw']]),f:[['scr','docp','Chi nhánh Bình Dương'],['docp','t-change','lần sửa 12']],
+ d(s){s.doc.org_units.ou_bd={kind:'branch',name:'Chi nhánh Bình Dương',parent_id:'ou_root'};save(s,'Lan','Thêm Chi nhánh Bình Dương')}},
+{p:5,t:'Phát hành v2 và đưa vào chạy',x:'Hạn mức 7% của Mai được giữ nguyên. Các bước lặp lại như với v1: kiểm tra, chụp, gửi bản thử, rồi gửi bản chạy thật. Bảng Bản phát hành có hai dòng, v1 còn nguyên bên cạnh v2.',
+ s:'Phát hành',w:'Hùng',h:F('Chụp từ','Bản nháp, lần sửa 12')+M('Kiểm tra: đạt')+M('Chạy thử: 2 trên 2 kịch bản đạt')+B('Đưa v2 vào chạy thật'),f:[['docp','relp','chụp lần sửa 12'],['relp','test','v2'],['relp','live','v2']],
+ d(s){s.check.push([12,'Đạt','Không còn lỗi chặn']);rel(s);send(s,2,'test');s.tested.push([3,'2 kịch bản','Đạt']);send(s,2,'live')}},
+{p:5,t:'v2 có vấn đề, Hùng lùi về v1',x:'Lùi bản là <b>gửi lại v1</b>. Không xóa v2 và không đụng tới bản nháp. Bảng Lần gửi thêm dòng số 5, nên sau này vẫn biết công ty đã chạy bản nào, từ lúc nào.',
+ s:'Lùi bản',w:'Hùng',h:F('Đang chạy','v2')+F('Lùi về','v1')+F('Lý do','Chi nhánh mới chưa sẵn sàng')+B('Lùi về v1'),f:[['relp','live','v1'],['relp','t-deploy','lần gửi 5']],
+ d(s){send(s,1,'live','Lùi bản')}}];
+const S0={rev:0,doc:{},rels:[],testV:0,liveV:0};TB.forEach(t=>S0[t[0]]=[]);
+const G=[S0];for(const k of ST){const s=structuredClone(G.at(-1));k.d(s);G.push(s)}
+const lines=d=>{const o=[];for(const k in d){if(typeof d[k]==='string'){o.push([0,k+': '+JSON.stringify(d[k]),1]);continue}o.push([0,k,1]);if(k==='business')for(const f in d[k])o.push([1,`${f}: ${JSON.stringify(d[k][f])}`]);else if(k==='workflows')for(const i in d[k]){const{steps,ends,...h}=d[k][i],J=x=>JSON.stringify(x).replace(/"(\w+)":/g,'$1: ').replace(/,/g,', ');o.push([1,i+': '+J(h)],[1,'steps:']);for(const q in steps)o.push([2,q+': '+J(steps[q])]);o.push([1,'ends: '+J(ends)])}else for(const i in d[k])o.push([1,i+': { '+Object.entries(d[k][i]).map(([a,b])=>a+': '+JSON.stringify(b)).join(', ')+' }'])}return o};
+let n=0,timer=0,anims=[],toks=[];const calm=matchMedia('(prefers-reduced-motion:reduce)');
+$('dots').innerHTML=P.map((p,j)=>`<div class="ph" data-p="${j}">${p}<div>${ST.map((s,i)=>s.p===j?`<button data-i="${i}" aria-label="Bước ${i+1}: ${s.t}"></button>`:'').join('')}</div></div>`).join('');
+const show=(i,fly=true)=>{n=i;const k=ST[i],s=G[i+1],o=G[i];
+ anims.forEach(a=>a.cancel());toks.forEach(t=>t.remove());anims=[];toks=[];
+ $('say').innerHTML=`<p class="note">Bước ${i+1} trên ${ST.length}</p><h2>${k.t}</h2><p>${k.x}</p>`;
+ $('scrt').textContent=k.s;$('who').textContent=k.w;$('scrb').innerHTML=k.h;
+ const old=new Set(lines(o.doc).map(l=>l[1]));
+ $('doc').innerHTML=lines(s.doc).map(([d,t,h])=>`<div style="--d:${d}" class="${h?'k':''} ${old.has(t)?'':'hot'}">${esc(t)}</div>`).join('');
+ $('rev').textContent='lần sửa '+s.rev;
+ const hot=$('doc').querySelector('.hot');$('doc').scrollTop=hot?Math.max(0,hot.offsetTop-$('doc').offsetTop-60):0;
+ $('rel').innerHTML=s.rels.length?s.rels.map(r=>`<div class="rel"><b>v${r.v}</b>, chụp lần sửa ${r.rev}<br>${r.txt}</div>`).join(''):'<p class="empty">Chưa có bản nào</p>';
+ for(const[e,nm]of[['test','Bản thử'],['live','Bản chạy thật']]){const v=s[e+'V'];$(e).innerHTML=`<p class="note">${nm}</p>${v?`<b>đang dùng v${v}</b>`:'<span class="empty">chưa có gì</span>'}`;const g=e==='live'&&s.config.at(-1);if(g)$(e).insertAdjacentHTML('beforeend',`<p class="note">cấu hình ${g[0]}: tự duyệt ${g[1]}</p>`);$(e).classList.toggle('hot',v!==o[e+'V']||e==='live'&&s.config.length!==o.config.length)}
+ $('tabs').innerHTML=TB.map(([id,vn,db,h])=>{const a=s[id],b=o[id],add=a.length-b.length,isHot=j=>JSON.stringify(a[j])!==JSON.stringify(b[j]),ch=a.some((_,j)=>isHot(j)),from=Math.max(0,a.length-4);
+  return`<section class="t ${ch?'w':''}" id="t-${id}"><header><div><h3>${vn}</h3><code>${db}</code></div>${ch?`<em>${add?'+'+add+' dòng':'sửa dòng cũ'}</em>`:''}</header>${a.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${a.slice(from).map((r,j)=>`<tr class="${isHot(from+j)?'hot':''}">${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>${from?`<p class="note">và ${from} dòng cũ hơn</p>`:''}`:'<p class="empty">Chưa có dòng nào</p>'}</section>`}).join('');
+ document.querySelectorAll('#dots button').forEach((b,j)=>{b.className=j===i?'cur':j<i?'done':'';j===i?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
+ document.querySelectorAll('.ph').forEach(e=>e.classList.toggle('on',+e.dataset.p===k.p));
+ const D=$('dots'),c=D.querySelector('.ph.on');D.scrollLeft=c.offsetLeft-D.offsetLeft-20;
+ $('prev').disabled=!i;$('next').disabled=i===ST.length-1;
+ if(fly&&!calm.matches){const R=$('stage').getBoundingClientRect(),mid=e=>{const r=$(e).getBoundingClientRect();return[r.left-R.left+r.width/2,r.top-R.top+Math.min(r.height/2,150)]};
+  k.f.forEach(([a,b,t],j)=>{const e=document.createElement('div');e.className='tok';e.textContent=t;$('stage').append(e);toks.push(e);
+   const[x,y]=mid(a),[u,v]=mid(b),w=e.offsetWidth/2,cl=q=>Math.max(0,Math.min(R.width-2*w,q-w)),at=(p,q,z)=>`translate(${cl(p)}px,${q-15}px) scale(${z})`;e.style.left=e.style.top=0;
+   anims.push(e.animate([{transform:at(x,y,.7),opacity:0},{transform:at(x,y,1),opacity:1,offset:.18},{transform:at(u,v,1),opacity:1,offset:.8},{transform:at(u,v,.7),opacity:0}],{duration:1900,delay:200+j*1500,easing:'ease-in-out'}));
+   anims.push($(b).animate([{boxShadow:'0 0 0 0 #c9151b00'},{boxShadow:'0 0 0 5px #c9151b99'},{boxShadow:'0 0 0 0 #c9151b00'}],{duration:900,delay:1700+j*1500}))})}};
+const stop=()=>{clearTimeout(timer);timer=0;$('play').textContent=n===ST.length-1?'Chạy lại':'Chạy'},
+tick=()=>{timer=setTimeout(()=>{if(n<ST.length-1)show(n+1);n<ST.length-1?tick():stop()},9000)},
+go=i=>{if(i<0||i>=ST.length)return;show(i);stop();try{history.replaceState(null,'','#buoc-'+(i+1))}catch{}};
+$('play').onclick=()=>{if(timer)return stop();show(n===ST.length-1?0:n);$('play').textContent='Dừng';tick()};
+$('prev').onclick=()=>go(n-1);$('next').onclick=()=>go(n+1);
+$('dots').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i)};
+addEventListener('keydown',e=>{if(e.target.id==='doc')return;if(e.key==='ArrowRight')go(n+1);if(e.key==='ArrowLeft')go(n-1)});
+const fromHash=()=>{const m=/^#buoc-(\d+)$/.exec(location.hash);show(m?Math.min(ST.length,Math.max(1,+m[1]))-1:0)};
+addEventListener('hashchange',()=>{fromHash();stop()});fromHash();
+}</script></body></html>

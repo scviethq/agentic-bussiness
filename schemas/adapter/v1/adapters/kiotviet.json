@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "key": "kiotviet",
+  "name": "KiotViet bán lẻ",
+  "version": "0.1",
+  "transport": "rest",
+  "auth": "oauth_client",
+  "acts_as_user": "field",
+  "limits": { "reads_per_hour": 5000, "page_size": 100 },
+  "entities": {
+    "product": {
+      "read": "live",
+      "changed_since": true,
+      "deleted_ids": true,
+      "write": ["create", "update"],
+      "evidence": "documented",
+      "fields": {
+        "product_id": { "table": "products", "field": "id" },
+        "product_code": { "table": "products", "field": "code" },
+        "product_name": { "table": "products", "field": "fullName" }
+      }
+    },
+    "stock": {
+      "read": "live",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields": {
+        "product_id": { "table": "productOnHands", "field": "id" },
+        "product_code": { "table": "productOnHands", "field": "code" },
+        "warehouse_id": { "table": "productOnHands", "field": "inventories[].branchId" },
+        "on_hand": { "table": "productOnHands", "field": "inventories[].onhand" },
+        "reserved": { "table": "productOnHands", "field": "inventories[].reserved" }
+      }
+    },
+    "order": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update", "cancel"],
+      "write_result": "final",
+      "evidence": "documented",
+      "fields": {
+        "order_id": { "table": "orders", "field": "id" },
+        "order_code": { "table": "orders", "field": "code" },
+        "customer_id": { "table": "orders", "field": "customerId" },
+        "customer_name": { "table": "orders", "field": "customerName" },
+        "seller": { "table": "orders", "field": "soldById" },
+        "seller_name": { "table": "orders", "field": "soldByName" },
+        "note": { "table": "orders", "field": "description" },
+        "receiver_name": { "table": "orders", "field": "orderDelivery.receiver" },
+        "receiver_phone": { "table": "orders", "field": "orderDelivery.contactNumber" },
+        "receiver_address": { "table": "orders", "field": "orderDelivery.address" }
+      }
+    },
+    "invoice": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update", "cancel"],
+      "write_result": "final",
+      "evidence": "documented"
+    },
+    "customer": {
+      "read": "live",
+      "changed_since": true,
+      "deleted_ids": true,
+      "write": ["create", "update"],
+      "evidence": "documented",
+      "fields": {
+        "customer_id": { "table": "customers", "field": "id" },
+        "name": { "table": "customers", "field": "name" },
+        "phone": { "table": "customers", "field": "contactNumber" }
+      }
+    },
+    "cash_book": { "read": "list", "evidence": "documented" }
+  },
+  "events": {
+    "mode": "push",
+    "types": [
+      "customer.update",
+      "customer.delete",
+      "product.update",
+      "product.delete",
+      "stock.update",
+      "order.update",
+      "invoice.update",
+      "branch.update"
+    ],
+    "signature": "hmac_sha256",
+    "reply_within_seconds": 5,
+    "reconcile_every": "30m",
+    "evidence": "documented"
+  },
+  "idempotency": {
+    "strategy": "reference",
+    "field": "description",
+    "lookup": "Tài liệu không có trường mã tham chiếu ngoài khi tạo đơn. Ghi mã hồ sơ vào description rồi tìm lại trong các đơn mới đổi của cùng khách. Chưa thử.",
+    "evidence": "unknown"
+  },
+  "not_supported": [
+    "Lịch thăm đại lý, chỉ tiêu KPI: tài liệu API không có. Lấy từ phần mềm khác hoặc bảng tính.",
+    "Hóa đơn bán lẻ (invoices): đọc được, nhưng bản khai này chưa nối tên trường.",
+    "Webhook ngừng gửi nếu bên nhận trả mã 4xx: phải luôn nhận rồi xử lý sau."
+  ],
+  "sources": [
+    { "url": "https://www.kiotviet.vn/huong-dan-su-dung-kiotviet/retail-ket-noi-api/public-api/", "read_at": "2026-12-26", "by": "vendor" }
+  ],
+  "personal": {
+    "orders": {
+      "customerName": "name",
+      "soldByName": "name",
+      "orderDelivery.receiver": "name",
+      "orderDelivery.contactNumber": "phone",
+      "orderDelivery.address": "address"
+    },
+    "customers": { "name": "name", "contactNumber": "phone" }
+  }
+}

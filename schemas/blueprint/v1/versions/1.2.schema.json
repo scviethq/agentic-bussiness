@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentic-business.local/schemas/blueprint/v1/blueprint.schema.json",
+  "title": "Bản thiết kế doanh nghiệp (blueprint) v1",
+  "description": "Mô tả cấu trúc chung của một business: hồ sơ, cơ cấu tổ chức, component system, bản phân hệ, vai trò, bảng dữ liệu có trường phải chuyển đổi và vị trí khối trên canvas. Mỗi phần tử nằm trong một map có khóa là định danh; tham chiếu giữa các phần tử luôn dùng định danh, không dùng vị trí trong mảng. Danh mục (loại hình kinh doanh, loại phân hệ, mẫu vai trò) không nằm trong schema mà kiểm ở bộ kiểm tra, để thêm danh mục không phải sửa schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "business", "org_units", "systems", "module_instances", "roles"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": {
+      "description": "Phiên bản của schema này mà tài liệu tuân theo.",
+      "const": "1.2"
+    },
+    "business": { "$ref": "#/$defs/business" },
+    "org_units": {
+      "description": "Cơ cấu tổ chức dạng cây. Khóa là định danh đơn vị.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_org_unit" },
+      "additionalProperties": { "$ref": "#/$defs/org_unit" },
+      "minProperties": 1
+    },
+    "systems": {
+      "description": "Component system: mỗi khối là một hệ thống quản lý riêng, chứa một hoặc nhiều bản phân hệ. Nền tảng thực tế chọn ở giai đoạn Kết nối và không lưu ở đây.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_system" },
+      "additionalProperties": { "$ref": "#/$defs/system" },
+      "minProperties": 1
+    },
+    "module_instances": {
+      "description": "Các bản phân hệ. Một loại phân hệ có thể có nhiều bản, mỗi bản có mã riêng và thuộc đúng một component system.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_module_instance" },
+      "additionalProperties": { "$ref": "#/$defs/module_instance" }
+    },
+    "roles": {
+      "description": "Vai trò trong business và phạm vi dữ liệu của mỗi vai trò. Người cụ thể được gán trong Workspace, không lưu ở đây.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_role" },
+      "additionalProperties": { "$ref": "#/$defs/role" }
+    },
+    "data_objects": {
+      "description": "Bảng dữ liệu của các bản phân hệ, kèm khai báo trường nào phải chuyển đổi trước khi gửi cho AI. Bảng hoặc trường không khai thì AI nhận giá trị thật.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_data_object" },
+      "additionalProperties": { "$ref": "#/$defs/data_object" }
+    },
+    "layout": {
+      "description": "Vị trí khối trên canvas của Studio. Chỉ để hiển thị, không ảnh hưởng logic; bộ máy chạy bỏ qua phần này.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id_any" },
+      "additionalProperties": { "$ref": "#/$defs/position" }
+    }
+  },
+  "$defs": {
+    "id_org_unit": { "type": "string", "pattern": "^ou_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_system": { "type": "string", "pattern": "^sys_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_module_instance": { "type": "string", "pattern": "^mi_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_role": { "type": "string", "pattern": "^role_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_data_object": { "type": "string", "pattern": "^obj_[a-z0-9][a-z0-9_]{0,39}$" },
+    "id_any": { "type": "string", "pattern": "^(ou|sys|mi|role)_[a-z0-9][a-z0-9_]{0,39}$" },
+    "catalog_key": {
+      "description": "Khóa trong một danh mục của nền tảng, chữ thường tiếng Anh nối bằng gạch dưới.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,48}$"
+    },
+    "description": {
+      "description": "Mô tả bằng lời cho người và agent: phần tử này để làm gì, khác các phần tử cùng loại ở đâu.",
+      "type": "string",
+      "maxLength": 2000
+    },
+
+    "business": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "business_types", "structure"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "business_types": {
+          "description": "Các mảng kinh doanh, chọn nhiều. Khóa trong danh mục business_type.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/catalog_key" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "structure": {
+          "description": "small_company: một pháp nhân, không chia phòng ban. single_company: một pháp nhân, nhiều phòng ban hoặc chi nhánh. multi_company: nhiều công ty trong một nhóm, vẫn chung một bản chạy.",
+          "enum": ["small_company", "single_company", "multi_company"]
+        },
+        "expected_users": { "enum": ["1-10", "11-50", "51-200", "200+"] },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+
+    "org_unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "parent_id"],
+      "properties": {
+        "kind": {
+          "description": "group: nhóm công ty. company: pháp nhân. branch: chi nhánh, địa điểm. department: phòng ban, xưởng, kho dưới một công ty hoặc chi nhánh.",
+          "enum": ["group", "company", "branch", "department"]
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "parent_id": {
+          "description": "Đơn vị cha. null chỉ ở gốc cây; cây có đúng một gốc.",
+          "oneOf": [{ "$ref": "#/$defs/id_org_unit" }, { "type": "null" }]
+        },
+        "order": { "description": "Thứ tự hiển thị giữa các đơn vị cùng cha.", "type": "integer", "minimum": 0 },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["no", "name"],
+      "properties": {
+        "no": { "description": "Số thứ tự hiển thị 1, 2, 3… theo thứ tự tạo. Không mang ý nghĩa ưu tiên.", "type": "integer", "minimum": 1 },
+        "name": { "description": "Tên đại diện do người dùng đặt. Được để trống khi còn là bản nháp.", "type": "string", "maxLength": 80 },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+
+    "module_instance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "system_id"],
+      "properties": {
+        "type": { "description": "Loại phân hệ, khóa trong danh mục module_type.", "$ref": "#/$defs/catalog_key" },
+        "code": {
+          "description": "Mã hiển thị: tiền tố của loại phân hệ, gạch nối, số thứ tự từ 01. Không trùng trong business và không dùng lại sau khi xoá. Workflow tham chiếu bằng định danh, không bằng mã.",
+          "type": "string",
+          "pattern": "^[A-Z]{2,4}-[0-9]{2,3}$"
+        },
+        "label": { "description": "Tên gọi tùy chọn để phân biệt các bản cùng loại, ví dụ Bán lẻ, Bán buôn.", "type": "string", "maxLength": 80 },
+        "system_id": { "$ref": "#/$defs/id_system" },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "scope", "enabled"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "template": { "description": "Mẫu vai trò sinh ra vai trò này, khóa trong danh mục role_template. Trống nếu người dùng tự tạo.", "$ref": "#/$defs/catalog_key" },
+        "source_module_type": { "description": "Loại phân hệ khiến vai trò này xuất hiện, nếu có.", "$ref": "#/$defs/catalog_key" },
+        "scope": {
+          "description": "Phạm vi dữ liệu. group: mọi công ty. company: công ty của người dùng. unit: đơn vị của người dùng và đơn vị con. assigned: đơn vị, kho, dự án được giao. own: chỉ bản ghi của chính người dùng.",
+          "enum": ["group", "company", "unit", "assigned", "own"]
+        },
+        "enabled": { "type": "boolean" },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+
+    "source_name": {
+      "description": "Tên bảng hoặc trường đúng như trong hệ thống nguồn.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,127}$"
+    },
+
+    "data_object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module_instance_id", "table", "fields"],
+      "properties": {
+        "module_instance_id": { "$ref": "#/$defs/id_module_instance" },
+        "table": { "$ref": "#/$defs/source_name" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "people": {
+          "description": "Những người mà bảng này nói tới. Khóa do BA đặt, ví dụ customer, creator. Một bảng có thể nói về nhiều người.",
+          "type": "object",
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+          "additionalProperties": { "$ref": "#/$defs/data_person" }
+        },
+        "fields": {
+          "description": "Chỉ ghi trường được khai. Khóa là tên trường trong hệ thống nguồn.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/source_name" },
+          "additionalProperties": { "$ref": "#/$defs/data_field" }
+        },
+        "description": { "$ref": "#/$defs/description" }
+      }
+    },
+
+    "data_person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "key"],
+      "properties": {
+        "kind": {
+          "description": "Quyết định tiền tố của mã thay thế: employee là emp_, customer là cus_, contact là con_.",
+          "enum": ["employee", "customer", "contact"]
+        },
+        "key": {
+          "description": "Trường cho biết là người nào, ví dụ id ở bảng nhân viên, customer_id ở bảng đơn hàng. Nhờ nó mọi thông tin của một người về cùng một mã.",
+          "$ref": "#/$defs/source_name"
+        }
+      }
+    },
+
+    "data_field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ai"],
+      "properties": {
+        "ai": {
+          "description": "token: thay bằng mã. scan: giữ văn bản, chỉ thay các giá trị đã biết. hide: AI không thấy giá trị.",
+          "enum": ["token", "scan", "hide"]
+        },
+        "person": {
+          "description": "Thông tin của ai, là một khóa trong people của bảng này.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "part": {
+          "description": "Trường này là thông tin gì của người đó. Thành phần đuôi của mã, ví dụ emp_7k2m9xq4.phone.",
+          "enum": ["name", "phone", "email", "address", "id_number", "tax_code", "bank_account", "birth_date", "vehicle_plate", "other"]
+        },
+        "description": { "$ref": "#/$defs/description" }
+      },
+      "if": { "required": ["ai"], "properties": { "ai": { "const": "token" } } },
+      "then": { "required": ["person", "part"] },
+      "else": { "properties": { "person": false, "part": false } }
+    },
+
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    }
+  }
+}

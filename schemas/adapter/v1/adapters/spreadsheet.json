@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "key": "spreadsheet",
+  "name": "Bảng tính Excel, CSV",
+  "version": "0.1",
+  "transport": "file",
+  "auth": "none",
+  "acts_as_user": "no",
+  "entities": {
+    "customer": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "product": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "stock": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "receivable": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "ledger": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "bank_line": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "cash_book": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "order": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "visit": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "sales_target": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "employee": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "receipt": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "cash_payment": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" }
+  },
+  "events": { "mode": "none", "evidence": "documented" },
+  "idempotency": { "strategy": "none", "evidence": "documented" },
+  "not_supported": [
+    "Ghi ngược vào file của khách. Kết quả chỉ tải xuống thành file mới.",
+    "Số liệu chỉ mới tới lần nạp gần nhất; màn hình luôn hiện thời điểm nạp.",
+    "Lịch thăm giữ trong Excel thì chỉ xem được trên Workspace; thêm và dời lịch phải làm trong file rồi nạp lại."
+  ]
+}

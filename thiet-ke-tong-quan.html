@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thiết kế tổng quan nền tảng</title>
+<meta name="claude:search" content="Bản thiết kế tổng quan một nền tảng agentic AI cho doanh nghiệp: Studio cho BA thiết kế, Workspace cho từng vai trò và cơ sở dữ liệu trung tâm. Có sơ đồ kiến trúc, mô hình thử gom phân hệ thành component system, phác thảo canvas workflow, câu trả lời về LangGraph và lộ trình. Tài liệu kiến trúc, tiếng Việt, tông đỏ và xám than.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#191b1e);--ink:light-dark(#1f2328,#eceef0);--ink2:light-dark(#525a65,#b0b7c0);
+--soft:light-dark(#f2f3f5,#24272b);--line:light-dark(#d5d9de,#3d4248);--card:light-dark(#fff,#1f2226);
+--red:light-dark(#c9151b,#ff6b6f);--redfill:#c9151b;--redsoft:light-dark(#fdecec,#3d2022);
+--ai:light-dark(#5b3fc0,#b7a5ff);--aisoft:light-dark(#efeafd,#2d2745);
+--dark:#25272b;--good:light-dark(#137a43,#62cf93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}
+.band>*{max-width:1200px;margin-inline:auto}
+.soft{background:var(--soft)}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.12;font-weight:700;margin:0 auto 18px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,33px);line-height:1.2;font-weight:700;margin:0 auto 14px;letter-spacing:-.015em;text-wrap:balance}
+h3{font-size:18px;line-height:1.35;margin:0 0 6px;font-weight:600}
+p{margin:0 0 14px}.lead{max-width:1200px}.lead p{max-width:74ch}
+.note{font-size:14px;color:var(--ink2)}
+a{color:var(--red)}
+code{font:14px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.scroll,pre{overflow-x:auto}
+nav.scroll{display:flex;gap:22px;padding:14px max(5vw,16px);background:var(--dark);font-size:15px}
+nav a{flex:none;color:#fff;text-decoration:none;padding:8px 0}nav a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+
+/* sơ đồ tổng */
+.arch{display:grid;grid-template-columns:minmax(0,1fr) 132px minmax(0,1fr);margin-top:28px}
+.box{padding:20px;border-radius:12px;border:1.5px solid var(--line);background:var(--card)}
+.box ul{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.box li{padding:9px 11px;border-radius:7px;background:var(--soft);font-size:14px;line-height:1.4}
+.box li b{display:block;font-weight:600}
+.box p{margin:0;font-size:14px;color:var(--ink2)}
+.studio{background:var(--dark);color:#fff;border-color:var(--dark)}
+.studio p{color:#c5cad1}.studio li{background:#3a3d43}
+.core{background:var(--redfill);color:#fff;border-color:var(--redfill)}
+.core p{color:#ffe3e3}.core li{background:#a30f14}
+li.ai,.studio li.ai{background:var(--aisoft);color:var(--ai)}
+.v,.h{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;font-size:14px;line-height:1.35;font-weight:500;padding:12px}
+.v::before,.v.up::after{content:"↓";font-size:24px;color:var(--red)}
+.v.up::after{content:"↑"}
+.h{flex-direction:column;padding:8px}
+.h i{font-style:normal;font-size:24px;line-height:1;color:var(--red)}
+.src{grid-column:1/-1}.src ul{grid-template-columns:repeat(4,minmax(0,1fr))}
+.s1{grid-column:1}.s3{grid-column:3}
+@media(max-width:760px){.arch{display:flex;flex-direction:column}.src ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6}.o7{order:7}.o8{order:8}.o9{order:9}.h i{transform:rotate(90deg)}.o6::before{content:"↑"}.v.o6::after{content:"↓"}}
+
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5;margin-top:18px}
+th,td{text-align:start;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--ink2);font-weight:500}td:first-child{font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:24px 36px;margin-top:22px}
+.cols p{margin:0;font-size:15px}
+.cols ul{margin:0;padding-left:18px;font-size:15px}
+
+/* mô hình component system */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:20px auto}
+.tabs button{font:500 15px/1.3 "Be Vietnam Pro",system-ui,sans-serif;min-height:44px;padding:8px 16px;border:1.5px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--dark);border-color:var(--dark);color:#fff}
+.hub{background:var(--redfill);color:#fff;border-radius:12px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
+.hub b{font-size:18px}.hub span{font-size:14px}
+#groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 14px}
+.grp{position:relative;margin-top:26px;border:1.5px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
+.grp::before{content:"";position:absolute;left:50%;top:-27px;height:26px;border-left:3px solid var(--red)}
+.grp header{display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:8px}
+.mod{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border-radius:8px;padding:4px 4px 4px 12px;margin-top:8px;font-size:15px}
+.mod select{font:16px "Be Vietnam Pro",sans-serif;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);padding:0 6px}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.flow b{flex:0 0 250px;font-weight:600}.flow span{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 9px}
+.flow i{font-style:normal;color:var(--ink2);font-size:14px}.flow i.x{color:var(--red);font-weight:600}
+@media(max-width:600px){.flow b{flex-basis:100%}}
+#sum{font-size:18px;font-weight:600;margin:22px auto 4px}
+
+/* phác thảo studio */
+.win{border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);margin-top:22px}
+.bar{background:var(--dark);color:#fff;padding:12px 18px;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px}
+.bar b{font-weight:600}.bar span{color:#c5cad1}
+.work{display:grid;grid-template-columns:168px minmax(0,1fr) 300px}
+.pal{padding:16px;background:var(--soft);font-size:14px}
+.pal b,.ask b.t{display:block;margin-bottom:8px}
+.pal span{display:block;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin-bottom:6px}
+.cv{padding:14px;overflow-x:auto}.cv svg{display:block;min-width:640px;width:100%;height:auto}
+svg text{font-family:"Be Vietnam Pro",system-ui,sans-serif;fill:var(--ink)}
+.ask{padding:16px;background:var(--aisoft);font-size:14px}
+.ask p{margin:0 0 10px}.ask .me{background:var(--card);border-radius:8px;padding:10px 12px}
+.ask ul{margin:0 0 10px;padding-left:18px}
+.rules{padding:4px 18px 16px;border-top:1px solid var(--line)}
+.rules table{margin:4px 0 0;font-size:14px}.rules tr.new td{background:var(--aisoft)}
+.rules tr.new td:first-child{padding-left:8px}
+@media(max-width:1020px){.work{grid-template-columns:minmax(0,1fr)}.pal{display:flex;flex-wrap:wrap;gap:6px}.pal b{width:100%;margin:0}.pal span{margin:0}}
+
+.steps{list-style:none;margin:22px auto 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.steps li{border-top:3px solid var(--ink);padding-top:12px;font-size:15px}
+.steps h3{font-size:17px}
+pre{background:var(--dark);color:#eceef0;border-radius:10px;padding:18px;margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;margin-top:20px;align-items:start}
+.road{margin-top:22px}
+.road div{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) minmax(0,1fr);gap:6px 28px;padding:16px 0;border-bottom:1px solid var(--line);font-size:15px}
+.road div.hd{color:var(--ink2);font-size:14px;padding:6px 0}
+.road b{font-weight:600}.road .now b{color:var(--red)}
+@media(max-width:760px){.road div{grid-template-columns:minmax(0,1fr)}.road .hd{display:none}}
+.dec{background:var(--redfill);color:#fff}.dec h3{font-size:20px}.dec p{color:#fff}.dec .cols p{font-size:16px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--ink2);font-weight:400}.stack td:empty{display:none}}
+.pal.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 18px}.pal.row b{margin:0 8px 0 0}.pal.row span{margin:0}
+.cv.wide svg{min-width:960px}.cap{padding:0 18px;margin:0 0 14px}
+.under{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);border-top:1px solid var(--line)}.under .rules{border:0;padding-top:12px}
+@media(max-width:760px){.under{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+<h1>Thiết kế một lần trên Studio, chạy ngay trên Workspace</h1>
+<div class="lead"><p><b>Đích đến là một mô hình phần mềm để triển khai agentic AI cho doanh nghiệp, linh động và khả mở.</b> BA thiết kế trên Studio; từng vai trò của doanh nghiệp thao tác nghiệp vụ trên Workspace. Hệ thống luôn hướng schema, config rõ ràng và tuân thủ mô hình agentic AI.</p><p>Mỗi doanh nghiệp là một <b>bản thiết kế có phiên bản</b>: tổ chức, phân hệ, component system, vai trò, quy tắc, luồng, màn hình và agent. Studio soạn và phát hành bản thiết kế, cơ sở dữ liệu trung tâm giữ nó, Workspace và các bộ máy chạy đọc nó. Muốn đổi cách vận hành thì phát hành bản mới, không sửa code. Riêng các con số đã khai là tham số thì người có quyền đặt luật tự đổi trên Workspace.</p><p><b>Mỗi business có một bản chạy riêng</b>: ứng dụng, CSDL và Temporal riêng, tên miền con riêng. Studio nằm ở trung tâm quản lý; khai báo xong thì trung tâm quản lý dựng bản chạy trên server của nền tảng (qua Coolify) hoặc trên server của khách (qua trình cài đặt). Sơ đồ dưới là những gì nằm trong một bản chạy, trừ Studio.</p></div>
+
+<div class="arch">
+  <div class="box studio s1 o1"><h3>Khu vực 1: Studio</h3><p>Ở trung tâm quản lý. Dành cho BA thiết kế</p>
+    <ul><li><b>Khai doanh nghiệp</b>tổ chức, phân hệ, kết nối, vai trò</li><li><b>Quy tắc, luồng, màn hình</b>bảng, canvas và danh sách chọn</li><li><b>Kiểm tra và mô phỏng</b>trước khi phát hành</li><li class="ai"><b>Trợ lý thiết kế AI</b>đề xuất, người duyệt</li></ul></div>
+  <div class="box s3 o7"><h3>Khu vực 2: Workspace</h3><p>Từng vai trò: nhân viên, quản lý, lãnh đạo</p>
+    <ul><li><b>Menu riêng từng vai trò</b>báo cáo, lịch thăm, lịch sản xuất</li><li><b>Trang chủ, hộp duyệt, việc của tôi</b>vai trò nào cũng có</li><li class="ai"><b>Chat với AI</b>hỏi, soạn, xác nhận</li><li class="ai"><b>Nhật ký agent</b>AI đã làm gì, số lấy từ đâu</li></ul></div>
+  <div class="v s1 o2">dựng bản chạy, đẩy bản ký số</div>
+  <div class="v up s3 o6">yêu cầu, duyệt / kết quả, việc mới</div>
+  <div class="box core s1 o3"><h3>Cơ sở dữ liệu của business</h3><p>PostgreSQL riêng của bản chạy, tách schema theo trách nhiệm</p>
+    <ul><li><b>Đăng ký</b>tổ chức, người dùng, kết nối</li><li><b>Tri thức</b>tài liệu, định nghĩa chỉ tiêu</li><li><b>Quy tắc</b>bảng quyết định, quyền</li><li><b>Workflow</b>định nghĩa từng phiên bản</li><li><b>Agent</b>tool, skill, hướng dẫn</li><li><b>Dữ liệu cá nhân</b>từ điển mã thay thế</li><li><b>Vận hành</b>sự kiện, hồ sơ, nhật ký</li></ul></div>
+  <div class="h o4"><i>→</i>đọc bản đã phát hành<i>←</i>trạng thái, nhật ký</div>
+  <div class="box o5"><h3>Bộ máy chạy</h3><p>Nằm trong bản chạy của từng business</p>
+    <ul><li class="ai"><b>LangGraph</b>agent hiểu ý, chọn tool</li><li><b>Temporal</b>chạy workflow dài ngày</li><li><b>ZEN Engine</b>tính quy tắc, luôn ra cùng kết quả</li><li><b>Cổng tool</b>cửa duy nhất tới phần mềm nguồn</li><li class="ai"><b>Cổng AI</b>cửa duy nhất tới model, chỉ thấy mã thay thế</li></ul></div>
+  <div class="v up src o8">cổng tool đọc, ghi / nguồn báo sự kiện về trung tâm</div>
+  <div class="box src o9"><h3>Phần mềm nguồn của doanh nghiệp</h3><p>Chứng từ, tồn kho, sổ sách, lịch thăm, chỉ tiêu nằm ở đây. Nền tảng chỉ nối vào, không giữ bản gốc.</p>
+    <ul><li><b>Khách hàng, bán hàng</b>ví dụ ở Odoo</li><li><b>Kế toán, kho</b>ví dụ ở NetSuite</li><li><b>Chỉ tiêu tháng</b>ví dụ ở Excel</li><li><b>Tổ hợp khác</b>đổi khai báo, nếu đã có adapter</li></ul></div>
+</div>
+</section>
+
+<nav class="scroll" aria-label="Mục lục"><a href="#thaydoi">Thay đổi nằm ở đâu</a><a href="#cum">Phân hệ và hệ thống</a><a href="#studio">Studio</a><a href="#phathanh">Phát hành</a><a href="#workspace">Workspace</a><a href="#cong">Cổng tool</a><a href="#pii">Dữ liệu cá nhân</a><a href="#csdl">CSDL</a><a href="#lotrinh">Lộ trình</a><a href="#chot">Đã chốt</a></nav>
+
+<section class="band soft" id="thaydoi">
+<h2>LangGraph chạy agent; quy tắc và workflow có bộ máy riêng</h2>
+<div class="lead"><p>Có năm loại thay đổi, mỗi loại một chỗ ở và một bộ máy. Trộn tất cả vào đồ thị LangGraph thì mỗi lần đổi quy định sẽ thành một lần sửa code.</p></div>
+<table class="stack"><thead><tr><th>Loại thay đổi</th><th>Ví dụ</th><th>Nằm ở đâu</th><th>Ai chạy</th><th>Việc đang dở</th></tr></thead><tbody>
+<tr><td>Quy tắc</td><td>Đổi hạn mức mà trưởng phòng được duyệt</td><td>Bảng quyết định</td><td>ZEN Engine</td><td>Giữ bản lúc bắt đầu, trừ quy tắc đánh dấu áp dụng ngay</td></tr>
+<tr><td>Workflow</td><td>Thêm bước kiểm hàng trước khi giao</td><td>Định nghĩa JSON</td><td>Một workflow thông dịch trên Temporal</td><td>Đi hết theo bản cũ</td></tr>
+<tr><td>Hành vi agent</td><td>Thêm skill, đổi hướng dẫn</td><td>Cấu hình agent</td><td>LangGraph, đồ thị cố định, nội dung lấy từ cấu hình</td><td>Hội thoại cũ giữ bản cũ</td></tr>
+<tr><td>Quyền</td><td>Thu quyền xem công nợ của một người</td><td>Bảng quyền</td><td>Cổng tool</td><td>Áp dụng ngay, không giữ bản cũ</td></tr>
+<tr><td>Giá trị tham số</td><td>Nâng mức tự duyệt từ 5% lên 7%</td><td>Bản cấu hình trong bản chạy</td><td>Quy tắc, workflow, agent đang dùng tham số đó</td><td>Giữ bản lúc bắt đầu, trừ tham số đánh dấu áp dụng ngay</td></tr>
+</tbody></table>
+<div class="cols">
+<div><h3>Vì sao không vẽ workflow bằng LangGraph</h3><p>Node có <code>interrupt</code> chạy lại từ đầu khi tiếp tục, nên lệnh ghi đặt trước điểm dừng có thể ghi hai lần. Nhắc việc, hết hạn và giữ phiên bản cho hồ sơ dở dang cũng phải tự làm. Temporal có sẵn.</p></div>
+<div><h3>Agent được thay đổi đến đâu</h3><p>Người thiết kế chọn tool, skill, hướng dẫn và giới hạn. Hình dạng đồ thị không đổi, nên hội thoại đang chờ xác nhận không hỏng khi nâng cấp.</p></div>
+<div><h3>Khi nào mới phải viết code</h3><p>Khi cần một năng lực chưa từng có: adapter cho hệ thống mới, tool mới, loại khối màn hình mới. Tất cả nằm trong gói phân hệ hoặc adapter, không chạm vào lõi.</p></div>
+</div>
+</section>
+
+<section class="band" id="cum">
+<h2>Gom phân hệ vào component system là cấu hình, không phải kiến trúc code</h2>
+<div class="lead"><p>Phân hệ là năng lực nghiệp vụ. Component system là khối các phân hệ do cùng một phần mềm quản lý, chung một kết nối. Thử đổi chỗ từng phân hệ để xem luồng phải đi qua trung tâm bao nhiêu chặng.</p></div>
+<div class="tabs" id="tabs" role="group" aria-label="Mô hình kinh doanh"></div>
+<div class="hub"><b>Trung tâm: quy tắc, luồng đi qua nhiều hệ thống, tri thức, danh tính</b><span id="roles"></span></div>
+<div id="groups"></div>
+<p id="sum" aria-live="polite"></p>
+<div id="flows"></div>
+<p class="note" style="margin-top:14px">Ba mô hình và các luồng là ví dụ minh họa.</p>
+<div class="cols">
+<div><h3>Trong cùng một component system</h3><p>Phần mềm nguồn tự lo giao dịch giữa hai phân hệ. Ít chặng, dữ liệu khớp ngay.</p></div>
+<div><h3>Giữa hai component system</h3><p>Chỉ có ba cách nói chuyện: <b>hỏi</b> bằng tool đọc, <b>báo</b> bằng sự kiện, <b>nhờ</b> bằng một bước workflow. Không bên nào đọc thẳng CSDL của bên kia.</p></div>
+<div><h3>Khi đổi cách gom</h3><p>Luồng gọi tên năng lực trên một bản phân hệ, ví dụ <code>inventory.reserve</code> trên KHO-01. Khai báo kết nối quyết định lệnh đó tới phần mềm nào, nên luồng giữ nguyên. Dữ liệu cũ vẫn phải chuyển như một dự án riêng.</p></div>
+</div>
+</section>
+
+<section class="band soft" id="studio">
+<h2>Studio: năm bước từ khảo sát đến phát hành</h2>
+<ol class="steps">
+<li><h3>1. Khảo sát khởi tạo</h3>Loại hình, quy mô, phân hệ, cây tổ chức, vai trò. Có mẫu ngành thì nạp mẫu.</li>
+<li><h3>2. Bản đồ doanh nghiệp</h3>Kéo phân hệ vào từng component system và đặt tên.</li>
+<li><h3>3. Kết nối</h3>Chọn phần mềm thật, dữ liệu nào ở đâu, trường nào phải đổi mã trước khi gửi cho AI.</li>
+<li><h3>4a. Phân công vai trò</h3>Mỗi vai trò dùng hệ thống nào, được xem hay ghi, làm việc gì.</li>
+<li><h3>4b. Quy tắc và tham số</h3>Quy tắc cứng, bảng quyết định, con số doanh nghiệp tự chỉnh.</li>
+<li><h3>4c. Luồng nghiệp vụ</h3>Ghép mười loại khối thành luồng, chạy thử tình huống.</li>
+<li><h3>4d. Màn hình theo vai trò</h3>Chọn màn hình và thao tác cho menu, thẻ cho trang chủ.</li>
+<li><h3>5. Kiểm tra, phát hành</h3>Chạy kịch bản mẫu, xem khác biệt với bản đang dùng, rồi phát hành.</li>
+</ol>
+<div class="win">
+<div class="bar"><b>Phác thảo canvas bước 4c</b><span>Trung tâm / Đổi hàng bảo hành</span><span>bản nháp 4, đang chạy bản 3</span></div>
+<div class="pal row"><b>Khối kéo thả</b><span>Gọi tool</span><span>Hỏi quy tắc</span><span>Người duyệt</span><span>Giao việc cho người</span><span>Chờ sự kiện</span><span>Hẹn giờ</span><span>Song song</span><span>Agent xử lý</span><span>Thông báo</span><span>Workflow con</span></div>
+<div class="cv wide">
+<svg viewBox="0 0 1250 436" role="img" aria-label="Luồng đổi hàng bảo hành đi qua trung tâm, hệ thống xưởng, hệ thống thương mại và hệ thống văn phòng">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="0" y="16" width="1250" height="112" fill="var(--redsoft)"/><rect x="0" y="240" width="1250" height="108" fill="var(--soft)"/>
+<g font-size="15" font-weight="600"><text x="12" y="70">Trung tâm</text><text x="12" y="180">Xưởng</text><text x="12" y="300">Thương mại</text><text x="12" y="395">Văn phòng</text></g>
+<g fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ar)">
+<path d="M190 100V185H271"/><path d="M389 185H470V101"/><path d="M529 75H551"/><path d="M669 75H740V270"/><path d="M809 295H971"/><path d="M780 270V185H831"/><path d="M949 185H1030V270"/><path d="M1030 320V365"/><path d="M1089 390H1170V101"/></g>
+<g fill="var(--card)" stroke="var(--ink2)" stroke-width="1.4">
+<rect x="131" y="50" width="118" height="50" rx="8"/><rect x="271" y="160" width="118" height="50" rx="8"/><rect x="411" y="50" width="118" height="50" rx="8"/><rect x="551" y="50" width="118" height="50" rx="8"/><rect x="691" y="270" width="118" height="50" rx="8"/><rect x="831" y="160" width="118" height="50" rx="8"/><rect x="971" y="270" width="118" height="50" rx="8"/><rect x="971" y="365" width="118" height="50" rx="8"/><rect x="1111" y="50" width="118" height="50" rx="8"/></g>
+<g text-anchor="middle" font-size="14" font-weight="600"><text x="190" y="72">Yêu cầu</text><text x="330" y="182">Tra bảo hành</text><text x="470" y="72">Quy tắc</text><text x="610" y="72">Người duyệt</text><text x="750" y="292">Giữ hàng</text><text x="890" y="182">Lệnh sản xuất</text><text x="1030" y="292">Giao hàng</text><text x="1030" y="387">Ghi chi phí</text><text x="1170" y="72">Báo khách</text></g>
+<g text-anchor="middle" font-size="12.5"><text x="190" y="90">chat hoặc form</text><text x="330" y="200">tool đọc</text><text x="470" y="90">đổi hay sửa</text><text x="610" y="90">nhắc, hết hạn</text><text x="750" y="310">tool ghi</text><text x="890" y="200">tool ghi</text><text x="1030" y="310">tool ghi</text><text x="1030" y="405">tool ghi</text><text x="1170" y="90">thông báo</text></g>
+<g font-size="13"><text x="850" y="288">còn hàng</text><text x="790" y="232">hết hàng</text><text x="1040" y="205">chờ sự kiện</text><text x="1040" y="222">sản xuất xong</text></g>
+</svg></div>
+<p class="note cap">Nhánh sửa chữa và nhánh từ chối được lược bớt. Mỗi làn ngoài Trung tâm là một component system. Mỗi mũi tên băng qua làn là một chặng qua trung tâm.</p>
+<div class="under">
+<div class="ask"><b class="t">Trợ lý thiết kế</b><p class="me">Sản phẩm giá trị cao thì giám đốc phải duyệt đổi mới.</p>
+<p>Tôi đề xuất thêm một dòng vào bảng thẩm quyền, không đổi hình workflow. Đã kiểm tra:</p>
+<ul><li>Mỗi cấp duyệt đều có người giữ vai trò</li><li>Không ai tự duyệt yêu cầu của mình</li><li>Các dòng quy tắc phủ hết mọi trường hợp</li></ul>
+<p>Thay đổi nằm ở bản nháp 4, chờ bạn chấp nhận.</p></div>
+<div class="rules"><table class="stack"><thead><tr><th>Bảo hành</th><th>Giá trị</th><th>Quyết định</th><th>Người duyệt</th></tr></thead><tbody>
+<tr class="new"><td>Còn hạn</td><td>Cao</td><td>Đổi mới</td><td>Trưởng bảo hành, rồi giám đốc</td></tr>
+<tr><td>Còn hạn</td><td>Thường</td><td>Đổi mới</td><td>Trưởng bảo hành</td></tr>
+<tr><td>Còn lại</td><td>Mọi mức</td><td>Báo giá sửa chữa</td><td>Không cần</td></tr>
+</tbody></table><p class="note" style="margin:10px 0 0">Xét từ trên xuống, khớp dòng nào dùng dòng đó. Dòng đậm màu là đề xuất của AI.</p></div>
+</div></div>
+<div class="cols">
+<div><h3>AI giúp cấu trúc bằng cách nào</h3><p>Trợ lý đọc mô tả hoặc quy chế, tra danh mục phân hệ, rồi trả về một <b>danh sách thay đổi có cấu trúc</b> trên bản nháp. Bộ kiểm tra là code thường. AI không có tool phát hành.</p></div>
+<div><h3>Quy tắc chung và quy tắc riêng</h3><p>Ba tầng kế thừa: nền tảng, mẫu ngành, doanh nghiệp. Tầng dưới được ghi đè, trừ phần tầng trên đã <b>khóa</b>. Chi nhánh khác nhau thì khai quy tắc riêng thay cho quy tắc chung, hoặc cho tham số có số riêng từng đơn vị.</p></div>
+<div><h3>Giới hạn có chủ ý</h3><p>Canvas chỉ có mười loại khối và không có biểu thức tự do. Phép tính nằm trong quy tắc hoặc tool. Nếu không giữ giới hạn này, canvas sẽ thành một ngôn ngữ lập trình khó kiểm thử.</p></div>
+</div>
+</section>
+
+<section class="band" id="phathanh">
+<h2>Phát hành là đóng băng một bản, không phải sửa bản đang chạy</h2>
+<ol class="steps">
+<li><h3>Nháp</h3>Nhiều người cùng sửa. AI gửi đề xuất, người thiết kế nhận từng phần.</li>
+<li><h3>Biên dịch</h3>Gộp ba tầng kế thừa thành một bản đầy đủ rồi chạy bộ kiểm tra.</li>
+<li><h3>Thử</h3>Nối hệ thống nguồn thử. Chạy kịch bản mẫu và bộ câu hỏi đánh giá agent.</li>
+<li><h3>Chạy thật</h3>Gửi đúng bản đó tới bản chạy thật. Hồ sơ mới dùng bản mới, hồ sơ dở đi hết bản cũ.</li>
+<li><h3>Lùi</h3>Gửi lại bản trước như một lần gửi mới. Không xóa gì, nhật ký ghi rõ ai lùi và vì sao.</li>
+</ol>
+<p style="margin-top:24px">Địa chỉ kết nối, mật khẩu và danh sách người dùng <b>không nằm trong bản thiết kế</b>. Chúng thuộc về từng môi trường, nên cùng một bản chạy được ở cả môi trường thử lẫn chạy thật.</p>
+</section>
+
+<section class="band soft" id="workspace">
+<h2>Workspace: một khung, mỗi vai trò một chỗ làm việc</h2>
+<table class="stack"><thead><tr><th>Vai trò</th><th>Menu</th><th>Hỏi và nhờ AI</th><th>Phạm vi</th></tr></thead><tbody>
+<tr><td>Kế toán trưởng</td><td>Báo cáo tài chính, So khớp tiền về, Công nợ đại lý</td><td>Giải thích chênh lệch, nợ quá hạn</td><td>Công ty mình</td></tr>
+<tr><td>Nhân viên kinh doanh</td><td>Lịch thăm đại lý, Lên đơn nhanh, Tra tồn kho, KPI của tôi</td><td>Tra tồn, soạn đơn từ tin nhắn</td><td>Khách của mình</td></tr>
+<tr><td>Kế hoạch sản xuất</td><td>Lịch sản xuất, Bảng lệnh sản xuất, Tra tồn kho</td><td>Vì sao lệnh trễ, máy nào quá tải</td><td>Cả công ty</td></tr>
+<tr><td>Mọi vai trò</td><td>Trang chủ, Hộp duyệt, Việc của tôi, Chat với AI, Nhật ký agent</td><td>Hỏi trong phạm vi được xem</td><td>Theo vai trò</td></tr>
+</tbody></table>
+<div class="cols">
+<div><h3>Màn hình lấy từ đâu</h3><p>Mỗi màn hình (<b>view</b>) ghép từ các khối có sẵn như bảng, biểu đồ, lịch, Gantt, biểu mẫu, và có các thao tác (<b>method</b>). Gói phân hệ có sẵn mẫu, BA chọn và bỏ bớt cho từng vai trò. Giấu một nút không phải là thu một quyền.</p></div>
+<div><h3>Ghi thì phải xác nhận</h3><p>AI soạn thao tác, thẻ xác nhận hiện đúng tham số sẽ gửi đi, người dùng bấm. Thao tác rủi ro cao phải xác thực lại.</p></div>
+<div><h3>Agent chạy nền</h3><p>Agent trong luồng chỉ trả dữ liệu theo khuôn, và một người kiểm lại trước khi ghi. Agent chạy theo lịch chỉ được đọc rồi báo vào “Việc của tôi”.</p></div>
+</div>
+</section>
+
+<section class="band" id="cong">
+<h2>Mọi lời gọi đi qua một cửa: cổng tool</h2>
+<div class="lead"><p>Agent, workflow và màn hình đều gọi tool qua cùng một cổng. Vì vậy AI không có đường tắt nào mà người dùng không có.</p></div>
+<ol class="steps">
+<li><h3>Danh tính</h3>Ai gọi, thuộc doanh nghiệp nào. AI không tự điền được phần này.</li>
+<li><h3>Quyền</h3>Vai trò được dùng tool nào, trên phạm vi nào.</li>
+<li><h3>Chống ghi trùng</h3>Mỗi lệnh ghi có một khóa. Gọi lại thì trả kết quả cũ.</li>
+<li><h3>Quy tắc cứng</h3>Chốt chặn gắn với tool, ví dụ nợ vượt hạn mức thì không giữ hàng, bán dưới giá sàn thì phải có giám đốc duyệt.</li>
+<li><h3>Adapter</h3>Từ bản phân hệ tra ra phần mềm nguồn, đổi mã thay thế về giá trị thật rồi gọi.</li>
+<li><h3>Nhật ký</h3>Ghi người gọi, tham số, kết quả, kể cả lần bị chặn.</li>
+</ol>
+<div class="two">
+<pre tabindex="0">module: warranty            # gói tự khai báo mình có gì
+version: 1.0.0
+tools:
+  warranty.lookup:     {risk: read}
+  warranty.open_claim: {risk: confirm}
+events:
+  emits:   [warranty.claim_approved]
+  listens: [sales.order_delivered]
+rule_slots: [warranty.decision]
+workflows:  [wf_claim_to_replacement]
+views:      [view_claims, view_claim_detail]
+skills:     [handle_warranty_claim]
+adapters:   [fake, odoo]</pre>
+<div>
+<h3>Studio đọc bản khai này</h3><p>Phân hệ xuất hiện trong danh mục, tool thành khối trên canvas, chỗ trống quy tắc hiện ra để người thiết kế điền.</p>
+<h3>Tên tool và sự kiện là hợp đồng</h3><p>Phần mềm nguồn nằm sau adapter. Mỗi adapter có bản khai năng lực: đọc, ghi được gì và đã thử tới đâu. Chỉ phần đã thử thật mới được bật ghi. Chỗ mỗi công ty một khác thì khai trên Studio hoặc để bản chạy tự dò.</p>
+<h3>Skill chỉ nạp khi cần</h3><p>Agent chỉ đọc hướng dẫn bảo hành khi đang xử lý bảo hành, nên thêm phân hệ không làm hướng dẫn chung phình ra.</p>
+</div></div>
+</section>
+
+<section class="band soft" id="pii">
+<h2>Trường đã khai thì AI chỉ thấy mã, không thấy tên thật</h2>
+<div class="lead"><p>Model AI có thể đặt ở nước ngoài. Vì vậy bản chạy, đặt tại Việt Nam, giữ một từ điển: <b>Trần Thị Lan</b> ứng với <code>emp_7k2m9xq4</code>. Dữ liệu đổi sang mã trước khi gửi cho AI và đổi lại trước khi lên màn hình, theo quyền của người xem.</p></div>
+<div class="cols">
+<div><h3>BA khai trường nào phải đổi</h3><p>Tên, điện thoại, CCCD, số tài khoản, ngày sinh… khai theo từng trường của từng bảng. Ở giai đoạn đầu, trường không khai thì gửi nguyên; hệ thống chỉ cảnh báo.</p></div>
+<div><h3>Hai cổng tách nhau</h3><p>Nơi gửi dữ liệu ra ngoài không có khóa để dịch mã. Nơi giữ từ điển không có đường mạng ra ngoài.</p></div>
+<div><h3>Còn chờ luật sư</h3><p>Mã dịch lại được có thể vẫn bị coi là dữ liệu cá nhân. Cần xác nhận trước khi chạy thật.</p></div>
+</div>
+</section>
+
+<section class="band" id="csdl">
+<h2>CSDL: tài liệu để đọc, quy tắc để máy chạy</h2>
+<div class="lead"><p>Quy chế dạng văn bản là tri thức: AI đọc và trích dẫn. Hạn mức nằm trong quy chế đó là quy tắc: máy tính ra cùng một kết quả mọi lần. Mỗi quy tắc trỏ về điều khoản gốc, nên khi tài liệu đổi thì biết quy tắc nào cần xem lại.</p><p>Có hai loại CSDL. <b>CSDL quản lý</b> ở trung tâm quản lý giữ danh sách business, bản chạy, tên miền, bản nháp và bản phát hành gốc. <b>CSDL bản chạy</b>, mỗi business một cái, giữ các schema trong bảng dưới. Trung tâm quản lý không đọc CSDL bản chạy và không giữ mật khẩu của nó.</p></div>
+<table class="stack"><thead><tr><th>Schema</th><th>Chứa gì</th><th>Ai được ghi</th><th>Ai đọc</th></tr></thead><tbody>
+<tr><td>registry</td><td>Định danh bản chạy, tổ chức, người dùng, kết nối và kết quả dò, ủy quyền, mã đối chiếu</td><td>Bộ phát hành, quản trị business</td><td>Mọi thành phần</td></tr>
+<tr><td>design</td><td>Bản sao bản phát hành đã kiểm chữ ký. Bản nháp và đề xuất của AI nằm ở CSDL quản lý</td><td>Bộ phát hành</td><td>Mọi thành phần</td></tr>
+<tr><td>knowledge</td><td>Tài liệu, đoạn trích có vector, thuật ngữ, định nghĩa chỉ tiêu</td><td>Người quản lý tri thức</td><td>Agent, trợ lý thiết kế</td></tr>
+<tr><td>policy</td><td>Bảng quyết định, ma trận thẩm quyền, bảng quyền</td><td>Bộ phát hành</td><td>ZEN Engine, cổng tool</td></tr>
+<tr><td>config</td><td>Bản cấu hình: giá trị các tham số, có phiên bản</td><td>Người có quyền đặt luật</td><td>Quy tắc, luồng, agent</td></tr>
+<tr><td>privacy</td><td>Từ điển dữ liệu cá nhân, nhật ký xem tên thật, nội dung đã gửi cho AI</td><td>Bộ chuyển đổi, cổng AI</td><td>Cổng tool, màn hình</td></tr>
+<tr><td>mirror</td><td>Bản sao chỉ đọc của dữ liệu đồng bộ, dùng cho báo cáo</td><td>Tiến trình đồng bộ</td><td>Màn hình, cổng tool</td></tr>
+<tr><td>workflow</td><td>Định nghĩa từng phiên bản, sự kiện kích hoạt</td><td>Bộ phát hành</td><td>Temporal</td></tr>
+<tr><td>agent</td><td>Hướng dẫn, skill, giới hạn, bộ câu hỏi đánh giá</td><td>Bộ phát hành</td><td>LangGraph</td></tr>
+<tr><td>runtime</td><td>Sự kiện, việc chờ duyệt, lần chạy, hội thoại, nhật ký agent, khóa chống ghi trùng</td><td>Bộ máy chạy</td><td>Workspace</td></tr>
+<tr><td>audit</td><td>Nhật ký chỉ ghi thêm</td><td>Cổng tool, bộ phát hành</td><td>Người có quyền kiểm soát</td></tr>
+</tbody></table>
+</section>
+
+<section class="band soft" id="lotrinh">
+<h2>Lộ trình: dựng được bản chạy, rồi lõi chạy được, canvas vẽ sau</h2>
+<div class="lead"><p>Canvas chỉ có giá trị khi bản vẽ chạy được. Vì vậy lát đầu viết bản thiết kế bằng file và chạy với hệ thống nguồn giả; mỗi lát sau thay một phần giả bằng phần thật. Lát 0 làm trước vì mọi lát sau đều chạy bên trong bản chạy.</p></div>
+<div class="road">
+<div class="hd"><span>Lát</span><span>Làm gì</span><span>Xong khi</span></div>
+<div class="now"><b>0a. Cấp phát trên máy</b><span>Trung tâm quản lý, Studio tối thiểu, gói khung, driver Compose tại máy.</span><span>Tạo hai business, mỗi cái có địa chỉ và CSDL riêng. Tắt trung tâm quản lý, cả hai vẫn chạy.</span></div>
+<div><b>0b. Cấp phát trên server</b><span>Driver Coolify, server thật ở Việt Nam và tên miền; nâng cấp, sao lưu, khôi phục.</span><span>Cùng bộ kiểm thử của 0a chạy trên server. Nâng cấp hỏng thì lùi được, khôi phục được từ bản sao lưu.</span></div>
+<div><b>T. Bốn phép thử, song song lát 0</b><span>Đọc dữ liệu thật từ Odoo và NetSuite, viết tay một bản thiết kế và bấm giờ, 30 câu tiếng Việt với model, đo RAM một bản chạy.</span><span>Có số đo cho cả bốn.</span></div>
+<div><b>1. Lõi</b><span>Gói phân hệ, kiểm tra, cổng tool, quy tắc, bộ thông dịch luồng, adapter giả và bảng tính.</span><span>Luồng đơn bán buôn chạy từ dữ liệu. Đổi quy tắc không khởi động lại, tắt máy giữa chừng không ghi trùng.</span></div>
+<div><b>2a. Màn hình chỉ đọc</b><span>Đăng nhập, menu theo vai trò, màn hình nhân viên kinh doanh chỉ xem từ Odoo: lịch thăm, đơn, KPI. Chưa có AI, chưa ghi.</span><span>Nhân viên mở hằng ngày trong một tuần, số khớp với Odoo.</span></div>
+<div><b>2b. Ghi, duyệt và agent</b><span>Bộ đổi mã, hộp duyệt, lên đơn nhanh, chat, nhật ký agent, adapter NetSuite.</span><span>Hai vai trò xử lý trọn một hồ sơ, một phần qua chat. Đơn vượt mức không vào Odoo khi chưa duyệt.</span></div>
+<div><b>3. Studio đăng ký</b><span>Bước 1, 2, 3, 4a, 4d và 5; hai bộ màn hình còn lại.</span><span>Tạo một doanh nghiệp mới mà không mở file nào. Lùi bản được.</span></div>
+<div><b>4. Canvas và trợ lý thiết kế</b><span>Bước 4b, 4c dạng canvas, mô phỏng, đề xuất của AI dạng khác biệt.</span><span>Đổi thẩm quyền bằng một câu nói, xem khác biệt, phát hành.</span></div>
+<div><b>5. Mô hình thứ hai</b><span>Một ngành khác hẳn. Rút mẫu ngành từ hai khách thật.</span><span>Lõi không phải sửa. Khách sau tạo từ mẫu, chỉ khai phần khác.</span></div>
+<div><b>6. Sẵn sàng cho khách</b><span>Đăng nhập một lần, kho bí mật chuyên dụng, theo dõi vận hành, trình cài đặt cho server của khách.</span><span>Cài được bản chạy lên server không mở cổng vào; khôi phục được từ bản sao lưu.</span></div>
+<div><b>7. Xếp lịch sản xuất tự động</b><span>Bộ giải tối ưu, khi đã có dữ liệu thật về máy và công đoạn.</span><span>Đề xuất lịch được người kế hoạch duyệt, giải thích được lệnh trễ.</span></div>
+</div>
+</section>
+
+<section class="band dec" id="chot">
+<h2>Ba điều đã chốt và một điều còn giả định</h2>
+<div class="cols">
+<div><h3>Nền tảng không tự làm ERP</h3><p>Chứng từ, sổ sách, lịch thăm, chỉ tiêu nằm ở phần mềm của doanh nghiệp hoặc Excel. Nền tảng chỉ nối vào.</p></div>
+<div><h3>Studio dành cho BA của đội triển khai</h3><p>Quyền vẫn cấp theo từng business, để sau này mở cho khách mà không đổi cấu trúc.</p></div>
+<div><h3>Khách đầu tiên dùng Odoo và NetSuite</h3><p>Làm màn hình nhân viên kinh doanh trước. Công ty dùng tổ hợp khác thì đổi khai báo, không đổi lõi.</p></div>
+<div><h3>Còn giả định: ngành đầu tiên</h3><p>Đang lấy sản xuất có bảo hành làm mẫu. Đổi ngành thì đổi bộ phân hệ và luồng mẫu, lõi giữ nguyên.</p></div>
+</div>
+</section>
+
+<section class="band"><p class="note">Cập nhật ngày 26/12/2026. Chưa có code. Đặc tả từng phần, tiêu chí nghiệm thu và nguồn tham khảo nằm trong <code>thiet-ke-chi-tiet.md</code> cùng thư mục.</p></section>
+
+<script>{
+const M={sales:'Bán hàng',stock:'Kho',buy:'Mua hàng',acc:'Kế toán',hr:'Nhân sự',mfg:'Sản xuất',war:'Bảo hành',asset:'Tài sản'};
+const R={sales:'nhân viên bán hàng, sale admin',stock:'thủ kho',buy:'nhân viên mua hàng',acc:'kế toán trưởng',hr:'trưởng phòng nhân sự',mfg:'quản đốc',war:'nhân viên bảo hành',asset:'quản lý tài sản'};
+const P=[
+{n:'Thương mại, phân phối',g:{sales:1,stock:1,buy:1,acc:2,hr:2},f:[['Bán hàng đến thu tiền','sales stock acc'],['Mua hàng đến thanh toán','buy stock acc'],['Hoa hồng vào lương','sales hr acc']]},
+{n:'Sản xuất có bảo hành',g:{sales:1,stock:1,mfg:2,war:2,acc:3,hr:3},f:[['Sản xuất theo đơn hàng','sales stock mfg stock acc'],['Bảo hành đổi sản phẩm','war stock mfg acc'],['Chấm công vào giá thành','hr mfg acc']]},
+{n:'Chuỗi bán lẻ',g:{sales:1,stock:1,buy:1,acc:2,asset:2,hr:3},f:[['Tự đặt hàng bổ sung','stock buy acc'],['Mua tài sản cho cửa hàng','buy asset acc'],['Thưởng theo doanh số','sales hr acc']]}];
+const $=i=>document.getElementById(i);
+let cur=1,g={...P[1].g};
+const draw=()=>{
+  const p=P[cur],mods=Object.keys(g);
+  $('tabs').innerHTML=P.map((x,i)=>`<button id="preset-${i}" data-i="${i}" aria-pressed="${i===cur}">${x.n}</button>`).join('');
+  $('roles').textContent='Vai trò gợi ý: giám đốc, '+mods.map(m=>R[m]).join(', ');
+  $('groups').innerHTML=[1,2,3,4].filter(k=>mods.some(m=>g[m]===k)).map(k=>`<div class="grp"><header>Component system ${k}</header>${mods.filter(m=>g[m]===k).map(m=>`<div class="mod">${M[m]}<select id="mod-${m}" data-m="${m}" aria-label="Component system của ${M[m]}">${[1,2,3,4].map(o=>`<option value="${o}"${o===k?' selected':''}>Hệ thống ${o}</option>`).join('')}</select></div>`).join('')}</div>`).join('');
+  let hop=0,x=0;
+  $('flows').innerHTML=p.f.map(([n,s])=>{const a=s.split(' ');return `<div class="flow"><b>${n}</b>${a.map((m,i)=>{if(!i)return`<span>${M[m]}</span>`;hop++;const c=g[m]!==g[a[i-1]];if(c)x++;return`<i class="${c?'x':''}">${c?'→ qua trung tâm →':'→'}</i><span>${M[m]}</span>`}).join('')}</div>`}).join('');
+  $('sum').textContent=`${x} trên ${hop} chặng phải đi qua trung tâm`;
+};
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=+b.dataset.i;g={...P[cur].g};draw();$('preset-'+cur).focus()});
+$('groups').addEventListener('change',e=>{const m=e.target.dataset.m;if(!m)return;g[m]=+e.target.value;draw();$('mod-'+m).focus()});
+window.claude?.hot?.snapshot?.(()=>({cur,g}));
+const start=d=>{if(d&&P[d.cur]&&d.g){cur=d.cur;g=d.g}draw()};
+draw();
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else if(window.claude?.hot?.data)start(window.claude.hot.data);
+}</script>
+</body>
+</html>

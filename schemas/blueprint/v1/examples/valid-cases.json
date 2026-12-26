@@ -1,0 +1,178 @@
+{
+  "description": "Mỗi ca lấy minh-phat.json, đặt từng cặp [đường dẫn, giá trị] trong set, và phải qua hết các mã chặn. Đây là những khai báo hay gặp mà ví dụ chính không có.",
+  "cases": [
+    {
+      "name": "Hai công ty, hai sổ kế toán, mỗi bên giữ công nợ của mình",
+      "set": [
+        [["module_instances", "mi_kt1", "org_unit_ids"], ["ou_trade"]],
+        [
+          ["module_instances", "mi_kt2"],
+          {
+            "type": "accounting",
+            "code": "KT-02",
+            "system_id": "sys_3",
+            "org_unit_ids": ["ou_mfg"],
+            "data": { "receivable": { "mode": "synced", "every": "1h", "master": true } }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Chi nhánh có mức chiết khấu riêng thay cho quy tắc chung",
+      "set": [
+        [
+          ["rules", "rule_discount_branch"],
+          {
+            "name": "Chiết khấu ở phòng kinh doanh",
+            "kind": "dynamic",
+            "apply": "on_start",
+            "replaces": "rule_discount_approval",
+            "org_unit_ids": ["ou_trade_sales"],
+            "input": { "discount": { "type": "percent" }, "order_value": { "type": "money" } },
+            "rows": [{ "when": {}, "then": { "action": "auto" } }]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Lịch thăm nằm trong Excel",
+      "set": [[["module_instances", "mi_crm1", "data", "visit"], { "mode": "synced", "every": "1d", "master": true, "system_id": "sys_5" }]]
+    },
+    {
+      "name": "Nút gọi thẳng tool ghi, BA ghi rõ lý do",
+      "set": [
+        [
+          ["views", "view_quick_order", "methods", "create"],
+          {
+            "label": "Gửi đơn",
+            "on": { "block": "form", "event": "submit" },
+            "run": { "tool": "sales.create_order" },
+            "direct_reason": "Công ty này để Odoo duyệt chiết khấu."
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Từ chối thẳng, không cần ai duyệt",
+      "set": [
+        [
+          ["rules", "rule_pay"],
+          {
+            "name": "Xét đề nghị thanh toán",
+            "kind": "dynamic",
+            "apply": "on_start",
+            "input": { "amount": { "type": "money" }, "has_invoice": { "type": "boolean" } },
+            "rows": [
+              { "when": { "amount": { "gte": 5000000 }, "has_invoice": { "eq": false } }, "then": { "action": "reject" } },
+              { "when": {}, "then": { "action": "quote_repair", "levels": [] } }
+            ]
+          }
+        ],
+        [
+          ["tests", "test_no_invoice"],
+          {
+            "name": "Thiếu hóa đơn thì trả lại",
+            "rule_id": "rule_pay",
+            "input": { "amount": 6000000, "has_invoice": false },
+            "expect": { "action": "reject" }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Hoa hồng theo bậc, kịch bản kiểm đúng con số",
+      "set": [
+        [
+          ["rules", "rule_commission"],
+          {
+            "name": "Tỷ lệ hoa hồng",
+            "kind": "dynamic",
+            "apply": "on_start",
+            "input": { "collected": { "type": "money" } },
+            "rows": [
+              { "when": { "collected": { "gte": 500000000 } }, "then": { "action": "auto", "values": { "rate": 1.5 } } },
+              { "when": {}, "then": { "action": "auto", "values": { "rate": 1 } } }
+            ]
+          }
+        ],
+        [
+          ["tests", "test_rate"],
+          {
+            "name": "600 triệu: 1,5%",
+            "rule_id": "rule_commission",
+            "input": { "collected": 600000000 },
+            "expect": { "action": "auto", "values": { "rate": 1.5 } }
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Chạy vào ngày cuối tháng",
+      "set": [
+        [["roles", "role_chief_accountant", "duties", "duty_debt", "start"], { "schedule": { "month_day": "last", "time": "17:00" } }]
+      ]
+    },
+    {
+      "name": "Hai việc chạy song song rồi báo cho kế toán trưởng và cho đại lý",
+      "set": [
+        [
+          ["workflows", "wf_both"],
+          {
+            "name": "Hai việc cùng lúc",
+            "start": {
+              "manual": {
+                "input": { "order_id": { "type": "string", "required": true }, "customer_id": { "type": "string", "required": true } }
+              }
+            },
+            "first": "both",
+            "steps": {
+              "both": { "type": "parallel", "branches": ["debt", "check"], "join": "tell" },
+              "debt": {
+                "type": "tool",
+                "tool": "accounting.customer_debt",
+                "module_instance_id": "mi_kt1",
+                "as": "system",
+                "with": { "customer_id": "$start.customer_id" },
+                "next": "tell"
+              },
+              "check": {
+                "type": "human_task",
+                "role_id": "role_storekeeper",
+                "at": "company",
+                "output": { "note": { "type": "string" } },
+                "expires_after": "1wd",
+                "on": { "done": "tell", "expired": "stuck" }
+              },
+              "tell": {
+                "type": "notify",
+                "to": { "role_id": "role_chief_accountant", "at": "company" },
+                "text": "Nợ {debt}, kho ghi: {note}",
+                "with": { "debt": "$debt.amount", "note": "$check.note" },
+                "next": "tell_customer"
+              },
+              "tell_customer": {
+                "type": "notify",
+                "to": { "customer_id": "$start.customer_id" },
+                "text": "Đơn {order_id} đang được xử lý.",
+                "with": { "order_id": "$start.order_id" },
+                "next": "done"
+              }
+            },
+            "ends": { "done": { "result": "success" }, "stuck": { "result": "exception" } }
+          }
+        ],
+        [
+          ["tests", "test_both"],
+          {
+            "name": "Hai nhánh cùng xong",
+            "workflow_id": "wf_both",
+            "input": { "order_id": "DH-1", "customer_id": "KH-1" },
+            "answers": { "debt": { "data": { "amount": 1000 } }, "check": { "outcome": "done", "data": { "note": "đủ hàng" } } },
+            "expect": { "end": "done", "visits": ["debt", "check", "tell"] }
+          }
+        ]
+      ]
+    },
+    { "name": "Lưu vị trí của một bước luồng trên canvas", "set": [[["layout", "wf_wholesale_order.read"], { "x": 40, "y": 80 }]] }
+  ]
+}

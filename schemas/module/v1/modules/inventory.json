@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0",
+  "key": "inventory",
+  "name": "Kho",
+  "version": "0.1.0",
+  "entities": {
+    "product": {
+      "label": "Mặt hàng",
+      "shared": true,
+      "fields": {
+        "product_id": { "type": "string" },
+        "product_code": { "type": "string" },
+        "product_name": { "type": "string" },
+        "price": { "type": "money" },
+        "floor_price": { "type": "money" }
+      }
+    },
+    "stock": {
+      "label": "Tồn kho",
+      "fields": {
+        "product_id": { "type": "string" },
+        "product_code": { "type": "string" },
+        "warehouse_id": { "type": "string" },
+        "on_hand": { "type": "number" },
+        "reserved": { "type": "number" },
+        "available": { "type": "number" },
+        "incoming_date": { "type": "date" }
+      }
+    },
+    "reservation": {
+      "label": "Phiếu giữ hàng",
+      "fields": {
+        "id": { "type": "string" },
+        "order_id": { "type": "string" },
+        "product_id": { "type": "string" },
+        "quantity": { "type": "number" }
+      }
+    }
+  },
+  "tools": {
+    "check_stock": {
+      "label": "Tồn kho theo mặt hàng và kho",
+      "risk": "read",
+      "input": { "q": { "type": "string" }, "product_id": { "type": "string" } },
+      "output": {
+        "product_id": { "entity": "product", "field": "product_id" },
+        "product_code": { "entity": "product", "field": "product_code" },
+        "product_name": { "entity": "product", "field": "product_name" },
+        "reserved": { "entity": "stock", "field": "reserved" },
+        "available": { "entity": "stock", "field": "available" },
+        "incoming_date": { "entity": "stock", "field": "incoming_date" },
+        "warehouse": { "entity": "stock", "field": "warehouse_id" }
+      },
+      "reads": ["product", "stock"]
+    },
+    "reserve": {
+      "label": "Giữ hàng cho một dòng của đơn",
+      "risk": "workflow_only",
+      "input": {
+        "order_id": { "type": "string", "required": true },
+        "customer_id": { "type": "string", "required": true },
+        "order_value": { "type": "money", "required": true },
+        "product_id": { "type": "string", "required": true },
+        "quantity": { "type": "number", "required": true }
+      },
+      "output": { "reserved": { "computed": true, "type": "boolean" } },
+      "writes": { "entity": "reservation", "op": "create" },
+      "undo": "inventory.release"
+    },
+    "release": {
+      "label": "Thả hàng đang giữ",
+      "risk": "workflow_only",
+      "input": { "order_id": { "type": "string", "required": true }, "product_id": { "type": "string" } },
+      "output": {},
+      "writes": { "entity": "reservation", "op": "cancel" }
+    }
+  },
+  "events": {
+    "delivered": {
+      "label": "Kho đã giao xong một đơn",
+      "match": ["order_id"],
+      "payload": { "order_id": { "type": "string", "required": true }, "delivered_at": { "type": "datetime" } }
+    }
+  }
+}

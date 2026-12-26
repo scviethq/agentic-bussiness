@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentic-business.local/schemas/module/v1/module.schema.json",
+  "title": "Khai báo gói phân hệ v1",
+  "description": "Một gói phân hệ (bán hàng, kho, kế toán…) khai loại dữ liệu nó dùng, các tool, sự kiện, mẫu quy tắc và mẫu màn hình. Studio, cổng tool, agent và bộ kiểm tra cùng đọc bản khai này. Không nhắc tên phần mềm nguồn nào: việc đó thuộc bản khai adapter.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "key", "name", "version", "entities"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "key": {
+      "$ref": "#/$defs/key",
+      "description": "Loại phân hệ, trùng với module_instances.*.type. Tên đầy đủ của tool là <key>.<tên tool>, ví dụ inventory.reserve."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semver. Đổi hợp đồng làm hỏng bên gọi thì tăng số đầu."
+    },
+    "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "entities": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/entity" },
+      "description": "Loại dữ liệu do phân hệ này định nghĩa. Mỗi loại chỉ định nghĩa ở một phân hệ; phân hệ khác dùng lại theo tên."
+    },
+    "tools": { "type": "object", "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": { "$ref": "#/$defs/tool" } },
+    "events": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/event" },
+      "description": "Sự kiện phân hệ này phát ra. Tên đầy đủ là <key>.<tên sự kiện>."
+    },
+    "rule_slots": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/rule_slot" },
+      "description": "Chỗ hay cần một quy tắc động. Studio dùng để gợi ý; BA vẫn là người khai quy tắc."
+    },
+    "view_templates": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "view"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "view": { "$ref": "https://agentic-business.local/schemas/blueprint/v1/blueprint.schema.json#/$defs/view" }
+        }
+      },
+      "description": "Mẫu màn hình, cùng khuôn với views của bản thiết kế. BA chọn rồi bỏ bớt."
+    },
+    "components": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/key" },
+      "uniqueItems": true,
+      "description": "Khối viết riêng bằng code, dùng cho khối custom."
+    },
+    "skills": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "file"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "file": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      },
+      "description": "Hướng dẫn cho agent, mỗi cái một file Markdown trong gói."
+    }
+  },
+  "$defs": {
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,60}$" },
+    "field": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,60}$" },
+    "tool_name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}\\.[a-z][a-z0-9_]{1,60}$" },
+    "type": { "enum": ["string", "number", "boolean", "date", "datetime", "money", "percent", "list", "object"] },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "fields"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shared": {
+          "type": "boolean",
+          "description": "true: danh mục dùng chung cả doanh nghiệp, chỉ một nơi giữ bản gốc. Không ghi thì mỗi đơn vị có một nơi giữ (K23)."
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/field" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type"],
+            "properties": {
+              "type": { "$ref": "#/$defs/type" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "personal": {
+                "enum": [
+                  "name",
+                  "phone",
+                  "email",
+                  "address",
+                  "id_number",
+                  "tax_code",
+                  "bank_account",
+                  "birth_date",
+                  "vehicle_plate",
+                  "other"
+                ],
+                "description": "Trường này thường là dữ liệu cá nhân. Studio gợi ý BA khai chuyển đổi; quên thì K12 cảnh báo."
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "$ref": "#/$defs/type" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "required": { "type": "boolean" }
+      }
+    },
+    "output": {
+      "description": "Lấy từ trường nào của loại dữ liệu nào, hoặc computed nếu là số được tính ra. Cổng tool dựa vào đây để biết trường nào phải chuyển đổi trước khi gửi cho AI.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entity", "field"],
+          "properties": { "entity": { "$ref": "#/$defs/key" }, "field": { "$ref": "#/$defs/field" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["computed", "type"],
+          "properties": { "computed": { "const": true }, "type": { "$ref": "#/$defs/type" } }
+        }
+      ]
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "risk", "input", "output"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Tool làm gì. Agent đọc câu này để chọn tool." },
+        "risk": {
+          "description": "read: gọi ngay. confirm: người xác nhận. confirm_strong: xác nhận và xác thực lại. workflow_only: chỉ luồng được gọi.",
+          "enum": ["read", "confirm", "confirm_strong", "workflow_only"]
+        },
+        "input": { "type": "object", "propertyNames": { "$ref": "#/$defs/field" }, "additionalProperties": { "$ref": "#/$defs/input" } },
+        "output": { "type": "object", "propertyNames": { "$ref": "#/$defs/field" }, "additionalProperties": { "$ref": "#/$defs/output" } },
+        "reads": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/key" },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Loại dữ liệu tool phải đọc. Dùng để biết phần mềm nguồn có đáp ứng được không và số liệu mới tới đâu."
+        },
+        "writes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entity", "op"],
+          "properties": { "entity": { "$ref": "#/$defs/key" }, "op": { "enum": ["create", "update", "cancel"] } }
+        },
+        "undo": { "$ref": "#/$defs/tool_name" }
+      },
+      "if": { "properties": { "risk": { "const": "read" } } },
+      "then": { "required": ["reads"], "properties": { "writes": false, "undo": false } },
+      "else": { "required": ["writes"] }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "match", "payload"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "match": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/field" },
+          "minItems": 1,
+          "description": "Trường dùng để nối sự kiện với hồ sơ đang chờ."
+        },
+        "payload": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/field" },
+          "additionalProperties": { "$ref": "#/$defs/input" },
+          "minProperties": 1
+        }
+      }
+    },
+    "rule_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "input"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "input": { "type": "object", "propertyNames": { "$ref": "#/$defs/field" }, "additionalProperties": { "$ref": "#/$defs/input" } }
+      }
+    }
+  }
+}

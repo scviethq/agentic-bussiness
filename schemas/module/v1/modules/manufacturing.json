@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "key": "manufacturing",
+  "name": "Sản xuất",
+  "version": "0.1.0",
+  "entities": {
+    "work_order": {
+      "label": "Lệnh sản xuất",
+      "fields": {
+        "id": { "type": "string" },
+        "job_code": { "type": "string" },
+        "product_name": { "type": "string" },
+        "machine_name": { "type": "string" },
+        "planned_start": { "type": "datetime" },
+        "planned_end": { "type": "datetime" },
+        "status": { "type": "string" },
+        "due_date": { "type": "date" }
+      }
+    }
+  },
+  "tools": {
+    "list_jobs": {
+      "label": "Lệnh sản xuất trong kỳ",
+      "risk": "read",
+      "input": { "period": { "type": "list" } },
+      "output": {
+        "id": { "entity": "work_order", "field": "id" },
+        "job_code": { "entity": "work_order", "field": "job_code" },
+        "machine_name": { "entity": "work_order", "field": "machine_name" },
+        "planned_start": { "entity": "work_order", "field": "planned_start" },
+        "planned_end": { "entity": "work_order", "field": "planned_end" },
+        "status": { "entity": "work_order", "field": "status" },
+        "due_date": { "entity": "work_order", "field": "due_date" },
+        "product_name": { "entity": "work_order", "field": "product_name" }
+      },
+      "reads": ["work_order"]
+    },
+    "machine_load": {
+      "label": "Giờ đã xếp và giờ còn trống của máy theo ngày",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true } },
+      "output": {
+        "day": { "computed": true, "type": "date" },
+        "hours": { "computed": true, "type": "number" },
+        "capacity_hours": { "computed": true, "type": "number" }
+      },
+      "reads": ["work_order"]
+    },
+    "reschedule_job": {
+      "label": "Dời một lệnh sang máy hoặc giờ khác",
+      "risk": "confirm",
+      "input": {
+        "job_id": { "type": "string", "required": true },
+        "machine_id": { "type": "string" },
+        "planned_start": { "type": "datetime", "required": true }
+      },
+      "output": {},
+      "writes": { "entity": "work_order", "op": "update" }
+    },
+    "request_order": {
+      "label": "Đề nghị sản xuất một mặt hàng",
+      "risk": "confirm",
+      "input": {
+        "product_id": { "type": "string", "required": true },
+        "quantity": { "type": "number", "required": true },
+        "due_date": { "type": "date" }
+      },
+      "output": { "job_id": { "entity": "work_order", "field": "id" } },
+      "writes": { "entity": "work_order", "op": "create" }
+    }
+  }
+}

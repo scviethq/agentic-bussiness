@@ -1,0 +1,203 @@
+{
+  "schema_version": "1.0",
+  "key": "accounting",
+  "name": "Kế toán",
+  "version": "0.1.0",
+  "entities": {
+    "receivable": {
+      "label": "Công nợ phải thu",
+      "fields": {
+        "customer_id": { "type": "string" },
+        "amount": { "type": "money" },
+        "due_date": { "type": "date" },
+        "credit_limit": { "type": "money" }
+      }
+    },
+    "ledger": {
+      "label": "Sổ cái",
+      "fields": { "account": { "type": "string" }, "amount": { "type": "money" }, "booked_at": { "type": "date" } }
+    },
+    "bank_line": {
+      "label": "Dòng sao kê ngân hàng",
+      "fields": {
+        "id": { "type": "string" },
+        "reference": { "type": "string" },
+        "amount": { "type": "money" },
+        "booked_at": { "type": "date" }
+      }
+    },
+    "receipt": {
+      "label": "Phiếu thu",
+      "fields": {
+        "id": { "type": "string" },
+        "receipt_code": { "type": "string" },
+        "customer_id": { "type": "string" },
+        "amount": { "type": "money" },
+        "booked_at": { "type": "date" }
+      }
+    },
+    "cash_payment": {
+      "label": "Phiếu chi tiền mặt",
+      "fields": {
+        "id": { "type": "string" },
+        "seller_id": { "type": "string" },
+        "amount": { "type": "money" },
+        "paid_at": { "type": "date" }
+      }
+    },
+    "cash_book": {
+      "label": "Sổ quỹ",
+      "fields": { "id": { "type": "string" }, "date": { "type": "date" }, "amount": { "type": "money" }, "purpose": { "type": "string" } }
+    },
+    "einvoice": {
+      "label": "Hóa đơn điện tử",
+      "fields": {
+        "invoice_no": { "type": "string" },
+        "order_id": { "type": "string" },
+        "amount": { "type": "money" },
+        "issued_at": { "type": "datetime" }
+      }
+    },
+    "voucher": {
+      "label": "Chứng từ kế toán",
+      "fields": { "id": { "type": "string" }, "amount": { "type": "money" }, "booked_at": { "type": "date" } }
+    }
+  },
+  "tools": {
+    "profit_by_month": {
+      "label": "Doanh thu và chi phí theo từng tháng",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true }, "org_unit_id": { "type": "string" } },
+      "output": {
+        "month": { "computed": true, "type": "date" },
+        "revenue": { "computed": true, "type": "money" },
+        "cost": { "computed": true, "type": "money" }
+      },
+      "reads": ["ledger"]
+    },
+    "income_statement": {
+      "label": "Kết quả kinh doanh của kỳ, so với kỳ trước",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true }, "org_unit_id": { "type": "string" } },
+      "output": {
+        "line": { "computed": true, "type": "string" },
+        "this_period": { "computed": true, "type": "money" },
+        "last_period": { "computed": true, "type": "money" }
+      },
+      "reads": ["ledger"]
+    },
+    "list_bank_lines": {
+      "label": "Các dòng sao kê ngân hàng trong kỳ",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true } },
+      "output": {
+        "id": { "entity": "bank_line", "field": "id" },
+        "reference": { "entity": "bank_line", "field": "reference" },
+        "amount": { "entity": "bank_line", "field": "amount" },
+        "booked_at": { "entity": "bank_line", "field": "booked_at" }
+      },
+      "reads": ["bank_line"]
+    },
+    "list_receipts": {
+      "label": "Các phiếu thu trong kỳ",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true } },
+      "output": {
+        "id": { "entity": "receipt", "field": "id" },
+        "receipt_code": { "entity": "receipt", "field": "receipt_code" },
+        "amount": { "entity": "receipt", "field": "amount" }
+      },
+      "reads": ["receipt"]
+    },
+    "match_difference_by_day": {
+      "label": "Số tiền chưa khớp giữa sao kê và phiếu thu theo ngày",
+      "risk": "read",
+      "input": { "period": { "type": "list", "required": true } },
+      "output": { "day": { "computed": true, "type": "date" }, "difference": { "computed": true, "type": "money" } },
+      "reads": ["bank_line", "receipt"]
+    },
+    "match_receipt": {
+      "label": "Ghép một dòng sao kê với một phiếu thu",
+      "risk": "confirm",
+      "input": { "bank_line_id": { "type": "string", "required": true }, "receipt_id": { "type": "string", "required": true } },
+      "output": {},
+      "writes": { "entity": "receipt", "op": "update" }
+    },
+    "receivable_summary": {
+      "label": "Tổng công nợ quá hạn, so với tuần trước",
+      "risk": "read",
+      "input": {},
+      "output": { "overdue_amount": { "computed": true, "type": "money" }, "overdue_last_week": { "computed": true, "type": "money" } },
+      "reads": ["receivable"]
+    },
+    "receivable_by_age": {
+      "label": "Công nợ chia theo tuổi nợ",
+      "risk": "read",
+      "input": {},
+      "output": { "bucket": { "computed": true, "type": "string" }, "amount": { "computed": true, "type": "money" } },
+      "reads": ["receivable"]
+    },
+    "list_receivables": {
+      "label": "Công nợ của từng khách, kèm số ngày quá hạn",
+      "risk": "read",
+      "input": { "overdue_only": { "type": "boolean" } },
+      "output": {
+        "customer_id": { "entity": "receivable", "field": "customer_id" },
+        "customer_name": { "entity": "customer", "field": "name" },
+        "amount": { "entity": "receivable", "field": "amount" },
+        "overdue_days": { "computed": true, "type": "number" }
+      },
+      "reads": ["receivable", "customer"]
+    },
+    "customer_debt": {
+      "label": "Dư nợ và hạn mức nợ của một khách",
+      "risk": "read",
+      "input": { "customer_id": { "type": "string", "required": true } },
+      "output": {
+        "amount": { "entity": "receivable", "field": "amount" },
+        "credit_limit": { "entity": "receivable", "field": "credit_limit" }
+      },
+      "reads": ["receivable"]
+    },
+    "cash_paid_total": {
+      "label": "Tổng đã chi tiền mặt cho một người bán trong một ngày",
+      "risk": "read",
+      "input": { "seller_id": { "type": "string", "required": true }, "date": { "type": "date", "required": true } },
+      "output": { "amount": { "computed": true, "type": "money" } },
+      "reads": ["cash_payment"]
+    },
+    "create_cash_payment": {
+      "label": "Lập phiếu chi tiền mặt",
+      "risk": "confirm",
+      "input": {
+        "seller_id": { "type": "string", "required": true },
+        "amount": { "type": "money", "required": true },
+        "date": { "type": "date", "required": true },
+        "note": { "type": "string" }
+      },
+      "output": { "payment_id": { "entity": "cash_payment", "field": "id" } },
+      "writes": { "entity": "cash_payment", "op": "create" }
+    },
+    "issue_einvoice": {
+      "label": "Phát hành hóa đơn điện tử cho một đơn",
+      "risk": "workflow_only",
+      "input": { "order_id": { "type": "string", "required": true } },
+      "output": { "invoice_no": { "entity": "einvoice", "field": "invoice_no" } },
+      "writes": { "entity": "einvoice", "op": "create" }
+    },
+    "cash_book_summary": {
+      "label": "Tổng thu, tổng chi và số dư quỹ của một ngày",
+      "risk": "read",
+      "input": { "date": { "type": "date" } },
+      "output": {
+        "cash_in": { "computed": true, "type": "money" },
+        "cash_out": { "computed": true, "type": "money" },
+        "balance": { "computed": true, "type": "money" }
+      },
+      "reads": ["cash_book"]
+    }
+  },
+  "rule_slots": {
+    "cash_out": { "label": "Thẩm quyền duyệt chi", "input": { "amount": { "type": "money", "required": true } } }
+  }
+}

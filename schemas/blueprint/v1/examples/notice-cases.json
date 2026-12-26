@@ -1,0 +1,53 @@
+{
+  "description": "Mỗi ca lấy minh-phat.json, đặt từng cặp [đường dẫn, giá trị] trong set. Không bị chặn, nhưng phải có đúng count cảnh báo mã expect chứa chữ ở contains.",
+  "cases": [
+    {
+      "name": "Lịch thăm nằm trong Excel thì hai nút ghi bị ẩn",
+      "expect": "K21",
+      "contains": "Bảng tính Excel, CSV không cho ghi",
+      "count": 2,
+      "set": [[["module_instances", "mi_crm1", "data", "visit"], { "mode": "synced", "every": "1d", "master": true, "system_id": "sys_5" }]]
+    },
+    {
+      "name": "Quên khai tên khách ở Odoo",
+      "expect": "K12",
+      "contains": "res.partner.name",
+      "set": [[["data_objects", "obj_partner", "fields", "name"], null]]
+    },
+    {
+      "name": "Quy tắc động không luồng nào hỏi",
+      "expect": "K27",
+      "contains": "rule_spare",
+      "set": [
+        [
+          ["rules", "rule_spare"],
+          {
+            "name": "Bỏ quên",
+            "kind": "dynamic",
+            "apply": "on_start",
+            "input": { "a": { "type": "number" } },
+            "rows": [{ "when": {}, "then": { "action": "auto" } }]
+          }
+        ]
+      ]
+    },
+    {
+      "name": "Quy tắc không ghi điều khoản gốc",
+      "expect": "K10",
+      "contains": "rule_discount_approval",
+      "set": [[["rules", "rule_discount_approval", "source"], null]]
+    },
+    {
+      "name": "Bước ghi không có cách lùi",
+      "expect": "K08",
+      "contains": "order",
+      "set": [[["workflows", "wf_wholesale_order", "steps", "order", "undo"], null]]
+    },
+    {
+      "name": "Vai trò có nút mà không có quyền",
+      "expect": "K19b",
+      "contains": "Nhân viên kinh doanh: không có quyền gọi manufacturing.request_order",
+      "set": [[["roles", "role_sales_rep", "menu", "view_stock_lookup", "hide_methods"], null]]
+    }
+  ]
+}

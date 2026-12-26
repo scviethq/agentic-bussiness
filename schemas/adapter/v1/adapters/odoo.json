@@ -1,0 +1,172 @@
+{
+  "schema_version": "1.0",
+  "key": "odoo",
+  "name": "Odoo",
+  "version": "0.1",
+  "transport": "rest",
+  "auth": "api_key",
+  "credential_max_days": 90,
+  "acts_as_user": "field",
+  "entities": {
+    "customer": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update"],
+      "write_result": "final",
+      "evidence": "documented",
+      "fields": {
+        "customer_id": { "table": "res.partner", "field": "id" },
+        "name": { "table": "res.partner", "field": "name" },
+        "phone": { "table": "res.partner", "field": "phone" },
+        "debt": { "table": "res.partner", "field": "credit" },
+        "credit_limit": { "table": "res.partner", "field": "credit_limit" },
+        "email": { "table": "res.partner", "field": "email" },
+        "address": { "table": "res.partner", "field": "contact_address" },
+        "tax_code": { "table": "res.partner", "field": "vat" }
+      }
+    },
+    "product": {
+      "read": "live",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields": {
+        "product_id": { "table": "product.product", "field": "id" },
+        "product_code": { "table": "product.product", "field": "default_code" },
+        "product_name": { "table": "product.product", "field": "name" },
+        "price": { "table": "product.product", "field": "lst_price" }
+      }
+    },
+    "stock": {
+      "read": "live",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields": {
+        "product_id": { "table": "stock.quant", "field": "product_id" },
+        "warehouse_id": { "table": "stock.quant", "field": "location_id" },
+        "on_hand": { "table": "stock.quant", "field": "quantity" },
+        "reserved": { "table": "stock.quant", "field": "reserved_quantity" },
+        "available": { "table": "stock.quant", "field": "available_quantity" }
+      }
+    },
+    "order": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update", "cancel"],
+      "write_result": "final",
+      "evidence": "documented",
+      "fields": {
+        "order_id": { "table": "sale.order", "field": "id" },
+        "order_code": { "table": "sale.order", "field": "name" },
+        "customer_id": { "table": "sale.order", "field": "partner_id" },
+        "status": { "table": "sale.order", "field": "state" },
+        "amount": { "table": "sale.order", "field": "amount_total" },
+        "promised_at": { "table": "sale.order", "field": "commitment_date" },
+        "seller": { "table": "sale.order", "field": "user_id" },
+        "amount_to_invoice": { "table": "sale.order", "field": "amount_to_invoice" },
+        "note": { "table": "sale.order", "field": "note" }
+      }
+    },
+    "visit": {
+      "read": "live",
+      "changed_since": true,
+      "write": ["create", "update", "cancel"],
+      "write_result": "final",
+      "evidence": "documented",
+      "fields": {
+        "id": { "table": "calendar.event", "field": "id" },
+        "start_at": { "table": "calendar.event", "field": "start" },
+        "end_at": { "table": "calendar.event", "field": "stop" },
+        "owner": { "table": "calendar.event", "field": "user_id" },
+        "title": { "table": "calendar.event", "field": "name" }
+      }
+    },
+    "sales_target": {
+      "read": "list",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields": { "team_id": { "table": "crm.team", "field": "id" }, "amount": { "table": "crm.team", "field": "invoiced_target" } }
+    },
+    "receivable": {
+      "read": "list",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields": {
+        "customer_id": { "table": "account.move.line", "field": "partner_id" },
+        "amount": { "table": "account.move.line", "field": "amount_residual" },
+        "due_date": { "table": "account.move.line", "field": "date_maturity" }
+      }
+    },
+    "ledger": { "read": "list", "changed_since": true, "write": [], "evidence": "documented" },
+    "bank_line": {
+      "read": "list",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields": {
+        "id": { "table": "account.bank.statement.line", "field": "id" },
+        "reference": { "table": "account.bank.statement.line", "field": "payment_ref" },
+        "amount": { "table": "account.bank.statement.line", "field": "amount" }
+      }
+    }
+  },
+  "events": {
+    "mode": "push",
+    "types": ["order.changed", "visit.changed", "customer.changed"],
+    "signature": "none",
+    "reconcile_every": "15m",
+    "evidence": "documented"
+  },
+  "idempotency": {
+    "strategy": "reference",
+    "field": "client_order_ref",
+    "lookup": "Ghi mã hồ sơ vào sale.order.client_order_ref rồi tìm lại bằng search_read trước khi tạo. Trường này hiện cho người dùng Odoo, nên cần khách đồng ý hoặc thêm một trường riêng. Lịch thăm không có trường tương đương, phải thêm trường riêng. Chưa thử.",
+    "evidence": "unknown"
+  },
+  "not_supported": [
+    "API JSON-2 chỉ có từ Odoo 19. Bản cũ hơn dùng cách nối xmlrpc, sẽ bị gỡ ở Odoo 22 (mùa thu 2028).",
+    "Theo tài liệu Odoo, API ngoài chỉ có ở gói Custom, không có ở gói One App Free và Standard.",
+    "Lịch hẹn của Odoo 19 không có ô khách hàng, chỉ có danh sách người dự; phân hệ CRM thêm ô cơ hội bán hàng. Công ty có trường riêng thì khai ở data.visit.fields.customer_id.",
+    "Không khai trường khách cho lịch hẹn thì nền tảng lấy người dự duy nhất không phải nhân viên. Không xác định được thì màn hình ghi \"chưa rõ khách\" và nút Lên đơn hỏi lại. Cách suy ra này chưa thử.",
+    "Giá sàn không có sẵn thành một trường chung. Công ty nào có thì khai ở data.product.fields.floor_price; không khai thì tool báo giá không kiểm được giá sàn.",
+    "Lịch hẹn của Odoo không có sẵn trạng thái \"đã thăm\". Công ty nào có trường riêng thì khai ở data.visit.fields.done_at; không khai thì màn hình hiện \"đã qua giờ\".",
+    "Bản cộng đồng chỉ có chỉ tiêu tháng cho cả nhóm bán hàng. Chỉ tiêu từng người nằm ở tính năng Commissions, không có trong mã nguồn bản cộng đồng; chưa đọc tên bảng của tính năng này.",
+    "Báo thay đổi ra ngoài do quản trị Odoo dựng bằng tự động hóa. Chưa thấy chữ ký, nên chỉ coi là lời nhắc rồi đọc lại từ Odoo."
+  ],
+  "sources": [
+    { "url": "https://www.odoo.com/documentation/19.0/developer/reference/external_api.html", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://www.odoo.com/documentation/19.0/applications/studio/automated_actions.html", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://www.odoo.com/documentation/19.0/applications/sales/sales/commissions.html", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://github.com/odoo/odoo/tree/19.0/addons/sale/models", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://github.com/odoo/odoo/tree/19.0/addons/calendar/models", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://github.com/odoo/odoo/tree/19.0/addons/stock/models", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://github.com/odoo/odoo/tree/19.0/addons/account/models", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://raw.githubusercontent.com/odoo/odoo/19.0/addons/crm/models/calendar.py", "read_at": "2026-12-26", "by": "vendor" },
+    { "url": "https://github.com/odoo/odoo/tree/19.0/addons/product/models", "read_at": "2026-12-26", "by": "vendor" }
+  ],
+  "variants": {
+    "json2": {
+      "label": "Odoo 19 trở lên, API JSON-2",
+      "detect": "Đọc số phiên bản của máy chủ Odoo, từ 19 trở lên.",
+      "evidence": "documented"
+    },
+    "xmlrpc": {
+      "label": "Odoo cũ hơn 19, XML-RPC",
+      "detect": "Đọc số phiên bản, dưới 19. Tên trường có thể khác bản 19, phải đối chiếu lại khi kiểm tra kết nối.",
+      "evidence": "unknown"
+    }
+  },
+  "personal": {
+    "res.partner": {
+      "name": "name",
+      "phone": "phone",
+      "email": "email",
+      "vat": "tax_code",
+      "street": "address",
+      "contact_address": "address"
+    }
+  }
+}

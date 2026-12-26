@@ -1,0 +1,1273 @@
+{
+  "$schema": "../blueprint.schema.json",
+  "schema_version": "1.3",
+  "business": {
+    "name": "Công ty Cơ khí Minh Phát",
+    "business_types": ["mfg_make_to_order", "wholesale", "retail", "warranty_repair"],
+    "structure": "multi_company",
+    "expected_users": "11-50",
+    "description": "Ví dụ minh họa: nhóm hai công ty, sản xuất theo đơn hàng, bán buôn qua đại lý và bán lẻ tại cửa hàng.",
+    "approval_policy": { "owner_role_id": "role_group_leader", "owner_self_approve": false, "second_approval_fallback": "block" },
+    "working_time": { "days": ["mon", "tue", "wed", "thu", "fri", "sat"], "start": "08:00", "end": "17:00" }
+  },
+  "org_units": {
+    "ou_group": { "kind": "group", "name": "Công ty Cơ khí Minh Phát", "parent_id": null, "order": 0 },
+    "ou_mfg": { "kind": "company", "name": "Công ty Sản xuất", "parent_id": "ou_group", "order": 0, "tax_code": "0100000001" },
+    "ou_mfg_ws1": { "kind": "department", "name": "Xưởng 1", "parent_id": "ou_mfg", "order": 0 },
+    "ou_mfg_eng": { "kind": "department", "name": "Phòng Kỹ thuật", "parent_id": "ou_mfg", "order": 1 },
+    "ou_trade": { "kind": "company", "name": "Công ty Thương mại", "parent_id": "ou_group", "order": 1, "tax_code": "0100000002" },
+    "ou_trade_sales": { "kind": "department", "name": "Phòng Kinh doanh", "parent_id": "ou_trade", "order": 0 },
+    "ou_trade_bd": { "kind": "branch", "name": "Chi nhánh Bình Dương", "parent_id": "ou_trade", "order": 1 }
+  },
+  "systems": {
+    "sys_1": {
+      "no": 1,
+      "name": "Tài chính và kho",
+      "description": "Hệ thống giữ sổ sách, công nợ, tồn kho và mua hàng.",
+      "connection": { "platform": "netsuite", "kind": "api", "adapter_version": "0.1", "data_location": "abroad" },
+      "external_roles": { "xr_accountant": { "label": "Kế toán" }, "xr_inv_user": { "label": "Thủ kho" } }
+    },
+    "sys_2": {
+      "no": 2,
+      "name": "Vận hành nội bộ",
+      "connection": { "platform": "inhouse_mfg", "kind": "database", "adapter_version": "0.1", "data_location": "vietnam" },
+      "external_roles": { "xr_foreman": { "label": "Quản đốc" }, "xr_planner": { "label": "Kế hoạch" } }
+    },
+    "sys_3": {
+      "no": 3,
+      "name": "Bán buôn và khách hàng",
+      "connection": { "platform": "odoo", "kind": "api", "adapter_version": "0.1", "data_location": "unknown" },
+      "external_roles": { "xr_sales_user": { "label": "Kinh doanh" }, "xr_sales_ops": { "label": "Điều phối bán hàng" } }
+    },
+    "sys_4": {
+      "no": 4,
+      "name": "Bán lẻ",
+      "connection": { "platform": "kiotviet", "kind": "api", "adapter_version": "0.1", "data_location": "unknown" },
+      "external_roles": { "xr_cashier": { "label": "Thu ngân" } }
+    },
+    "sys_5": {
+      "no": 5,
+      "name": "Bảng chỉ tiêu kinh doanh",
+      "description": "File Excel Trưởng phòng lập mỗi tháng.",
+      "connection": { "platform": "spreadsheet", "kind": "file", "adapter_version": "0.1", "data_location": "vietnam" }
+    }
+  },
+  "module_instances": {
+    "mi_kt1": {
+      "type": "accounting",
+      "code": "KT-01",
+      "system_id": "sys_1",
+      "data": {
+        "receivable": { "mode": "synced", "every": "1h", "master": true },
+        "ledger": { "mode": "synced", "every": "1d", "master": true },
+        "bank_line": { "mode": "synced", "every": "1h", "master": true },
+        "receipt": { "mode": "synced", "every": "1h", "master": true },
+        "cash_payment": { "mode": "live", "master": true },
+        "einvoice": { "mode": "live", "master": true }
+      }
+    },
+    "mi_kho1": {
+      "type": "inventory",
+      "code": "KHO-01",
+      "system_id": "sys_1",
+      "data": {
+        "stock": { "mode": "live", "master": true },
+        "product": {
+          "mode": "synced",
+          "every": "1d",
+          "master": true,
+          "fields": { "floor_price": { "table": "item", "field": "custitem_floor_price" } }
+        },
+        "reservation": { "mode": "live", "master": true }
+      }
+    },
+    "mi_mua1": { "type": "purchasing", "code": "MUA-01", "system_id": "sys_1" },
+    "mi_sx1": {
+      "type": "manufacturing",
+      "code": "SX-01",
+      "system_id": "sys_2",
+      "data": { "work_order": { "mode": "live", "master": true } }
+    },
+    "mi_ns1": { "type": "hr", "code": "NS-01", "system_id": "sys_2" },
+    "mi_ts1": { "type": "assets", "code": "TS-01", "system_id": "sys_2" },
+    "mi_crm1": {
+      "type": "crm",
+      "code": "CRM-01",
+      "system_id": "sys_3",
+      "data": {
+        "customer": { "mode": "live", "master": true },
+        "visit": {
+          "mode": "live",
+          "master": true,
+          "fields": {
+            "customer_id": { "table": "calendar.event", "field": "x_customer_id" },
+            "done_at": { "table": "calendar.event", "field": "x_visited_at" }
+          }
+        }
+      }
+    },
+    "mi_ban1": {
+      "type": "sales",
+      "code": "BAN-01",
+      "label": "Bán buôn",
+      "system_id": "sys_3",
+      "description": "Đơn bán cho đại lý và nhà phân phối.",
+      "data": {
+        "order": { "mode": "live", "master": true },
+        "sales_target": { "mode": "synced", "every": "1d", "master": true, "system_id": "sys_5" }
+      },
+      "org_unit_ids": ["ou_trade_sales"]
+    },
+    "mi_bhs1": { "type": "warranty", "code": "BHS-01", "system_id": "sys_3" },
+    "mi_ban2": {
+      "type": "sales",
+      "code": "BAN-02",
+      "label": "Bán lẻ",
+      "system_id": "sys_4",
+      "description": "Bán tại cửa hàng của chi nhánh Bình Dương.",
+      "data": {
+        "order": { "mode": "synced", "every": "15m", "master": true },
+        "invoice": { "mode": "synced", "every": "15m", "master": true }
+      },
+      "org_unit_ids": ["ou_trade_bd"]
+    }
+  },
+  "roles": {
+    "role_group_leader": { "label": "Lãnh đạo nhóm công ty", "template": "group_leader", "scope": "group", "enabled": true },
+    "role_company_director": { "label": "Giám đốc công ty", "template": "company_director", "scope": "company", "enabled": true },
+    "role_dept_head": { "label": "Trưởng phòng", "template": "department_head", "scope": "unit", "enabled": true },
+    "role_staff": { "label": "Nhân viên", "template": "staff", "scope": "own", "enabled": true },
+    "role_sales_rep": {
+      "label": "Nhân viên kinh doanh",
+      "template": "sales_rep",
+      "source_module_type": "sales",
+      "scope": "own",
+      "enabled": true,
+      "system_access": {
+        "sys_3": { "external_role_ids": ["xr_sales_user"], "module_access": { "mi_crm1": "write", "mi_ban1": "write" } },
+        "sys_1": { "external_role_ids": ["xr_inv_user"], "module_access": { "mi_kho1": "read" }, "tools": { "inventory.reserve": "deny" } }
+      },
+      "duties": {
+        "duty_visit": {
+          "name": "Thăm đại lý theo lịch",
+          "module_instance_ids": ["mi_crm1"],
+          "writes": true,
+          "performed_by": "person",
+          "view_id": "view_visits",
+          "start": { "assigned": {} }
+        }
+      },
+      "menu": {
+        "view_visits": { "group": "Đại lý", "order": 0 },
+        "view_quick_order": { "group": "Bán hàng", "order": 1 },
+        "view_stock_lookup": { "group": "Bán hàng", "order": 2, "hide_methods": ["ask_make"] },
+        "view_my_kpi": { "group": "Bán hàng", "order": 3 }
+      },
+      "home": {
+        "kpi": { "view_id": "view_my_kpi", "block": "revenue", "order": 0, "size": "small" },
+        "today": { "view_id": "view_visits", "block": "calendar", "order": 1, "size": "half" }
+      }
+    },
+    "role_storekeeper": {
+      "label": "Thủ kho",
+      "template": "storekeeper",
+      "source_module_type": "inventory",
+      "scope": "assigned",
+      "enabled": true
+    },
+    "role_foreman": {
+      "label": "Quản đốc",
+      "template": "foreman",
+      "source_module_type": "manufacturing",
+      "scope": "assigned",
+      "enabled": true
+    },
+    "role_warranty_lead": {
+      "label": "Trưởng bảo hành",
+      "template": "warranty_lead",
+      "source_module_type": "warranty",
+      "scope": "unit",
+      "enabled": true
+    },
+    "role_chief_accountant": {
+      "label": "Kế toán trưởng",
+      "template": "chief_accountant",
+      "source_module_type": "accounting",
+      "scope": "company",
+      "enabled": true,
+      "system_access": { "sys_1": { "external_role_ids": ["xr_accountant"], "module_access": { "mi_kt1": "write", "mi_kho1": "read" } } },
+      "duties": {
+        "duty_debt": {
+          "name": "Rà công nợ đại lý quá hạn",
+          "module_instance_ids": ["mi_kt1"],
+          "writes": false,
+          "performed_by": "agent",
+          "agent_id": "agent_debt_watch",
+          "start": { "schedule": { "days": ["mon"], "time": "08:00" } }
+        },
+        "duty_match": {
+          "name": "So khớp tiền về với công nợ",
+          "module_instance_ids": ["mi_kt1"],
+          "writes": true,
+          "performed_by": "agent_draft",
+          "view_id": "view_bank_match",
+          "start": { "manual": {} }
+        }
+      },
+      "menu": {
+        "view_finance": { "group": "Báo cáo", "order": 0 },
+        "view_bank_match": { "group": "Đối chiếu", "order": 1 },
+        "view_receivables": { "group": "Đối chiếu", "order": 2 }
+      },
+      "home": {
+        "overdue": { "view_id": "view_receivables", "block": "overdue_total", "order": 0, "size": "small" },
+        "by_age": { "view_id": "view_receivables", "block": "by_age", "order": 1, "size": "half" }
+      }
+    },
+    "role_customer_care": {
+      "label": "Nhân viên chăm sóc khách hàng",
+      "template": "customer_care",
+      "source_module_type": "crm",
+      "scope": "own",
+      "enabled": true
+    },
+    "role_buyer": {
+      "label": "Nhân viên mua hàng",
+      "template": "buyer",
+      "source_module_type": "purchasing",
+      "scope": "company",
+      "enabled": true
+    },
+    "role_hr": {
+      "label": "Chuyên viên nhân sự",
+      "template": "hr_specialist",
+      "source_module_type": "hr",
+      "scope": "company",
+      "enabled": true
+    },
+    "role_asset_manager": {
+      "label": "Quản lý tài sản",
+      "template": "asset_manager",
+      "source_module_type": "assets",
+      "scope": "company",
+      "enabled": false
+    },
+    "role_sales_admin": {
+      "label": "Sale admin",
+      "source_module_type": "sales",
+      "scope": "unit",
+      "enabled": true,
+      "system_access": {
+        "sys_1": { "external_role_ids": ["xr_inv_user"], "module_access": { "mi_kho1": "read" } },
+        "sys_3": { "external_role_ids": ["xr_sales_ops"], "module_access": { "mi_crm1": "read", "mi_ban1": "write" } }
+      },
+      "duties": {
+        "duty_enter_order": {
+          "name": "Nhập đơn từ đại lý",
+          "module_instance_ids": ["mi_ban1", "mi_crm1"],
+          "writes": true,
+          "performed_by": "agent_draft",
+          "workflow_id": "wf_wholesale_order",
+          "start": { "manual": {} }
+        },
+        "duty_track_order": {
+          "name": "Theo dõi đơn trễ hẹn",
+          "module_instance_ids": ["mi_ban1"],
+          "writes": false,
+          "performed_by": "agent",
+          "agent_id": "agent_late_orders",
+          "start": { "schedule": { "time": "$params.late_report_time" } }
+        }
+      },
+      "menu": { "view_quick_order": { "group": "Bán hàng", "order": 0 }, "view_stock_lookup": { "group": "Bán hàng", "order": 1 } }
+    },
+    "role_planner": {
+      "label": "Kế hoạch sản xuất",
+      "source_module_type": "manufacturing",
+      "scope": "company",
+      "enabled": true,
+      "system_access": {
+        "sys_2": { "external_role_ids": ["xr_planner"], "module_access": { "mi_sx1": "write" } },
+        "sys_1": { "external_role_ids": ["xr_inv_user"], "module_access": { "mi_kho1": "read" } }
+      },
+      "duties": {
+        "duty_plan": {
+          "name": "Lập lịch sản xuất tuần",
+          "module_instance_ids": ["mi_sx1"],
+          "writes": true,
+          "performed_by": "agent_draft",
+          "view_id": "view_schedule",
+          "start": { "schedule": { "days": ["fri"], "time": "14:00" } }
+        }
+      },
+      "menu": {
+        "view_schedule": { "group": "Sản xuất", "order": 0 },
+        "view_job_board": { "group": "Sản xuất", "order": 1 },
+        "view_stock_lookup": { "group": "Kho", "order": 2 }
+      },
+      "home": { "load": { "view_id": "view_schedule", "block": "load", "order": 0, "size": "half" } }
+    }
+  },
+  "data_objects": {
+    "obj_employee": {
+      "module_instance_id": "mi_ns1",
+      "table": "employee",
+      "label": "Nhân viên",
+      "people": { "self": { "kind": "employee", "key": "id" } },
+      "fields": {
+        "full_name": { "ai": "token", "person": "self", "part": "name" },
+        "phone": { "ai": "token", "person": "self", "part": "phone" },
+        "id_number": { "ai": "token", "person": "self", "part": "id_number" },
+        "bank_account": { "ai": "token", "person": "self", "part": "bank_account" },
+        "birth_date": { "ai": "token", "person": "self", "part": "birth_date" },
+        "leave_reason": { "ai": "hide" }
+      }
+    },
+    "obj_sales_order": {
+      "module_instance_id": "mi_ban2",
+      "table": "orders",
+      "label": "Đơn bán lẻ",
+      "people": { "customer": { "kind": "customer", "key": "customerId" }, "seller": { "kind": "employee", "key": "soldById" } },
+      "fields": {
+        "customerName": { "ai": "token", "person": "customer", "part": "name" },
+        "orderDelivery.receiver": { "ai": "scan" },
+        "orderDelivery.contactNumber": { "ai": "token", "person": "customer", "part": "phone" },
+        "orderDelivery.address": { "ai": "token", "person": "customer", "part": "address" },
+        "soldByName": { "ai": "token", "person": "seller", "part": "name" },
+        "description": { "ai": "scan" }
+      }
+    },
+    "obj_dealer": {
+      "module_instance_id": "mi_kt1",
+      "table": "customer",
+      "label": "Đại lý trong phần mềm kế toán",
+      "people": { "self": { "kind": "customer", "key": "id" } },
+      "fields": {
+        "companyname": { "ai": "token", "person": "self", "part": "name" },
+        "phone": { "ai": "token", "person": "self", "part": "phone" },
+        "email": { "ai": "token", "person": "self", "part": "email" }
+      }
+    },
+    "obj_partner": {
+      "module_instance_id": "mi_crm1",
+      "table": "res.partner",
+      "label": "Đại lý trong phần mềm bán hàng",
+      "people": { "self": { "kind": "customer", "key": "id" } },
+      "fields": {
+        "name": { "ai": "token", "person": "self", "part": "name" },
+        "phone": { "ai": "token", "person": "self", "part": "phone" },
+        "email": { "ai": "token", "person": "self", "part": "email" },
+        "street": { "ai": "token", "person": "self", "part": "address" },
+        "contact_address": { "ai": "token", "person": "self", "part": "address" },
+        "vat": { "ai": "token", "person": "self", "part": "tax_code" }
+      }
+    }
+  },
+  "params": {
+    "self_approve_max": {
+      "label": "Mức chiết khấu tự duyệt",
+      "type": "percent",
+      "unit": "%",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "apply": "on_start",
+      "second_approval": true
+    },
+    "head_approve_max": {
+      "label": "Mức chiết khấu Trưởng phòng duyệt",
+      "type": "percent",
+      "unit": "%",
+      "default": 15,
+      "min": 5,
+      "max": 20,
+      "apply": "on_start",
+      "second_approval": true,
+      "per_org_unit": true
+    },
+    "big_order": {
+      "label": "Đơn giá trị lớn",
+      "type": "money",
+      "unit": "đồng",
+      "default": 200000000,
+      "min": 50000000,
+      "max": 500000000,
+      "apply": "on_start"
+    },
+    "approval_deadline": {
+      "label": "Thời hạn duyệt đơn",
+      "type": "duration",
+      "default": "48h",
+      "options": ["24h", "48h", "72h"],
+      "apply": "on_start"
+    },
+    "late_report_time": {
+      "label": "Giờ agent gửi báo cáo đơn trễ",
+      "type": "time",
+      "default": "08:00",
+      "options": ["07:00", "08:00", "09:00"],
+      "apply": "immediately"
+    }
+  },
+  "param_checks": {
+    "chk_discount_order": {
+      "left": "self_approve_max",
+      "op": "lt",
+      "right": "head_approve_max",
+      "message": "Mức tự duyệt phải nhỏ hơn mức Trưởng phòng duyệt."
+    }
+  },
+  "rules": {
+    "rule_discount_approval": {
+      "name": "Thẩm quyền duyệt chiết khấu",
+      "kind": "dynamic",
+      "module_instance_ids": ["mi_ban1"],
+      "apply": "on_start",
+      "source": { "document": "Quy chế bán hàng", "clause": "4.2" },
+      "input": { "discount": { "type": "percent", "required": true }, "order_value": { "type": "money", "required": true } },
+      "rows": [
+        {
+          "when": { "discount": { "gt": "$params.head_approve_max" } },
+          "then": { "action": "approve", "levels": [[{ "role_id": "role_company_director", "at": "company" }]] }
+        },
+        {
+          "when": { "order_value": { "gt": "$params.big_order" } },
+          "then": {
+            "action": "approve",
+            "levels": [[{ "role_id": "role_dept_head", "at": "unit" }], [{ "role_id": "role_company_director", "at": "company" }]]
+          }
+        },
+        {
+          "when": { "discount": { "gt": "$params.self_approve_max" } },
+          "then": { "action": "approve", "levels": [[{ "role_id": "role_dept_head", "at": "unit" }]] }
+        },
+        { "when": {}, "then": { "action": "auto" } }
+      ]
+    },
+    "rule_credit_limit": {
+      "name": "Không giữ hàng khi nợ, đơn chưa ra hóa đơn và đơn này cộng lại vượt hạn mức",
+      "kind": "hard",
+      "module_instance_ids": ["mi_kho1"],
+      "apply": "immediately",
+      "source": { "document": "Quy chế công nợ", "clause": "3.1" },
+      "on_tool": "inventory.reserve",
+      "input": {
+        "customer_id": { "type": "string", "required": true },
+        "order_id": { "type": "string", "required": true },
+        "order_value": { "type": "money", "required": true }
+      },
+      "facts": {
+        "debt": {
+          "tool": "accounting.customer_debt",
+          "module_instance_id": "mi_kt1",
+          "with": { "customer_id": "$input.customer_id" },
+          "field": "amount",
+          "on_missing": "block",
+          "max_age": "30m"
+        },
+        "open_orders": {
+          "tool": "sales.open_order_value",
+          "module_instance_id": "mi_ban1",
+          "with": { "customer_id": "$input.customer_id", "exclude_order_id": "$input.order_id" },
+          "field": "amount",
+          "on_missing": "block"
+        },
+        "credit_limit": {
+          "tool": "accounting.customer_debt",
+          "module_instance_id": "mi_kt1",
+          "with": { "customer_id": "$input.customer_id" },
+          "field": "credit_limit",
+          "on_missing": "block",
+          "max_age": "30m"
+        }
+      },
+      "calc": { "exposure": { "add": ["$facts.debt", "$facts.open_orders", "$input.order_value"] } },
+      "when": { "exposure": { "gt": "$facts.credit_limit" } },
+      "effect": "block",
+      "message": "Công nợ cộng các đơn chưa ra hóa đơn và đơn này vượt hạn mức của đại lý.",
+      "waiver": { "approvers": [{ "role_id": "role_company_director", "at": "company" }], "uses": 1, "expires_after": "2wd" }
+    },
+    "rule_floor_price": {
+      "name": "Bán dưới giá sàn phải có giám đốc duyệt",
+      "kind": "hard",
+      "module_instance_ids": ["mi_ban1"],
+      "apply": "immediately",
+      "source": { "document": "Quy chế bán hàng", "clause": "4.5" },
+      "on_tool": "sales.create_order",
+      "input": {
+        "customer_id": { "type": "string", "required": true },
+        "items": { "type": "list", "required": true },
+        "discount": { "type": "percent" }
+      },
+      "facts": {
+        "below_floor": {
+          "tool": "sales.quote_order",
+          "module_instance_id": "mi_ban1",
+          "with": { "customer_id": "$input.customer_id", "items": "$input.items", "discount": "$input.discount" },
+          "field": "below_floor",
+          "on_missing": "block",
+          "max_age": "1d"
+        }
+      },
+      "when": { "below_floor": { "eq": true } },
+      "effect": "require_approval",
+      "levels": [[{ "role_id": "role_company_director", "at": "company" }]],
+      "expires_after": "2wd",
+      "message": "Đơn có mặt hàng bán dưới giá sàn."
+    },
+    "rule_cash_limit": {
+      "name": "Chi tiền mặt cùng người bán trong ngày từ 5 triệu phải chuyển khoản",
+      "kind": "hard",
+      "module_instance_ids": ["mi_kt1"],
+      "apply": "immediately",
+      "source": { "document": "Quy chế chi tiêu nội bộ", "clause": "2.3" },
+      "on_tool": "accounting.create_cash_payment",
+      "input": {
+        "seller_id": { "type": "string", "required": true },
+        "amount": { "type": "money", "required": true },
+        "date": { "type": "date", "required": true }
+      },
+      "facts": {
+        "paid_today": {
+          "tool": "accounting.cash_paid_total",
+          "module_instance_id": "mi_kt1",
+          "with": { "seller_id": "$input.seller_id", "date": "$input.date" },
+          "field": "amount",
+          "on_missing": "block"
+        }
+      },
+      "calc": { "day_total": { "add": ["$facts.paid_today", "$input.amount"] } },
+      "when": { "day_total": { "gte": 5000000 } },
+      "effect": "block",
+      "message": "Tổng chi tiền mặt cho người bán này trong ngày từ 5 triệu đồng. Hãy chuyển khoản."
+    }
+  },
+  "agents": {
+    "agent_order_reader": {
+      "label": "Đọc yêu cầu đặt hàng",
+      "kind": "workflow_step",
+      "instructions": "Đọc tin nhắn của đại lý và lập đơn nháp. Mặt hàng không chắc thì để trống, không đoán. Không tự tính tiền.",
+      "tools": ["crm.find_customer", "sales.price_list"],
+      "module_instance_ids": ["mi_crm1", "mi_ban1"],
+      "limits": { "max_steps": 12, "max_cost_vnd": 3000 },
+      "model_profile": "strong"
+    },
+    "agent_debt_watch": {
+      "label": "Rà công nợ quá hạn",
+      "kind": "background",
+      "instructions": "Liệt kê đại lý quá hạn, xếp theo số tiền, nêu thay đổi so với tuần trước.",
+      "tools": ["accounting.list_receivables"],
+      "module_instance_ids": ["mi_kt1"],
+      "limits": { "max_steps": 10, "max_cost_vnd": 5000 }
+    },
+    "agent_late_orders": {
+      "label": "Báo đơn trễ hẹn",
+      "kind": "background",
+      "instructions": "Liệt kê đơn đã quá ngày hẹn giao và lý do nếu có.",
+      "tools": ["sales.list_orders"],
+      "module_instance_ids": ["mi_ban1"],
+      "limits": { "max_steps": 10, "max_cost_vnd": 5000 }
+    }
+  },
+  "ai": {
+    "monthly_budget_vnd": 3000000,
+    "over_budget": "warn",
+    "conversation_retention_days": 180,
+    "call_log_retention_days": 365
+  },
+  "workflows": {
+    "wf_wholesale_order": {
+      "name": "Đơn bán buôn từ đại lý",
+      "start": { "manual": { "input": { "message": { "type": "string", "label": "Nội dung đại lý gửi", "required": true } } } },
+      "first": "read",
+      "cancel_by": ["requester"],
+      "steps": {
+        "read": {
+          "type": "agent",
+          "name": "Đọc yêu cầu của đại lý",
+          "agent_id": "agent_order_reader",
+          "with": { "message": "$start.message" },
+          "output": { "customer_id": { "type": "string" }, "items": { "type": "list" }, "discount": { "type": "percent" } },
+          "next": "review"
+        },
+        "review": {
+          "type": "human_task",
+          "name": "Sale admin kiểm tra đơn",
+          "role_id": "role_sales_admin",
+          "at": "unit",
+          "duty_id": "duty_enter_order",
+          "view_id": "view_quick_order",
+          "review_of": "read",
+          "output": {
+            "customer_id": { "type": "string", "label": "Đại lý", "required": true },
+            "items": { "type": "list", "label": "Mặt hàng", "required": true },
+            "discount": { "type": "percent", "label": "Chiết khấu" }
+          },
+          "remind_after": "2wh",
+          "expires_after": "4wh",
+          "on": { "done": "quote", "expired": "stuck" }
+        },
+        "quote": {
+          "type": "tool",
+          "name": "Tính giá trị đơn",
+          "tool": "sales.quote_order",
+          "module_instance_id": "mi_ban1",
+          "as": "system",
+          "with": { "customer_id": "$review.customer_id", "items": "$review.items", "discount": "$review.discount" },
+          "next": "decide"
+        },
+        "decide": {
+          "type": "rule",
+          "name": "Xét chiết khấu",
+          "rule_id": "rule_discount_approval",
+          "with": { "discount": "$review.discount", "order_value": "$quote.total" },
+          "next": { "field": "action", "cases": { "auto": "order" }, "default": "approve" }
+        },
+        "approve": {
+          "type": "approval",
+          "name": "Theo cấp của quy tắc",
+          "levels": "$decide.levels",
+          "remind_every": "4wh",
+          "expires_after": "$params.approval_deadline",
+          "return_to": { "step": "review", "max_rounds": 2 },
+          "on": { "approved": "order", "rejected": "stopped", "expired": "stopped" }
+        },
+        "order": {
+          "type": "tool",
+          "name": "Tạo đơn bán",
+          "tool": "sales.create_order",
+          "module_instance_id": "mi_ban1",
+          "as": "performer:review",
+          "with": { "customer_id": "$review.customer_id", "items": "$review.items", "discount": "$review.discount" },
+          "undo": "sales.cancel_order",
+          "on_blocked": "stopped",
+          "next": "reserve"
+        },
+        "reserve": {
+          "type": "tool",
+          "name": "Giữ hàng từng dòng",
+          "tool": "inventory.reserve",
+          "module_instance_id": "mi_kho1",
+          "as": "system",
+          "with": {
+            "order_id": "$order.order_id",
+            "customer_id": "$review.customer_id",
+            "order_value": "$quote.total",
+            "product_id": "$item.product_id",
+            "quantity": "$item.quantity"
+          },
+          "for_each": "$review.items",
+          "undo": "inventory.release",
+          "on_blocked": "stopped",
+          "next": { "field": "all_reserved", "cases": { "true": "deliver" }, "default": "stuck" }
+        },
+        "deliver": {
+          "type": "wait_event",
+          "name": "Chờ kho giao xong",
+          "event": "inventory.delivered",
+          "module_instance_id": "mi_kho1",
+          "match": { "order_id": "$order.order_id" },
+          "expires_after": "14d",
+          "on": { "received": "invoice", "expired": "stuck" }
+        },
+        "invoice": {
+          "type": "tool",
+          "name": "Phát hành hóa đơn điện tử",
+          "tool": "accounting.issue_einvoice",
+          "module_instance_id": "mi_kt1",
+          "as": "system",
+          "with": { "order_id": "$order.order_id" },
+          "undo": {
+            "role_id": "role_chief_accountant",
+            "instruction": "Hóa đơn đã phát hành thì lập hóa đơn điều chỉnh hoặc thay thế, không hủy."
+          },
+          "next": "tell"
+        },
+        "tell": {
+          "type": "notify",
+          "name": "Báo sale admin",
+          "to": "performer:review",
+          "text": "Đơn {order_id} đã giao và xuất hóa đơn {invoice_no}.",
+          "with": { "order_id": "$order.order_id", "invoice_no": "$invoice.invoice_no" },
+          "next": "done"
+        }
+      },
+      "ends": { "done": { "result": "success" }, "stopped": { "result": "stopped", "undo": true }, "stuck": { "result": "exception" } }
+    },
+    "wf_quick_order": {
+      "name": "Đơn nhân viên nhập tay",
+      "start": {
+        "manual": {
+          "input": {
+            "customer_id": { "type": "string", "label": "Đại lý", "required": true },
+            "items": { "type": "list", "label": "Mặt hàng", "required": true },
+            "discount": { "type": "percent", "label": "Chiết khấu" }
+          }
+        }
+      },
+      "first": "quote",
+      "cancel_by": ["requester"],
+      "steps": {
+        "quote": {
+          "type": "tool",
+          "name": "Tính giá trị đơn",
+          "tool": "sales.quote_order",
+          "module_instance_id": "mi_ban1",
+          "as": "system",
+          "with": { "customer_id": "$start.customer_id", "items": "$start.items", "discount": "$start.discount" },
+          "next": "decide"
+        },
+        "decide": {
+          "type": "rule",
+          "name": "Xét chiết khấu",
+          "rule_id": "rule_discount_approval",
+          "with": { "discount": "$start.discount", "order_value": "$quote.total" },
+          "next": { "field": "action", "cases": { "auto": "order" }, "default": "approve" }
+        },
+        "approve": {
+          "type": "approval",
+          "name": "Theo cấp của quy tắc",
+          "levels": "$decide.levels",
+          "remind_every": "4wh",
+          "expires_after": "$params.approval_deadline",
+          "on": { "approved": "order", "rejected": "stopped", "expired": "stopped" }
+        },
+        "order": {
+          "type": "tool",
+          "name": "Tạo đơn bán",
+          "tool": "sales.create_order",
+          "module_instance_id": "mi_ban1",
+          "as": "requester",
+          "with": { "customer_id": "$start.customer_id", "items": "$start.items", "discount": "$start.discount" },
+          "undo": "sales.cancel_order",
+          "on_blocked": "stopped",
+          "next": "reserve"
+        },
+        "reserve": {
+          "type": "tool",
+          "name": "Giữ hàng từng dòng",
+          "tool": "inventory.reserve",
+          "module_instance_id": "mi_kho1",
+          "as": "system",
+          "with": {
+            "order_id": "$order.order_id",
+            "customer_id": "$start.customer_id",
+            "order_value": "$quote.total",
+            "product_id": "$item.product_id",
+            "quantity": "$item.quantity"
+          },
+          "for_each": "$start.items",
+          "undo": "inventory.release",
+          "on_blocked": "stopped",
+          "next": { "field": "all_reserved", "cases": { "true": "deliver" }, "default": "stuck" }
+        },
+        "deliver": {
+          "type": "wait_event",
+          "name": "Chờ kho giao xong",
+          "event": "inventory.delivered",
+          "module_instance_id": "mi_kho1",
+          "match": { "order_id": "$order.order_id" },
+          "expires_after": "14d",
+          "on": { "received": "invoice", "expired": "stuck" }
+        },
+        "invoice": {
+          "type": "tool",
+          "name": "Phát hành hóa đơn điện tử",
+          "tool": "accounting.issue_einvoice",
+          "module_instance_id": "mi_kt1",
+          "as": "system",
+          "with": { "order_id": "$order.order_id" },
+          "undo": {
+            "role_id": "role_chief_accountant",
+            "instruction": "Hóa đơn đã phát hành thì lập hóa đơn điều chỉnh hoặc thay thế, không hủy."
+          },
+          "next": "tell"
+        },
+        "tell": {
+          "type": "notify",
+          "name": "Báo người lập đơn",
+          "to": "requester",
+          "text": "Đơn {order_id} đã giao và xuất hóa đơn {invoice_no}.",
+          "with": { "order_id": "$order.order_id", "invoice_no": "$invoice.invoice_no" },
+          "next": "done"
+        }
+      },
+      "ends": { "done": { "result": "success" }, "stopped": { "result": "stopped", "undo": true }, "stuck": { "result": "exception" } },
+      "description": "Chạy khi bấm Gửi đơn ở màn hình Lên đơn nhanh. Cùng quy tắc duyệt và hạn mức nợ với đơn đọc từ tin nhắn."
+    }
+  },
+  "views": {
+    "view_finance": {
+      "label": "Báo cáo tài chính",
+      "module_instance_id": "mi_kt1",
+      "filters": {
+        "period": { "label": "Kỳ", "type": "date_range", "default": "this_quarter" },
+        "company": { "label": "Công ty", "type": "org_unit" }
+      },
+      "blocks": {
+        "trend": {
+          "kind": "chart",
+          "title": "Doanh thu và chi phí theo tháng",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "accounting.profit_by_month", "with": { "period": "$filters.period", "org_unit_id": "$filters.company" } },
+          "show": {
+            "shape": "column",
+            "x": "month",
+            "series": { "revenue": { "label": "Doanh thu", "order": 0 }, "cost": { "label": "Chi phí", "order": 1 } },
+            "format": "money"
+          }
+        },
+        "statement": {
+          "kind": "table",
+          "title": "Kết quả kinh doanh",
+          "order": 1,
+          "size": "full",
+          "source": { "tool": "accounting.income_statement", "with": { "period": "$filters.period", "org_unit_id": "$filters.company" } },
+          "show": {
+            "columns": {
+              "line": { "label": "Chỉ tiêu", "order": 0 },
+              "this_period": { "label": "Kỳ này", "format": "money", "order": 1 },
+              "last_period": { "label": "Kỳ trước", "format": "money", "order": 2 }
+            }
+          }
+        }
+      },
+      "methods": {
+        "export": { "label": "Tải bảng tính", "on": { "event": "toolbar" }, "run": { "export": "statement" } },
+        "explain": {
+          "label": "Hỏi AI về kỳ này",
+          "on": { "event": "toolbar" },
+          "run": { "ask_agent": "Giải thích các khoản thay đổi nhiều nhất so với kỳ trước." },
+          "with": { "period": "$filters.period" }
+        }
+      }
+    },
+    "view_bank_match": {
+      "label": "So khớp tiền về",
+      "module_instance_id": "mi_kt1",
+      "filters": { "day": { "label": "Ngày", "type": "date_range", "default": "this_week" } },
+      "blocks": {
+        "pairs": {
+          "kind": "compare",
+          "title": "Sao kê ngân hàng và phiếu thu",
+          "order": 0,
+          "size": "full",
+          "sources": {
+            "left": { "tool": "accounting.list_bank_lines", "with": { "period": "$filters.day" } },
+            "right": { "tool": "accounting.list_receipts", "with": { "period": "$filters.day" } }
+          },
+          "show": {
+            "match": { "ref": { "left": "reference", "right": "receipt_code" } },
+            "values": { "amount": { "label": "Số tiền", "left": "amount", "right": "amount", "tolerance": 0 } },
+            "left_label": "Ngân hàng",
+            "right_label": "Phiếu thu"
+          }
+        },
+        "by_day": {
+          "kind": "chart",
+          "title": "Chênh lệch theo ngày",
+          "order": 1,
+          "size": "half",
+          "source": { "tool": "accounting.match_difference_by_day", "with": { "period": "$filters.day" } },
+          "show": { "shape": "column", "x": "day", "series": { "difference": { "label": "Chưa khớp", "order": 0 } }, "format": "money" }
+        }
+      },
+      "methods": {
+        "match": {
+          "label": "Ghép dòng này",
+          "on": { "block": "pairs", "event": "row" },
+          "run": { "tool": "accounting.match_receipt" },
+          "with": { "bank_line_id": "$left.id", "receipt_id": "$right.id" }
+        },
+        "suggest": {
+          "label": "Nhờ AI gợi ý ghép",
+          "on": { "event": "toolbar" },
+          "run": { "ask_agent": "Gợi ý cặp ghép cho các dòng chưa khớp, nêu lý do từng cặp." }
+        }
+      }
+    },
+    "view_receivables": {
+      "label": "Công nợ đại lý",
+      "module_instance_id": "mi_kt1",
+      "blocks": {
+        "overdue_total": {
+          "kind": "metric",
+          "title": "Quá hạn",
+          "order": 0,
+          "size": "small",
+          "source": { "tool": "accounting.receivable_summary" },
+          "show": { "value": "overdue_amount", "format": "money", "compare_to": "overdue_last_week" }
+        },
+        "by_age": {
+          "kind": "chart",
+          "title": "Công nợ theo tuổi nợ",
+          "order": 1,
+          "size": "half",
+          "source": { "tool": "accounting.receivable_by_age" },
+          "show": { "shape": "column", "x": "bucket", "series": { "amount": { "label": "Công nợ", "order": 0 } }, "format": "money" }
+        },
+        "list": {
+          "kind": "table",
+          "title": "Từng đại lý",
+          "order": 2,
+          "size": "full",
+          "source": { "tool": "accounting.list_receivables" },
+          "show": {
+            "columns": {
+              "customer_name": { "label": "Đại lý", "format": "person", "order": 0 },
+              "amount": { "label": "Còn nợ", "format": "money", "order": 1, "total": true },
+              "overdue_days": { "label": "Quá hạn (ngày)", "format": "number", "order": 2 }
+            }
+          }
+        }
+      }
+    },
+    "view_visits": {
+      "label": "Lịch thăm đại lý",
+      "module_instance_id": "mi_crm1",
+      "filters": { "week": { "label": "Tuần", "type": "date_range", "default": "this_week" } },
+      "blocks": {
+        "calendar": {
+          "kind": "calendar",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "crm.list_visits", "with": { "period": "$filters.week" } },
+          "show": { "title": "customer_name", "start": "start_at", "end": "end_at", "status": "status" }
+        }
+      },
+      "methods": {
+        "add": {
+          "label": "Thêm lịch",
+          "on": { "block": "calendar", "event": "empty_slot" },
+          "run": { "tool": "crm.create_visit" },
+          "with": { "start_at": "$event.start" }
+        },
+        "move": {
+          "label": "Dời lịch",
+          "on": { "block": "calendar", "event": "drag" },
+          "run": { "tool": "crm.move_visit" },
+          "with": { "visit_id": "$row.id", "start_at": "$event.start" }
+        },
+        "order": {
+          "label": "Lên đơn",
+          "on": { "block": "calendar", "event": "row" },
+          "run": { "open_view_id": "view_quick_order" },
+          "with": { "customer_id": "$row.customer_id" }
+        }
+      }
+    },
+    "view_quick_order": {
+      "label": "Lên đơn nhanh",
+      "module_instance_id": "mi_ban1",
+      "blocks": {
+        "form": {
+          "kind": "form",
+          "order": 0,
+          "size": "full",
+          "show": {
+            "submit": "create",
+            "inputs": {
+              "customer_id": { "label": "Đại lý", "order": 0 },
+              "items": { "label": "Mặt hàng", "order": 1 },
+              "discount": { "label": "Chiết khấu", "order": 2, "default": 0 }
+            }
+          }
+        }
+      },
+      "methods": {
+        "create": { "label": "Gửi đơn", "on": { "block": "form", "event": "submit" }, "run": { "workflow_id": "wf_quick_order" } }
+      }
+    },
+    "view_stock_lookup": {
+      "label": "Tra tồn kho",
+      "module_instance_id": "mi_kho1",
+      "filters": { "q": { "label": "Mã hoặc tên hàng", "type": "text" } },
+      "blocks": {
+        "list": {
+          "kind": "table",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "inventory.check_stock", "with": { "q": "$filters.q" } },
+          "show": {
+            "columns": {
+              "product_code": { "label": "Mã hàng", "order": 0 },
+              "product_name": { "label": "Tên hàng", "order": 1 },
+              "warehouse": { "label": "Kho", "order": 2 },
+              "available": { "label": "Bán được", "format": "number", "order": 3 },
+              "reserved": { "label": "Đang giữ", "format": "number", "order": 4 },
+              "incoming_date": { "label": "Hàng về", "format": "date", "order": 5 }
+            },
+            "search_first": true
+          }
+        }
+      },
+      "methods": {
+        "ask_make": {
+          "label": "Đề nghị sản xuất",
+          "on": { "block": "list", "event": "row" },
+          "run": { "tool": "manufacturing.request_order" },
+          "module_instance_id": "mi_sx1",
+          "with": { "product_id": "$row.product_id" }
+        }
+      }
+    },
+    "view_my_kpi": {
+      "label": "KPI của tôi",
+      "module_instance_id": "mi_ban1",
+      "blocks": {
+        "revenue": {
+          "kind": "metric",
+          "title": "Doanh số tháng",
+          "order": 0,
+          "size": "small",
+          "source": { "tool": "sales.kpi_progress", "with": { "metric": "revenue" } },
+          "show": { "value": "actual", "target": "target", "format": "money" }
+        },
+        "by_week": {
+          "kind": "chart",
+          "title": "Doanh số theo tuần",
+          "order": 1,
+          "size": "half",
+          "source": { "tool": "sales.kpi_by_week" },
+          "show": {
+            "shape": "column",
+            "x": "week",
+            "series": { "actual": { "label": "Doanh số", "order": 0 } },
+            "format": "money",
+            "limit_line": "target"
+          }
+        }
+      }
+    },
+    "view_schedule": {
+      "label": "Lịch sản xuất",
+      "module_instance_id": "mi_sx1",
+      "template": "manufacturing.schedule",
+      "filters": { "week": { "label": "Tuần", "type": "date_range", "default": "this_week" } },
+      "blocks": {
+        "plan": {
+          "kind": "gantt",
+          "title": "Lệnh sản xuất theo máy",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "manufacturing.list_jobs", "with": { "period": "$filters.week" } },
+          "show": {
+            "row": "machine_name",
+            "title": "job_code",
+            "start": "planned_start",
+            "end": "planned_end",
+            "status": "status",
+            "due": "due_date"
+          }
+        },
+        "load": {
+          "kind": "chart",
+          "title": "Tải máy theo ngày",
+          "order": 1,
+          "size": "half",
+          "source": { "tool": "manufacturing.machine_load", "with": { "period": "$filters.week" } },
+          "show": {
+            "shape": "column",
+            "x": "day",
+            "series": { "hours": { "label": "Giờ đã xếp", "order": 0 } },
+            "format": "number",
+            "limit_line": "capacity_hours"
+          }
+        }
+      },
+      "methods": {
+        "move": {
+          "label": "Dời lệnh",
+          "on": { "block": "plan", "event": "drag" },
+          "run": { "tool": "manufacturing.reschedule_job" },
+          "with": { "job_id": "$row.id", "machine_id": "$event.row", "planned_start": "$event.start" },
+          "confirm": "Dời lệnh này sang máy và giờ mới?"
+        },
+        "propose": {
+          "label": "Đề xuất lịch",
+          "on": { "event": "toolbar" },
+          "run": { "ask_agent": "Chạy bộ xếp lịch cho tuần này và giải thích các lệnh bị trễ." },
+          "with": { "period": "$filters.week" }
+        }
+      }
+    },
+    "view_job_board": {
+      "label": "Bảng lệnh sản xuất",
+      "module_instance_id": "mi_sx1",
+      "blocks": {
+        "board": {
+          "kind": "board",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "manufacturing.list_jobs" },
+          "show": {
+            "column": "status",
+            "title": "job_code",
+            "fields": {
+              "product_name": { "label": "Mặt hàng", "order": 0 },
+              "due_date": { "label": "Hạn giao", "format": "date", "order": 1 }
+            },
+            "column_order": ["waiting", "running", "checking", "done"]
+          }
+        }
+      }
+    }
+  },
+  "tests": {
+    "test_discount_small": {
+      "name": "Chiết khấu 3%: tự duyệt",
+      "rule_id": "rule_discount_approval",
+      "input": { "discount": 3, "order_value": 50000000 },
+      "expect": { "action": "auto" }
+    },
+    "test_discount_edge": {
+      "name": "Chiết khấu đúng 5%: vẫn tự duyệt",
+      "rule_id": "rule_discount_approval",
+      "input": { "discount": 5, "order_value": 50000000 },
+      "expect": { "action": "auto" }
+    },
+    "test_discount_head": {
+      "name": "Chiết khấu 8%: Trưởng phòng duyệt",
+      "rule_id": "rule_discount_approval",
+      "input": { "discount": 8, "order_value": 50000000 },
+      "expect": { "action": "approve", "levels": [["role_dept_head"]] }
+    },
+    "test_discount_director": {
+      "name": "Chiết khấu 18%: Giám đốc công ty duyệt",
+      "rule_id": "rule_discount_approval",
+      "input": { "discount": 18, "order_value": 50000000 },
+      "expect": { "action": "approve", "levels": [["role_company_director"]] }
+    },
+    "test_big_order": {
+      "name": "Đơn 300 triệu, chiết khấu 2%: duyệt hai cấp",
+      "rule_id": "rule_discount_approval",
+      "input": { "discount": 2, "order_value": 300000000 },
+      "expect": { "action": "approve", "levels": [["role_dept_head"], ["role_company_director"]] }
+    },
+    "test_new_limit": {
+      "name": "Công ty nâng mức tự duyệt lên 7%: đơn 6% đi thẳng",
+      "rule_id": "rule_discount_approval",
+      "input": { "discount": 6, "order_value": 50000000 },
+      "expect": { "action": "auto" },
+      "params": { "self_approve_max": 7 }
+    },
+    "test_credit_over": {
+      "name": "Dư nợ cộng đơn mới vượt hạn mức: chặn giữ hàng",
+      "rule_id": "rule_credit_limit",
+      "input": { "customer_id": "KH-0001", "order_id": "DH-0001", "order_value": 20000000 },
+      "facts": { "debt": 90000000, "open_orders": 0, "credit_limit": 100000000 },
+      "expect": { "triggered": true }
+    },
+    "test_credit_ok": {
+      "name": "Dư nợ còn trong hạn mức: cho giữ hàng",
+      "rule_id": "rule_credit_limit",
+      "input": { "customer_id": "KH-0001", "order_id": "DH-0001", "order_value": 10000000 },
+      "facts": { "debt": 90000000, "open_orders": 0, "credit_limit": 100000000 },
+      "expect": { "triggered": false }
+    },
+    "test_cash_split": {
+      "name": "Chia nhỏ tiền mặt trong ngày: cộng đủ 5 triệu thì chặn",
+      "rule_id": "rule_cash_limit",
+      "input": { "seller_id": "NB-0001", "amount": 2000000, "date": "2026-12-26" },
+      "facts": { "paid_today": 3000000 },
+      "expect": { "triggered": true }
+    },
+    "test_order_auto": {
+      "name": "Đơn 3% chạy trọn, không qua người duyệt",
+      "workflow_id": "wf_wholesale_order",
+      "input": { "message": "Đặt 2 máy bơm, giao tuần này" },
+      "answers": {
+        "read": { "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 3 } },
+        "review": {
+          "outcome": "done",
+          "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 3 }
+        },
+        "quote": { "data": { "total": 50000000, "below_floor": false } },
+        "order": { "data": { "order_id": "DH-0001" } },
+        "reserve": { "data": { "all_reserved": true } },
+        "deliver": { "outcome": "received" },
+        "invoice": { "data": { "invoice_no": "HD-0001" } }
+      },
+      "expect": { "end": "done", "visits": ["review", "order", "invoice"], "skips": ["approve"] }
+    },
+    "test_order_approved": {
+      "name": "Đơn 8% chờ duyệt rồi chạy tiếp",
+      "workflow_id": "wf_wholesale_order",
+      "input": { "message": "Đặt 2 máy bơm, giao tuần này" },
+      "answers": {
+        "read": { "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 8 } },
+        "review": {
+          "outcome": "done",
+          "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 8 }
+        },
+        "quote": { "data": { "total": 50000000, "below_floor": false } },
+        "approve": { "outcome": "approved" },
+        "order": { "data": { "order_id": "DH-0001" } },
+        "reserve": { "data": { "all_reserved": true } },
+        "deliver": { "outcome": "received" },
+        "invoice": { "data": { "invoice_no": "HD-0001" } }
+      },
+      "expect": { "end": "done", "visits": ["approve", "order"] }
+    },
+    "test_order_expired": {
+      "name": "Quá hạn duyệt: dừng, không tạo đơn",
+      "workflow_id": "wf_wholesale_order",
+      "input": { "message": "Đặt 2 máy bơm, giao tuần này" },
+      "answers": {
+        "read": { "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 8 } },
+        "review": {
+          "outcome": "done",
+          "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 8 }
+        },
+        "quote": { "data": { "total": 50000000, "below_floor": false } },
+        "approve": { "outcome": "expired" }
+      },
+      "expect": { "end": "stopped", "skips": ["order"] }
+    },
+    "test_order_no_stock": {
+      "name": "Không đủ hàng: vào hàng ngoại lệ",
+      "workflow_id": "wf_wholesale_order",
+      "input": { "message": "Đặt 2 máy bơm, giao tuần này" },
+      "answers": {
+        "read": { "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 3 } },
+        "review": {
+          "outcome": "done",
+          "data": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 3 }
+        },
+        "quote": { "data": { "total": 50000000, "below_floor": false } },
+        "order": { "data": { "order_id": "DH-0001" } },
+        "reserve": { "data": { "all_reserved": false } }
+      },
+      "expect": { "end": "stuck", "skips": ["invoice"] }
+    },
+    "test_credit_two_orders": {
+      "name": "Hai đơn liền nhau: đơn trước chưa ra hóa đơn vẫn được tính",
+      "rule_id": "rule_credit_limit",
+      "input": { "customer_id": "KH-0001", "order_id": "DH-0002", "order_value": 10000000 },
+      "facts": { "debt": 80000000, "open_orders": 15000000, "credit_limit": 100000000 },
+      "expect": { "triggered": true }
+    },
+    "test_floor_price": {
+      "name": "Có dòng dưới giá sàn: đòi giám đốc duyệt",
+      "rule_id": "rule_floor_price",
+      "input": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 3 },
+      "facts": { "below_floor": true },
+      "expect": { "triggered": true }
+    },
+    "test_quick_order_40": {
+      "name": "Nhân viên bấm Gửi đơn với chiết khấu 40%: phải chờ giám đốc, từ chối thì không có đơn",
+      "workflow_id": "wf_quick_order",
+      "input": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 40 },
+      "answers": { "quote": { "data": { "total": 30000000, "below_floor": true } }, "approve": { "outcome": "rejected" } },
+      "expect": { "end": "stopped", "visits": ["approve"], "skips": ["order"] }
+    }
+  },
+  "layout": {
+    "sys_1": { "x": 48, "y": 560 },
+    "sys_2": { "x": 300, "y": 560 },
+    "sys_3": { "x": 552, "y": 560 },
+    "sys_4": { "x": 804, "y": 560 },
+    "sys_5": { "x": 1056, "y": 560 }
+  }
+}
