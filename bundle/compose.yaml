@@ -1,0 +1,89 @@
+# Gói một bản chạy cho một doanh nghiệp. Điểm vào duy nhất: dịch vụ web, port 80.
+# db không bao giờ có ports: chỉ nằm trong mạng riêng của dự án.
+name: ${COMPOSE_PROJECT_NAME:-biz}
+
+x-db-env: &db-env
+  DATABASE_URL: postgresql+psycopg://app:${DB_PASSWORD:?}@db:5432/app
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+    restart: unless-stopped
+
+  migrate:
+    image: agentic/instance-api:${BUNDLE_VERSION:?}
+    build:
+      context: ..
+      dockerfile: bundle/api/Dockerfile
+    command: ["alembic", "-c", "bundle/api/alembic.ini", "upgrade", "head"]
+    environment: *db-env
+    depends_on:
+      db: {condition: service_healthy}
+    mem_limit: 256m
+    restart: "no"
+
+  api:
+    image: agentic/instance-api:${BUNDLE_VERSION:?}
+    command: ["uvicorn", "--factory", "instance_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *db-env
+      INSTANCE_ID: ${INSTANCE_ID:?}
+      BUSINESS_NAME: ${BUSINESS_NAME:?}
+      RELEASE_PUBLIC_KEYS: ${RELEASE_PUBLIC_KEYS:-}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    restart: unless-stopped
+
+  web:
+    image: agentic/instance-web:${BUNDLE_VERSION:?}
+    build:
+      context: web
+    environment:
+      BUSINESS_NAME: ${BUSINESS_NAME:?}
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 64m
+    restart: unless-stopped
+
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: app
+      PGDATABASE: app
+      PGPASSWORD: ${DB_PASSWORD:?}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - backups:/backups
+      - ./backup/backup.sh:/usr/local/bin/backup.sh:ro
+    depends_on:
+      db: {condition: service_healthy}
+    mem_limit: 64m
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  backups:

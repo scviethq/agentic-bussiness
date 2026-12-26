@@ -1,0 +1,4 @@
+# Chạy trên máy cục bộ: publish web ra 127.0.0.1:${WEB_PORT} (dải 20000–20999 do driver cấp).
+services:
+  web:
+    ports: ["127.0.0.1:${WEB_PORT:?}:80"]

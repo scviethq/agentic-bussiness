@@ -1,0 +1,11 @@
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+.git
+.superpowers
+docs
+**/tests
+**/*.md
+!**/README.md
+**/.env
