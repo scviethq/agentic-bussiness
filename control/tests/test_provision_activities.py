@@ -1,0 +1,167 @@
+import json
+import uuid
+from datetime import datetime
+
+import httpx
+import pytest
+import sqlalchemy as sa
+from release_signing import SignedRelease, verify
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
+
+from control.drivers.base import DriverError
+from control.provisioning.activities import ProvisionActivities
+
+
+class FakeDriver:
+    def __init__(self):
+        self.specs = []
+        self.create_error: Exception | None = None
+        self.state = "missing"
+        self.beats_per_create = 2
+
+    def create(self, spec, beat=lambda: None):
+        self.specs.append(spec)
+        for _ in range(self.beats_per_create):
+            beat()
+        if self.create_error:
+            raise self.create_error
+
+    def status(self, project):
+        return self.state
+
+    def destroy(self, project, *, remove_data):
+        pass
+
+
+class FakeInstanceHttp:
+    """Đóng vai bản chạy: /api/health và /internal/release."""
+
+    def __init__(self, instance_id: str):
+        self.instance_id = instance_id
+        self.readable = ["1.2", "1.3"]
+        self.release_status = 200
+        self.received: list[dict] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/health":
+            return httpx.Response(200, json={"status": "ok", "instance_id": self.instance_id,
+                                             "business_name": "x", "release_version": None,
+                                             "blueprint_versions": self.readable})
+        if request.url.path == "/internal/release":
+            body = json.loads(request.content)
+            self.received.append(body)
+            if self.release_status != 200:
+                return httpx.Response(self.release_status, json={"detail": "bị từ chối"})
+            return httpx.Response(200, json={"version": body["payload"]["version"]})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def published(client, create_business, session):
+    create_business()
+    assert client.post("/api/businesses/duc-anh/publish").status_code == 202
+    return str(session.execute(sa.text("SELECT id FROM registry.instance")).scalar_one())
+
+
+@pytest.fixture
+def driver():
+    return FakeDriver()
+
+
+@pytest.fixture
+def remote(published):
+    return FakeInstanceHttp(published)
+
+
+@pytest.fixture
+def acts(session_factory, driver, settings, remote):
+    return ProvisionActivities(session_factory, driver, settings,
+                               http=httpx.Client(transport=httpx.MockTransport(remote.handler)))
+
+
+def instance_row(session, instance_id):
+    session.expire_all()
+    return session.execute(sa.text("SELECT status, status_reason, port, url FROM registry.instance WHERE id = :i"),
+                           {"i": instance_id}).one()
+
+
+def test_reserve_endpoint_stores_url(acts, published, session):
+    url = acts.reserve_endpoint(published)
+    status, _, port, stored = instance_row(session, published)
+    assert url == stored == f"http://127.0.0.1:{port}" and 20000 <= port <= 20999
+
+
+def test_create_instance_builds_spec_without_secrets(acts, published, driver, settings, session):
+    acts.reserve_endpoint(published)
+    beats = []
+    env = ActivityEnvironment()
+    env.on_heartbeat = lambda *d: beats.append(d)
+    env.run(acts.create_instance, published)
+    (spec,) = driver.specs
+    assert spec.project == "biz-duc-anh-live" and spec.instance_id == published
+    assert spec.business_name == "Công ty Đức Anh" and spec.release_public_keys == tuple(settings.signing_public_keys)
+    assert len(beats) == 2
+    assert "password" not in repr(spec).lower()
+
+
+def test_create_instance_maps_driver_error(acts, published, driver):
+    acts.reserve_endpoint(published)
+    driver.create_error = DriverError("Cannot connect to the Docker daemon")
+    with pytest.raises(ApplicationError, match="Docker daemon"):
+        ActivityEnvironment().run(acts.create_instance, published)
+
+
+def test_wait_healthy_checks_instance_id(acts, published, remote):
+    acts.reserve_endpoint(published)
+    acts.wait_healthy(published)
+    remote.instance_id = "khac"
+    with pytest.raises(Exception):
+        acts.wait_healthy(published)
+
+
+def test_push_release_signs_once_and_reuses_signature(acts, published, remote, settings, session):
+    acts.reserve_endpoint(published)
+    assert acts.push_release(published) == 1
+    assert acts.push_release(published) == 1
+    first, second = remote.received
+    assert first == second
+    payload = verify(SignedRelease(**first), settings.signing_public_keys)
+    assert payload["seq"] == 1 and payload["version"] == 1 and payload["instance_id"] == published
+    assert payload["slug"] == "duc-anh" and payload["blueprint"]["business"]["name"] == "Công ty Đức Anh"
+    sig, key_id, result, created_at = session.execute(sa.text(
+        "SELECT signature, key_id, result, created_at FROM design.deployment")).one()
+    assert (sig, key_id) == (first["signature"], first["key_id"]) and result
+    assert datetime.fromisoformat(payload["issued_at"]) == created_at
+
+
+def test_push_release_refuses_unreadable_schema_version(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.readable = ["1.2"]
+    with pytest.raises(ApplicationError) as e:
+        acts.push_release(published)
+    assert e.value.non_retryable and remote.received == []
+
+
+@pytest.mark.parametrize("status,retryable", [(401, False), (403, False), (409, False), (422, False), (503, True)])
+def test_push_release_http_errors(acts, published, remote, status, retryable):
+    acts.reserve_endpoint(published)
+    remote.release_status = status
+    with pytest.raises(Exception) as e:
+        acts.push_release(published)
+    assert (isinstance(e.value, ApplicationError) and e.value.non_retryable) is (not retryable)
+
+
+def test_mark_status_writes_status_and_audit(acts, published, session):
+    acts.mark_status(published, "error", "Cannot connect to the Docker daemon")
+    assert instance_row(session, published)[:2] == ("error", "Cannot connect to the Docker daemon")
+    acts.mark_status(published, "running", None)
+    assert instance_row(session, published)[:2] == ("running", None)
+    actions = session.execute(sa.text("SELECT action FROM audit.entry ORDER BY id")).scalars().all()
+    assert actions[-2:] == ["instance.error", "instance.running"]
+
+
+def test_unknown_instance_is_non_retryable(acts):
+    with pytest.raises(ApplicationError) as e:
+        acts.reserve_endpoint(str(uuid.uuid4()))
+    assert e.value.non_retryable

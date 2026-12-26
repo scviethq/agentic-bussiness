@@ -1,6 +1,10 @@
+import asyncio
+import logging
 import re
 import secrets
-from contextlib import asynccontextmanager
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 
 import blueprint
@@ -9,12 +13,16 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from temporalio.client import Client
 
 from control import audit, catalog
 from control.db import make_engine, make_session_factory
-from control.models import Business, BusinessMember, Draft, Instance, User
-from control.provisioning.starter import ProvisionStarter
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, User
+from control.provisioning import reconcile
+from control.provisioning.starter import AlreadyRunning, ProvisionStarter, TemporalStarter
 from control.settings import Settings
+
+log = logging.getLogger(__name__)
 
 SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}[a-z0-9]$")
 RESERVED_SLUGS = {"www", "api", "admin", "studio", "control", "app"}
@@ -182,7 +190,76 @@ def get_business(slug: str, session: SessionDep) -> BusinessOut:
     return business_out(session, load_business(session, slug))
 
 
-def create_app(settings: Settings, starter: ProvisionStarter) -> FastAPI:
+def lock_live_instance(session: Session, business: Business) -> Instance:
+    return session.scalars(
+        sa.select(Instance).where(Instance.business_id == business.id, Instance.environment == "live")
+        .with_for_update()
+    ).one()
+
+
+def start_after_commit(request: Request, instance_id) -> None:
+    """Gọi starter sau khi commit. Lỗi thì chỉ ghi log: bộ quét sẽ gọi lại."""
+    try:
+        request.app.state.starter.start_provision(str(instance_id))
+    except AlreadyRunning:
+        pass
+    except Exception:
+        log.warning("Không bắt đầu được cấp phát cho %s; bộ quét sẽ thử lại", instance_id, exc_info=True)
+
+
+@router.post("/businesses/{slug}/publish", status_code=202)
+def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+    business = load_business(session, slug)
+    inst = lock_live_instance(session, business)
+    if inst.status == "error":
+        raise HTTPException(409, "Lần tạo trước bị lỗi, hãy bấm Thử lại")
+    if inst.status != "draft":
+        raise HTTPException(409, "Bản chạy đang được tạo hoặc đã chạy")
+    draft = session.get(Draft, business.id)
+    if problems := blueprint.validate(draft.doc):
+        raise HTTPException(422, {"message": "Bản nháp không hợp lệ", "problems": [p.to_dict() for p in problems]})
+
+    business.release_version += 1
+    release = Release(business_id=business.id, version=business.release_version, doc=draft.doc,
+                      schema_version=draft.schema_version, content_hash=blueprint.content_hash(draft.doc),
+                      draft_revision=draft.revision, template_key=draft.template_key,
+                      template_version=draft.template_version, created_by=actor)
+    session.add(release)
+    session.flush()
+    last_seq = session.scalar(sa.select(sa.func.max(Deployment.seq)).where(Deployment.instance_id == inst.id)) or 0
+    now = datetime.now(UTC)
+    payload = {"seq": last_seq + 1, "version": release.version, "instance_id": str(inst.id),
+               "issued_at": now.isoformat(), "slug": business.slug, "blueprint": draft.doc}
+    session.add(Deployment(instance_id=inst.id, release_id=release.id, seq=last_seq + 1, payload=payload,
+                           created_at=now))
+    inst.status, inst.status_reason = "provisioning", None
+    audit.record(session, actor, "business.published", business.id,
+                 {"version": release.version, "seq": last_seq + 1, "content_hash": release.content_hash})
+    session.commit()
+    start_after_commit(request, inst.id)
+    return business_out(session, business)
+
+
+@router.post("/businesses/{slug}/retry", status_code=202)
+def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+    business = load_business(session, slug)
+    inst = lock_live_instance(session, business)
+    if inst.status != "error":
+        raise HTTPException(409, "Chỉ thử lại được khi bản chạy đang lỗi")
+    previous = inst.status_reason
+    inst.status, inst.status_reason = "provisioning", None
+    audit.record(session, actor, "instance.retried", business.id,
+                 {"instance_id": str(inst.id), "previous_reason": previous})
+    session.commit()
+    start_after_commit(request, inst.id)
+    return business_out(session, business)
+
+
+LifespanHook = Callable[[FastAPI], AbstractAsyncContextManager[None]]
+
+
+def create_app(settings: Settings, starter: ProvisionStarter | None,
+               lifespan_hook: LifespanHook | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         engine = make_engine(settings.database_url)
@@ -194,10 +271,57 @@ def create_app(settings: Settings, starter: ProvisionStarter) -> FastAPI:
             ensure_bootstrap_admin(s, settings.bootstrap_admin_email)
             s.commit()
         try:
-            yield
+            if lifespan_hook is None:
+                yield
+            else:
+                async with lifespan_hook(app):
+                    yield
         finally:
             engine.dispose()
 
     app = FastAPI(title="Control plane", lifespan=lifespan)
     app.include_router(router)
     return app
+
+
+RECONCILE_EVERY_SECONDS = 60
+
+
+class _TemporalUnavailable:
+    def start_provision(self, instance_id: str) -> None:
+        raise ConnectionError("Chưa kết nối được Temporal")
+
+
+def build_app() -> FastAPI:
+    """Điểm vào cho uvicorn --factory: Settings từ môi trường, Temporal nối trong lifespan, bộ quét mỗi 60 giây."""
+    settings = Settings()
+
+    async def connect(app: FastAPI) -> None:
+        try:
+            app.state.starter = TemporalStarter(await Client.connect(settings.temporal_address))
+        except Exception:
+            log.warning("Chưa nối được Temporal ở %s; sẽ thử lại", settings.temporal_address, exc_info=True)
+
+    async def maintain(app: FastAPI) -> None:
+        while True:
+            await asyncio.sleep(RECONCILE_EVERY_SECONDS)
+            if not isinstance(app.state.starter, TemporalStarter):
+                await connect(app)
+            if isinstance(app.state.starter, TemporalStarter):
+                try:
+                    await asyncio.to_thread(reconcile.run_once, app.state.session_factory, app.state.starter)
+                except Exception:
+                    log.warning("Bộ quét lỗi", exc_info=True)
+
+    @asynccontextmanager
+    async def hook(app: FastAPI):
+        await connect(app)
+        if isinstance(app.state.starter, TemporalStarter):
+            await asyncio.to_thread(reconcile.run_once, app.state.session_factory, app.state.starter)
+        task = asyncio.create_task(maintain(app))
+        try:
+            yield
+        finally:
+            task.cancel()
+
+    return create_app(settings, _TemporalUnavailable(), lifespan_hook=hook)
