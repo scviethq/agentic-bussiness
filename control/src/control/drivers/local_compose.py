@@ -1,0 +1,171 @@
+"""Chạy gói bundle/ bằng Docker Compose trên chính máy này."""
+import fcntl
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from control.drivers.base import DriverError, InstanceSpec, Status
+
+REASON_CHARS = 500
+ONE_SHOT_SERVICES = {"migrate"}
+
+
+def env_quote(value: str) -> str:
+    """Giá trị trong file .env của compose: nháy kép, thoát \\ " $, không có xuống dòng."""
+    value = value.replace("\r", " ").replace("\n", " ")
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
+
+
+def env_unquote(raw: str) -> str:
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        out, i, body = [], 0, raw[1:-1]
+        while i < len(body):
+            if body[i] == "\\" and i + 1 < len(body):
+                out.append(body[i + 1])
+                i += 2
+            else:
+                out.append(body[i])
+                i += 1
+        return "".join(out)
+    return raw
+
+
+def _tail(text: str) -> str:
+    return text.strip()[-REASON_CHARS:]
+
+
+class LocalComposeDriver:
+    def __init__(self, bundle_dir: Path, runtime_dir: Path):
+        self.bundle_dir = Path(bundle_dir).resolve()
+        self.runtime_dir = Path(runtime_dir).resolve()
+
+    # ---- đường dẫn và file ----
+
+    def _project_dir(self, project: str) -> Path:
+        return self.runtime_dir / project
+
+    def _env_path(self, project: str) -> Path:
+        return self._project_dir(project) / ".env"
+
+    def _read_env(self, project: str) -> dict[str, str]:
+        path = self._env_path(project)
+        if not path.exists():
+            return {}
+        out = {}
+        for line in path.read_text(encoding="utf-8").splitlines():
+            key, sep, raw = line.partition("=")
+            if sep:
+                out[key.strip()] = env_unquote(raw.strip())
+        return out
+
+    def _write_env(self, spec: InstanceSpec) -> Path:
+        """Ghi .env mới; DB_PASSWORD giữ nguyên nếu đã có. Ghi file tạm rồi đổi tên."""
+        if spec.port is None:
+            raise DriverError("Bản chạy cục bộ cần port trước khi tạo")
+        password = self._read_env(spec.project).get("DB_PASSWORD") or secrets.token_urlsafe(32)
+        values = {
+            "INSTANCE_ID": spec.instance_id,
+            "BUSINESS_NAME": spec.business_name,
+            "DB_PASSWORD": password,
+            "RELEASE_PUBLIC_KEYS": ",".join(spec.release_public_keys),
+            "BUNDLE_VERSION": spec.bundle_version,
+            "WEB_PORT": str(spec.port),
+        }
+        content = "".join(f"{k}={env_quote(v)}\n" for k, v in values.items())
+        pdir = self._project_dir(spec.project)
+        fd, tmp = tempfile.mkstemp(dir=pdir, prefix=".env.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self._env_path(spec.project))
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return self._env_path(spec.project)
+
+    # ---- khóa và chạy lệnh ----
+
+    def _acquire_lock(self, project: str, beat: Callable[[], None]) -> int:
+        pdir = self._project_dir(project)
+        pdir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(pdir / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except BlockingIOError:
+                beat()
+                time.sleep(1)
+
+    def _run(self, cmd: list[str], lock_fd: int, beat: Callable[[], None]) -> None:
+        """Chạy lệnh, cho nó thừa hưởng khóa; đầu ra ghi vào file tạm để không nghẽn pipe."""
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as out:
+            proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    pass_fds=(lock_fd,), cwd=self.bundle_dir)
+            beat()
+            while proc.poll() is None:
+                time.sleep(1)
+                beat()
+            if proc.returncode != 0:
+                out.seek(0)
+                raise DriverError(_tail(out.read()) or f"Lệnh thoát với mã {proc.returncode}")
+
+    def _compose(self, project: str, env_path: Path | None) -> list[str]:
+        cmd = ["docker", "compose", "-p", project]
+        if env_path is not None:
+            cmd += ["-f", str(self.bundle_dir / "compose.yaml"), "-f", str(self.bundle_dir / "compose.local.yaml"),
+                    "--env-file", str(env_path)]
+        return cmd
+
+    def _up_command(self, spec: InstanceSpec, env_path: Path) -> list[str]:
+        return [*self._compose(spec.project, env_path), "up", "-d", "--build", "--wait", "--wait-timeout", "180"]
+
+    # ---- DeployDriver ----
+
+    def create(self, spec: InstanceSpec, beat: Callable[[], None] = lambda: None) -> None:
+        lock_fd = self._acquire_lock(spec.project, beat)
+        try:
+            env_path = self._write_env(spec)
+            self._run(self._up_command(spec, env_path), lock_fd, beat)
+        finally:
+            os.close(lock_fd)
+
+    def status(self, project: str) -> Status:
+        r = subprocess.run(["docker", "compose", "-p", project, "ps", "--all", "--format", "json"],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise DriverError(_tail(r.stderr) or "docker compose ps thất bại")
+        text = r.stdout.strip()
+        if not text:
+            return "missing"
+        rows = json.loads(text) if text.startswith("[") else [json.loads(line) for line in text.splitlines()]
+        long_running = [c for c in rows if c.get("Service") not in ONE_SHOT_SERVICES]
+        if not long_running:
+            return "missing" if not rows else "stopped"
+        if all(c.get("State") == "running" and c.get("Health") in ("healthy", "") for c in long_running):
+            return "running"
+        if any(c.get("State") == "running" for c in long_running):
+            return "unhealthy"
+        return "stopped"
+
+    def destroy(self, project: str, *, remove_data: bool) -> None:
+        lock_fd = self._acquire_lock(project, lambda: None)
+        try:
+            env_path = self._env_path(project)
+            cmd = [*self._compose(project, env_path if env_path.exists() else None), "down", "--remove-orphans"]
+            if remove_data:
+                cmd.append("-v")
+            self._run(cmd, lock_fd, lambda: None)
+        finally:
+            os.close(lock_fd)
+        if remove_data:
+            shutil.rmtree(self._project_dir(project), ignore_errors=True)
