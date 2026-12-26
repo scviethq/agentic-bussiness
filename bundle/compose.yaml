@@ -79,6 +79,8 @@ services:
     volumes:
       - backups:/backups
       - ./backup/backup.sh:/usr/local/bin/backup.sh:ro
+    # Image postgres tự khai volume ở đây; dịch vụ này không cần, nên che đi để không sinh volume không tên.
+    tmpfs: [/var/lib/postgresql/data]
     depends_on:
       db: {condition: service_healthy}
     mem_limit: 64m

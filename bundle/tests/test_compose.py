@@ -132,3 +132,14 @@ def test_web_follows_api_to_a_new_address(stack):
         assert code == 200
     finally:
         subprocess.run(["docker", "rm", "-fv", squatter], capture_output=True)
+
+
+def test_only_named_volumes(stack):
+    """Volume không tên bị bỏ lại mỗi lần gỡ bản chạy mà giữ dữ liệu."""
+    mounted = set()
+    for service in ("db", "api", "web", "backup"):
+        cid = stack.compose("ps", "-q", service).stdout.strip()
+        mounted |= set(subprocess.run(
+            ["docker", "inspect", "-f", '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', cid],
+            capture_output=True, text=True, check=True).stdout.split())
+    assert mounted == {f"{stack.project}_pgdata", f"{stack.project}_backups"}
