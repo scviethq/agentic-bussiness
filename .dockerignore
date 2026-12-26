@@ -1,11 +1,17 @@
-**/.venv
-**/node_modules
-**/__pycache__
-**/.pytest_cache
-.git
-.superpowers
-docs
+# Danh sách cho phép: mặc định chặn hết, chỉ mở những gì image instance-api cần.
+# Thêm thư mục mới vào kho thì nó tự bị chặn, kể cả .env.* và .runtime.
+*
+!pyproject.toml
+!uv.lock
+!schemas/blueprint/v1
+!libs
+!bundle/api
+# uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của control không vào.
+!control/pyproject.toml
+
 **/tests
-**/*.md
-!**/README.md
+**/__pycache__
+**/.venv
+**/.pytest_cache
 **/.env
+**/.env.*

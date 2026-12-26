@@ -11,8 +11,13 @@ DIR=/backups
 run_once() {
     out="$DIR/$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
     tmp="$out.part"
-    pg_dump --no-owner | gzip > "$tmp"
-    mv "$tmp" "$out"
+    # Kiểm lỗi tường minh: "set -e" bị tắt khi hàm được gọi dạng "run_once || ...",
+    # nên không được dựa vào nó để chặn một bản sao lưu hỏng thay chỗ bản tốt.
+    if ! pg_dump --no-owner | gzip > "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    mv "$tmp" "$out" || return 1
     ls -1 "$DIR"/*.sql.gz 2>/dev/null | sort -r | tail -n +$((KEEP + 1)) | xargs -r rm -f
     echo "$out"
 }

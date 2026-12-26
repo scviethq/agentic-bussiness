@@ -1,6 +1,8 @@
 """Dựng cả gói bằng Docker Compose thật. Chạy riêng: uv run pytest bundle/tests -m docker -q"""
+import shutil
 import socket
 import subprocess
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,3 +79,56 @@ def test_page_shows_business_name(stack):
 
 def test_web_published_on_loopback_only(stack):
     assert stack.compose("port", "web", "80").stdout.strip() == f"127.0.0.1:{stack.port}"
+
+
+def test_image_holds_only_what_the_instance_runs(stack):
+    """Image giao cho khách: không mã control plane, không tài liệu, không .env, không tên khách khác."""
+    out = stack.compose("exec", "-T", "api", "sh", "-c", "cd /app && find . -type f -not -name '*.pyc'").stdout.split()
+    assert "./bundle/api/alembic.ini" in out
+    assert [f for f in out if not f.startswith("./bundle/api/")] == []
+    assert stack.compose("exec", "-T", "api", "python", "-c", "import control", check=False).returncode != 0
+
+
+def test_new_business_does_not_change_the_image():
+    """Thư mục .runtime của business mới không được làm image đóng gói lại."""
+    tag = f"agentic/instance-api:layers-{uuid.uuid4().hex[:8]}"
+    runtime = BUNDLE.parent / ".runtime" / "instances" / f"biz-test-{uuid.uuid4().hex[:8]}-live"
+
+    def layers() -> str:
+        subprocess.run(["docker", "build", "-q", "-t", tag, "-f", str(BUNDLE / "api" / "Dockerfile"), str(BUNDLE.parent)],
+                       capture_output=True, text=True, check=True)
+        return subprocess.run(["docker", "image", "inspect", "-f", "{{json .RootFS.Layers}}", tag],
+                              capture_output=True, text=True, check=True).stdout
+
+    try:
+        before = layers()
+        runtime.mkdir(parents=True)
+        (runtime / ".lock").touch()
+        assert layers() == before
+    finally:
+        shutil.rmtree(runtime, ignore_errors=True)
+        subprocess.run(["docker", "image", "rm", tag], capture_output=True)
+
+
+def test_web_follows_api_to_a_new_address(stack):
+    """api khởi động lại và nhận IP khác thì trang vẫn gọi được, không 502."""
+    def api_ip() -> str:
+        cid = stack.compose("ps", "-aq", "api").stdout.strip()
+        return subprocess.run(
+            ["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", cid],
+            capture_output=True, text=True, check=True).stdout.strip()
+
+    old, squatter = api_ip(), f"{stack.project}-squatter"
+    try:
+        stack.compose("stop", "-t", "2", "api")
+        subprocess.run(["docker", "run", "-d", "--rm", "--name", squatter, "--network", f"{stack.project}_default",
+                        "postgres:17-alpine", "sleep", "120"], capture_output=True, check=False)
+        stack.compose("start", "api")
+        assert api_ip() != old
+        deadline, code = time.monotonic() + 30, None
+        while code != 200 and time.monotonic() < deadline:
+            time.sleep(1)
+            code = httpx.get(f"http://127.0.0.1:{stack.port}/api/health", timeout=8).status_code
+        assert code == 200
+    finally:
+        subprocess.run(["docker", "rm", "-fv", squatter], capture_output=True)
