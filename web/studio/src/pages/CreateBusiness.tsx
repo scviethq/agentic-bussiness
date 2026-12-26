@@ -1,0 +1,106 @@
+import { useEffect, useState } from "react";
+import { api, type Catalog } from "../api";
+import { slugify } from "../slugify";
+
+function toggle(list: string[], key: string): string[] {
+  return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+}
+
+export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: string) => void; onCancel?: () => void }) {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [email, setEmail] = useState("");
+  const [types, setTypes] = useState<string[]>([]);
+  const [modules, setModules] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.catalog().then(setCatalog).catch((e: Error) => setError(e.message));
+  }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const created = await api.createBusiness({
+        name,
+        slug,
+        ...(email.trim() ? { admin_email: email.trim() } : {}),
+        business_types: types,
+        modules,
+      });
+      onCreated(created.slug);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="narrow">
+      <h1>Tạo doanh nghiệp</h1>
+      <form className="stack" onSubmit={submit}>
+        <label className="field">
+          <span>Tên doanh nghiệp</span>
+          <input
+            value={name}
+            maxLength={120}
+            required
+            onChange={(e) => {
+              setName(e.target.value);
+              if (!slugTouched) setSlug(slugify(e.target.value));
+            }}
+          />
+        </label>
+        <label className="field">
+          <span>Tên miền con</span>
+          <input
+            className="mono"
+            value={slug}
+            required
+            pattern="[a-z][a-z0-9\-]{1,30}[a-z0-9]"
+            title="Chữ thường không dấu, số và dấu gạch, 3–32 ký tự"
+            onChange={(e) => {
+              setSlugTouched(true);
+              setSlug(e.target.value);
+            }}
+          />
+        </label>
+        <label className="field">
+          <span>Email quản trị</span>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <fieldset>
+          <legend>Loại hình kinh doanh</legend>
+          {catalog?.business_types.map((t) => (
+            <label key={t.key} className="check">
+              <input type="checkbox" checked={types.includes(t.key)} onChange={() => setTypes(toggle(types, t.key))} />
+              {t.label}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>Phân hệ</legend>
+          {catalog?.module_types.map((m) => (
+            <label key={m.key} className="check">
+              <input type="checkbox" checked={modules.includes(m.key)} onChange={() => setModules(toggle(modules, m.key))} />
+              {m.label}
+            </label>
+          ))}
+        </fieldset>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row">
+          {onCancel && <button type="button" onClick={onCancel}>Huỷ</button>}
+          <button type="submit" className="primary" disabled={busy || !types.length || !modules.length}>
+            Tạo doanh nghiệp
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}

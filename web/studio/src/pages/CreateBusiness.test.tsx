@@ -1,0 +1,52 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { CATALOG, business, mockFetch } from "../testing";
+import { CreateBusiness } from "./CreateBusiness";
+
+beforeEach(() => sessionStorage.setItem("controlToken", "tok"));
+
+test("create form suggests slug and shows 409 message", async () => {
+  const { calls } = mockFetch([
+    { path: "/api/catalog", body: CATALOG },
+    { method: "POST", path: "/api/businesses", status: 409, body: { detail: "Tên miền con này đã được dùng" } },
+  ]);
+  render(<CreateBusiness onCreated={() => {}} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Tên doanh nghiệp"), "Công ty Đức Anh");
+  expect(screen.getByLabelText("Tên miền con")).toHaveValue("cong-ty-duc-anh");
+  await user.click(await screen.findByLabelText("Bán buôn"));
+  await user.click(screen.getByLabelText("Bán hàng"));
+  await user.click(screen.getByRole("button", { name: "Tạo doanh nghiệp" }));
+  expect(await screen.findByText("Tên miền con này đã được dùng")).toBeInTheDocument();
+  const post = calls.find((c) => c.method === "POST");
+  expect(post?.body).toEqual({
+    name: "Công ty Đức Anh", slug: "cong-ty-duc-anh", business_types: ["wholesale"], modules: ["sales"],
+  });
+  expect(post?.auth).toBe("Bearer tok");
+});
+
+test("slug edited by hand is no longer overwritten by the name", async () => {
+  mockFetch([{ path: "/api/catalog", body: CATALOG }]);
+  render(<CreateBusiness onCreated={() => {}} />);
+  const user = userEvent.setup();
+  const slug = screen.getByLabelText("Tên miền con");
+  await user.type(slug, "rieng");
+  await user.type(screen.getByLabelText("Tên doanh nghiệp"), "Công ty Đức Anh");
+  expect(slug).toHaveValue("rieng");
+});
+
+test("successful create calls onCreated with the slug", async () => {
+  mockFetch([
+    { path: "/api/catalog", body: CATALOG },
+    { method: "POST", path: "/api/businesses", status: 201, body: business({ status: "draft" }) },
+  ]);
+  const onCreated = vi.fn();
+  render(<CreateBusiness onCreated={onCreated} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Tên doanh nghiệp"), "Công ty Đức Anh");
+  await user.type(screen.getByLabelText("Email quản trị"), "a@duc-anh.vn");
+  await user.click(await screen.findByLabelText("Bán buôn"));
+  await user.click(screen.getByLabelText("Bán hàng"));
+  await user.click(screen.getByRole("button", { name: "Tạo doanh nghiệp" }));
+  await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith("duc-anh"));
+});
