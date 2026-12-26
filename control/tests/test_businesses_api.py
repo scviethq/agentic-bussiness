@@ -1,0 +1,100 @@
+import blueprint
+import pytest
+import sqlalchemy as sa
+
+
+def test_create_business_with_vietnamese_name(client):  # Điểm soát 1
+    r = client.post("/api/businesses", json={"name": "Công ty Đức Anh", "slug": "duc-anh",
+                                             "business_types": ["wholesale"], "modules": ["sales", "inventory"]})
+    assert r.status_code == 201 and r.json()["instance"]["status"] == "draft"
+    assert r.json() == {
+        "slug": "duc-anh", "name": "Công ty Đức Anh", "business_types": ["wholesale"],
+        "modules": ["sales", "inventory"], "release_version": 0,
+        "instance": {"status": "draft", "status_reason": None, "url": None},
+    }
+
+
+def test_name_is_trimmed(client):
+    r = client.post("/api/businesses", json={"name": "  Công ty Thử  ", "slug": "cong-ty-thu",
+                                             "business_types": ["retail"], "modules": ["sales"]})
+    assert r.status_code == 201 and r.json()["name"] == "Công ty Thử"
+
+
+@pytest.mark.parametrize("name", ["", "   ", "x" * 121])
+def test_bad_name_422(client, name):
+    r = client.post("/api/businesses", json={"name": name, "slug": "cong-ty-thu",
+                                             "business_types": ["retail"], "modules": ["sales"]})
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("slug", ["Cong Ty", "a", "-abc", "abc-", "api", "đức-anh", "www", "studio", "a" * 33])
+def test_invalid_or_reserved_slug_422(client, slug):  # Điểm soát 1
+    r = client.post("/api/businesses", json={"name": "Công ty Thử", "slug": slug,
+                                             "business_types": ["retail"], "modules": ["sales"]})
+    assert r.status_code == 422
+
+
+def test_duplicate_slug_409_message(client, create_business):  # Điểm soát 1
+    create_business(slug="duc-anh")
+    r = client.post("/api/businesses", json={"name": "Công ty khác", "slug": "duc-anh",
+                                             "business_types": ["retail"], "modules": ["sales"]})
+    assert r.status_code == 409 and r.json()["detail"] == "Tên miền con này đã được dùng"
+
+
+@pytest.mark.parametrize("field,value", [
+    ("modules", []), ("modules", ["khong_co"]), ("modules", ["sales", "sales"]),
+    ("business_types", []), ("business_types", ["khong_co"]),
+])
+def test_unknown_module_or_empty_modules_422(client, field, value):
+    body = {"name": "Công ty Thử", "slug": "cong-ty-thu", "business_types": ["retail"], "modules": ["sales"]}
+    body[field] = value
+    r = client.post("/api/businesses", json=body)
+    assert r.status_code == 422
+    assert client.get("/api/businesses").json() == []
+
+
+def test_draft_matches_blueprint_schema(client, create_business, session):
+    create_business(modules=("sales", "inventory", "warranty"))
+    doc, schema_version, revision = session.execute(sa.text(
+        "SELECT d.doc, d.schema_version, d.revision FROM design.draft d "
+        "JOIN registry.business b ON b.id = d.business_id WHERE b.slug = 'duc-anh'"
+    )).one()
+    assert blueprint.validate(doc) == [] and revision == 1 and schema_version == blueprint.CURRENT_VERSION
+    assert doc["org_units"] == {"ou_root": {"kind": "company", "name": "Công ty Đức Anh", "parent_id": None}}
+    assert doc["systems"] == {"sys_1": {"no": 1, "name": ""}}
+    assert {k: (v["type"], v["code"]) for k, v in doc["module_instances"].items()} == {
+        "mi_ban1": ("sales", "BAN-01"), "mi_kho1": ("inventory", "KHO-01"), "mi_bhs1": ("warranty", "BHS-01")}
+    assert doc["business"]["structure"] == "small_company" and doc["roles"] == {}
+
+
+def test_list_and_get(client, create_business):
+    create_business(slug="duc-anh")
+    create_business(slug="minh-an", name="Công ty Minh An")
+    assert [b["slug"] for b in client.get("/api/businesses").json()] == ["duc-anh", "minh-an"]
+    assert client.get("/api/businesses/minh-an").json()["name"] == "Công ty Minh An"
+    assert client.get("/api/businesses/khong-co").status_code == 404
+
+
+def test_catalog_lists_seeded_keys(client):
+    cat = client.get("/api/catalog").json()
+    bt = [x["key"] for x in cat["business_types"]]
+    mt = [x["key"] for x in cat["module_types"]]
+    assert {"mfg_make_to_order", "wholesale", "retail", "warranty_repair"} <= set(bt) and len(bt) == 11
+    assert mt == ["crm", "sales", "purchasing", "inventory", "manufacturing", "warranty", "projects",
+                  "accounting", "hr", "assets"]
+    assert cat["module_types"][1] == {"key": "sales", "label": "Bán hàng"}
+
+
+@pytest.mark.parametrize("header", [None, "Bearer sai", "test-admin-token", "Basic test-admin-token"])
+def test_missing_or_wrong_token_401(raw_client, header):
+    headers = {"Authorization": header} if header else {}
+    for method, path in [("get", "/api/catalog"), ("get", "/api/businesses"), ("post", "/api/businesses")]:
+        assert getattr(raw_client, method)(path, headers=headers).status_code == 401
+
+
+def test_creator_is_bootstrap_admin_member(client, create_business, session):
+    create_business()
+    row = session.execute(sa.text(
+        'SELECT u.email, m.can_edit, m.can_publish, m.can_operate FROM identity.business_member m '
+        'JOIN identity."user" u ON u.id = m.user_id')).one()
+    assert row == ("admin@example.vn", True, True, True)
