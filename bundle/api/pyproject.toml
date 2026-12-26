@@ -10,7 +10,13 @@ dependencies = [
     "alembic>=1.13",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.3",
+    "blueprint",
+    "release-signing",
 ]
+
+[tool.uv.sources]
+blueprint = { workspace = true }
+release-signing = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

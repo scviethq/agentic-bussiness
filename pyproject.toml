@@ -8,6 +8,7 @@ dependencies = []
 dev = [
     "blueprint",
     "instance-api",
+    "release-signing",
     "httpx2>=2.18.2",
     "pytest>=8",
     "pytest-asyncio>=0.24",
@@ -17,11 +18,12 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["libs/blueprint", "bundle/api"]
+members = ["libs/blueprint", "bundle/api", "libs/release"]
 
 [tool.uv.sources]
 blueprint = { workspace = true }
 instance-api = { workspace = true }
+release-signing = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

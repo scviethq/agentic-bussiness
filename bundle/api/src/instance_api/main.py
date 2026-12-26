@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
+from blueprint import READABLE_VERSIONS
 from fastapi import FastAPI, Request
 
 from instance_api.db import make_engine
 from instance_api.identity import ensure_identity
+from instance_api.release import router as release_router
 from instance_api.settings import Settings
 
 
@@ -33,8 +35,10 @@ def create_app(settings: Settings) -> FastAPI:
             "instance_id": settings.instance_id,
             "business_name": settings.business_name,
             "release_version": version,
+            "blueprint_versions": READABLE_VERSIONS,
         }
 
+    app.include_router(release_router)
     return app
 
 
