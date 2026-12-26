@@ -34,6 +34,19 @@ def test_same_release_twice_is_ok(client, signer, engine, rows):
     assert rows(engine, "design.release") == 1
 
 
+def test_same_content_signed_with_new_key_is_ok(client, signer, settings, engine, rows):
+    """Đã nhận nhưng control chưa kịp ghi, rồi đổi khóa ký: gửi lại không được thành xung đột."""
+    from release_signing import generate_keypair, sign
+
+    body = signer(seq=1, version=1)
+    assert post(client, body).status_code == 200
+    private, public = generate_keypair()
+    settings.release_public_keys = [public]
+    r = post(client, sign(body["payload"], private).model_dump())
+    assert (r.status_code, r.json()) == (200, {"version": 1})
+    assert rows(engine, "design.release") == 1
+
+
 def test_same_seq_different_content_409(client, signer, engine, rows):
     assert post(client, signer(seq=1, version=1)).status_code == 200
     assert post(client, signer(seq=1, version=2)).status_code == 409

@@ -44,10 +44,12 @@ def receive_release(body: SignedRelease, request: Request) -> dict:
     with request.app.state.engine.begin() as c:
         # Khóa bảng để hai lần gửi đồng thời không cùng vượt qua phép so seq.
         c.execute(sa.text("LOCK TABLE design.release IN SHARE ROW EXCLUSIVE MODE"))
-        same = c.execute(sa.text("SELECT signature FROM design.release WHERE seq = :seq"),
-                         {"seq": payload.seq}).scalar_one_or_none()
+        # So nội dung chứ không so chữ ký: cùng nội dung có thể được ký lại sau khi đổi khóa.
+        same = c.execute(sa.text("SELECT payload = CAST(:payload AS jsonb) FROM design.release WHERE seq = :seq"),
+                         {"seq": payload.seq, "payload": json.dumps(body.payload, ensure_ascii=False)},
+                         ).scalar_one_or_none()
         if same is not None:
-            if same == body.signature:
+            if same:
                 return {"version": payload.version}
             raise HTTPException(409, f"seq {payload.seq} đã nhận với nội dung khác")
         current = c.execute(sa.text("SELECT max(seq) FROM design.release")).scalar_one()

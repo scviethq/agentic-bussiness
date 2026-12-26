@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 import secrets
+import unicodedata
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
@@ -10,6 +11,8 @@ from typing import Annotated
 import blueprint
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -24,9 +27,14 @@ from control.settings import Settings
 
 log = logging.getLogger(__name__)
 
-SLUG_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}[a-z0-9]$")
+SLUG_RE = re.compile(r"[a-z][a-z0-9-]{1,30}[a-z0-9]")
 RESERVED_SLUGS = {"www", "api", "admin", "studio", "control", "app"}
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _has_bad_char(v: str) -> bool:
+    """Ký tự điều khiển, xuống dòng hoặc ký tự hỏng: CSDL và file .env không giữ được."""
+    return any(unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in v)
 
 
 class BusinessIn(BaseModel):
@@ -42,12 +50,14 @@ class BusinessIn(BaseModel):
         v = v.strip()
         if not 1 <= len(v) <= 120:
             raise ValueError("Tên doanh nghiệp phải dài từ 1 đến 120 ký tự")
+        if _has_bad_char(v):
+            raise ValueError("Tên doanh nghiệp có ký tự không hợp lệ")
         return v
 
     @field_validator("slug")
     @classmethod
     def _slug(cls, v: str) -> str:
-        if not SLUG_RE.match(v):
+        if not SLUG_RE.fullmatch(v):
             raise ValueError("Tên miền con chỉ gồm chữ thường không dấu, số và dấu gạch, dài 3–32 ký tự, "
                              "bắt đầu bằng chữ và không kết thúc bằng dấu gạch")
         if v in RESERVED_SLUGS:
@@ -57,7 +67,7 @@ class BusinessIn(BaseModel):
     @field_validator("admin_email")
     @classmethod
     def _email(cls, v: str | None) -> str | None:
-        if v is not None and not EMAIL_RE.match(v.strip()):
+        if v is not None and (not EMAIL_RE.fullmatch(v.strip()) or _has_bad_char(v.strip())):
             raise ValueError("Email quản trị không hợp lệ")
         return v.strip() if v else None
 
@@ -255,6 +265,11 @@ def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> Bus
     return business_out(session, business)
 
 
+def invalid_input(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Như mặc định của FastAPI nhưng không trả lại giá trị đã gửi: nó có thể chứa ký tự không mã hóa được."""
+    return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]}, 422)
+
+
 LifespanHook = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 
 
@@ -280,6 +295,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
             engine.dispose()
 
     app = FastAPI(title="Control plane", lifespan=lifespan)
+    app.add_exception_handler(RequestValidationError, invalid_input)
     app.include_router(router)
     return app
 

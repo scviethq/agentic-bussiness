@@ -233,6 +233,20 @@ def test_new_public_key_reaches_existing_instance(driver, spec):  # Điểm soá
 
 
 @pytest.mark.docker
+def test_blocked_port_is_not_reported_as_ours(driver, spec):  # Điểm soát 9
+    """Port bị chiếm: dựng lỗi, và port đó không tính là của bản chạy. Đổi port thì dựng được."""
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", spec.port))
+        other.listen()
+        with pytest.raises(DriverError):
+            driver.create(spec)
+        assert not driver.holds_port(spec.project, spec.port)
+    moved = replace(spec, port=free_port())
+    driver.create(moved)
+    assert driver.holds_port(spec.project, moved.port) and not driver.holds_port(spec.project, spec.port)
+
+
+@pytest.mark.docker
 def test_destroy_then_status_missing(driver, spec):
     driver.create(spec)
     driver.destroy(spec.project, remove_data=True)

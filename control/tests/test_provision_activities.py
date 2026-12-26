@@ -1,11 +1,12 @@
 import json
+import socket
 import uuid
 from datetime import datetime
 
 import httpx
 import pytest
 import sqlalchemy as sa
-from release_signing import SignedRelease, verify
+from release_signing import SignedRelease, generate_keypair, verify
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
@@ -18,6 +19,7 @@ class FakeDriver:
         self.specs = []
         self.create_error: Exception | None = None
         self.state = "missing"
+        self.held_port: int | None = None
         self.beats_per_create = 2
 
     def create(self, spec, beat=lambda: None):
@@ -29,6 +31,9 @@ class FakeDriver:
 
     def status(self, project):
         return self.state
+
+    def holds_port(self, project, port):
+        return port == self.held_port
 
     def destroy(self, project, *, remove_data):
         pass
@@ -92,6 +97,26 @@ def test_reserve_endpoint_stores_url(acts, published, session):
     assert url == stored == f"http://127.0.0.1:{port}" and 20000 <= port <= 20999
 
 
+def test_reserve_endpoint_moves_when_port_taken_while_half_built(acts, published, driver):  # Điểm soát 9
+    """db và api đã chạy nhưng web chưa lên vì port bị chiếm: Thử lại phải được port khác."""
+    first = acts.reserve_endpoint(published)
+    driver.state = "unhealthy"
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", int(first.rsplit(":", 1)[1])))
+        other.listen()
+        assert acts.reserve_endpoint(published) != first
+
+
+def test_reserve_endpoint_keeps_port_held_by_this_instance(acts, published, driver):
+    first = acts.reserve_endpoint(published)
+    port = int(first.rsplit(":", 1)[1])
+    driver.state, driver.held_port = "running", port
+    with socket.socket() as own_web:
+        own_web.bind(("127.0.0.1", port))
+        own_web.listen()
+        assert acts.reserve_endpoint(published) == first
+
+
 def test_create_instance_builds_spec_without_secrets(acts, published, driver, settings, session):
     acts.reserve_endpoint(published)
     beats = []
@@ -133,6 +158,20 @@ def test_push_release_signs_once_and_reuses_signature(acts, published, remote, s
         "SELECT signature, key_id, result, created_at FROM design.deployment")).one()
     assert (sig, key_id) == (first["signature"], first["key_id"]) and result
     assert datetime.fromisoformat(payload["issued_at"]) == created_at
+
+
+def test_push_release_signs_again_when_old_key_retired(acts, published, remote, settings):
+    acts.reserve_endpoint(published)
+    remote.release_status = 503
+    with pytest.raises(httpx.HTTPStatusError):
+        acts.push_release(published)
+    new_private, new_public = generate_keypair()
+    acts.settings = settings.model_copy(update={"signing_private_key": new_private,
+                                                "signing_public_keys": [new_public]})
+    remote.release_status = 200
+    assert acts.push_release(published) == 1
+    first, second = remote.received
+    assert verify(SignedRelease(**second), [new_public]) == first["payload"]
 
 
 def test_push_release_refuses_unreadable_schema_version(acts, published, remote):

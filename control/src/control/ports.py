@@ -25,8 +25,8 @@ def is_port_free(port: int) -> bool:
 def allocate_port(session: Session, instance_id: UUID, port_range: tuple[int, int], *, own_running: bool = False) -> int:
     """Trả port của bản chạy, cấp mới khi cần. Ghi vào session (flush); bên gọi commit.
 
-    own_running: bên gọi truyền driver.status(project) in ("running", "unhealthy"), để port đang bận vì chính
-    bản chạy này không bị coi là bị chiếm.
+    own_running: bên gọi truyền driver.holds_port(project, port), để port đang bận vì chính bản chạy này không bị
+    coi là bị chiếm. Không dùng driver.status: db và api có thể đang chạy trong khi web chưa lên vì port bị chiếm.
     """
     inst = session.get(Instance, instance_id, with_for_update=True)
     if inst is None:

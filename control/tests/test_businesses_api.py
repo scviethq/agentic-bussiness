@@ -1,3 +1,5 @@
+import json
+
 import blueprint
 import pytest
 import sqlalchemy as sa
@@ -20,18 +22,29 @@ def test_name_is_trimmed(client):
     assert r.status_code == 201 and r.json()["name"] == "Công ty Thử"
 
 
-@pytest.mark.parametrize("name", ["", "   ", "x" * 121])
+@pytest.mark.parametrize("name", ["", "   ", "x" * 121, "A\x00B", "A\nB", "A\u2028B", "A\ud800"])
 def test_bad_name_422(client, name):
-    r = client.post("/api/businesses", json={"name": name, "slug": "cong-ty-thu",
-                                             "business_types": ["retail"], "modules": ["sales"]})
-    assert r.status_code == 422
+    # json.dumps để gửi được cả ký tự hỏng; httpx tự mã hóa thì đã lỗi ở phía gửi.
+    r = client.post("/api/businesses", content=json.dumps({"name": name, "slug": "cong-ty-thu",
+                                                           "business_types": ["retail"], "modules": ["sales"]}),
+                    headers={"Content-Type": "application/json"})
+    assert r.status_code == 422 and "Tên doanh nghiệp" in r.json()["detail"][0]["msg"]
 
 
-@pytest.mark.parametrize("slug", ["Cong Ty", "a", "-abc", "abc-", "api", "đức-anh", "www", "studio", "a" * 33])
+@pytest.mark.parametrize("slug", ["Cong Ty", "a", "-abc", "abc-", "api", "đức-anh", "www", "studio", "a" * 33, "abc\n"])
 def test_invalid_or_reserved_slug_422(client, slug):  # Điểm soát 1
     r = client.post("/api/businesses", json={"name": "Công ty Thử", "slug": slug,
                                              "business_types": ["retail"], "modules": ["sales"]})
     assert r.status_code == 422
+
+
+@pytest.mark.parametrize("email", ["khong-phai-email", "a\x00@b.vn", "a\ud800@b.vn"])
+def test_bad_admin_email_422(client, email):
+    r = client.post("/api/businesses", content=json.dumps({
+        "name": "Công ty Thử", "slug": "cong-ty-thu", "admin_email": email,
+        "business_types": ["retail"], "modules": ["sales"]}),
+                    headers={"Content-Type": "application/json"})
+    assert r.status_code == 422 and "Email quản trị" in r.json()["detail"][0]["msg"]
 
 
 def test_duplicate_slug_409_message(client, create_business):  # Điểm soát 1

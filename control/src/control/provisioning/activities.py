@@ -3,7 +3,7 @@ from uuid import UUID
 
 import httpx
 import sqlalchemy as sa
-from release_signing import sign
+from release_signing import key_id_of, sign
 from sqlalchemy.orm import Session, sessionmaker
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -48,7 +48,8 @@ class ProvisionActivities:
     def reserve_endpoint(self, instance_id: str) -> str:
         with self.session_factory() as s:
             inst, business = self._load(s, instance_id)
-            own_running = self.driver.status(project_name(business.slug, inst.environment)) in ("running", "unhealthy")
+            project = project_name(business.slug, inst.environment)
+            own_running = inst.port is not None and self.driver.holds_port(project, inst.port)
             port = allocate_port(s, inst.id, self.settings.port_range, own_running=own_running)
             inst.url = f"http://127.0.0.1:{port}"
             s.commit()
@@ -98,7 +99,8 @@ class ProvisionActivities:
                     f"bản phát hành dùng {release.schema_version}",
                     non_retryable=True,
                 )
-            if dep.signature is None:
+            # Ký một lần rồi giữ nguyên; chỉ ký lại khi khóa đã ký không còn trong danh sách khóa đang tin.
+            if dep.signature is None or dep.key_id not in {key_id_of(k) for k in self.settings.signing_public_keys}:
                 signed = sign(dep.payload, self.settings.signing_private_key)
                 dep.signature, dep.key_id = signed.signature, signed.key_id
                 s.commit()

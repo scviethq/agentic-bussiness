@@ -139,15 +139,22 @@ class LocalComposeDriver:
         finally:
             os.close(lock_fd)
 
-    def status(self, project: str) -> Status:
+    def _ps(self, project: str) -> list[dict]:
         r = subprocess.run(["docker", "compose", "-p", project, "ps", "--all", "--format", "json"],
                            capture_output=True, text=True)
         if r.returncode != 0:
             raise DriverError(_tail(r.stderr) or "docker compose ps thất bại")
         text = r.stdout.strip()
-        if not text:
-            return "missing"
-        rows = json.loads(text) if text.startswith("[") else [json.loads(line) for line in text.splitlines()]
+        if text.startswith("["):
+            return json.loads(text)
+        return [json.loads(line) for line in text.splitlines()]
+
+    def holds_port(self, project: str, port: int) -> bool:
+        return any(c.get("State") == "running" and p.get("PublishedPort") == port
+                   for c in self._ps(project) for p in c.get("Publishers") or [])
+
+    def status(self, project: str) -> Status:
+        rows = self._ps(project)
         long_running = [c for c in rows if c.get("Service") not in ONE_SHOT_SERVICES]
         if not long_running:
             return "missing" if not rows else "stopped"

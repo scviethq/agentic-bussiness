@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     port_range: tuple[int, int] = (20000, 20999)
     bundle_version: str = "0.1.0"
 
+    @field_validator("control_admin_token")
+    @classmethod
+    def _token_required(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("CONTROL_ADMIN_TOKEN không được để trống")
+        return v
+
     @field_validator("signing_public_keys", mode="before")
     @classmethod
     def _split_keys(cls, v):
