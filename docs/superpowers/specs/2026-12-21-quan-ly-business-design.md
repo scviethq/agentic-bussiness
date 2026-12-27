@@ -4,7 +4,7 @@
 |---|---|
 | Ngày | 21/12/2026, sửa 27/12/2026 |
 | Phạm vi | Lát 0: trung tâm quản lý, cấp phát bản chạy. Các phần khác xem [thiết kế chi tiết](../../../thiet-ke-chi-tiet.md) |
-| Trạng thái | Đã chốt. Lát 0a xong ngày 27/12/2026. Lát 0b đã có [kế hoạch](../plans/2026-12-27-lat-0b-van-hanh-va-coolify.md) |
+| Trạng thái | Đã chốt. Lát 0a xong ngày 27/12/2026. Lát 0b ([kế hoạch](../plans/2026-12-27-lat-0b-van-hanh-va-coolify.md)): phần A chạy trên máy đã xong cùng ngày, phần B trên server chờ chuẩn bị |
 
 ## Context
 
