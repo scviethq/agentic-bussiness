@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     bootstrap_admin_email: str
     signing_private_key: str
     signing_public_keys: Annotated[list[str], NoDecode]
-    driver: str = "local"
+    default_server: str = "local"
     bundle_dir: Path = Path("bundle")
     runtime_dir: Path = Path(".runtime/instances")
     port_range: tuple[int, int] = (20000, 20999)

@@ -1,16 +1,14 @@
 import asyncio
 import logging
 import re
-import secrets
 import unicodedata
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
-from typing import Annotated
 
 import blueprint
 import sqlalchemy as sa
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
@@ -19,10 +17,21 @@ from sqlalchemy.orm import Session
 from temporalio.client import Client
 
 from control import audit, catalog
+from control.api_common import (
+    Actor,
+    BusinessOut,
+    SessionDep,
+    business_out,
+    live_instance,
+    load_business,
+    require_admin,
+    start_after_commit,
+)
 from control.db import make_engine, make_session_factory
-from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, User
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server, User
+from control.operations import begin_operation, lock_idle
 from control.provisioning import reconcile
-from control.provisioning.starter import AlreadyRunning, ProvisionStarter, TemporalStarter
+from control.provisioning.starter import ProvisionStarter, TemporalStarter
 from control.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -43,6 +52,7 @@ class BusinessIn(BaseModel):
     admin_email: str | None = None
     business_types: list[str] = Field(min_length=1)
     modules: list[str] = Field(min_length=1)
+    server: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -79,56 +89,6 @@ class BusinessIn(BaseModel):
         return v
 
 
-class InstanceOut(BaseModel):
-    status: str
-    status_reason: str | None
-    url: str | None
-
-
-class BusinessOut(BaseModel):
-    slug: str
-    name: str
-    business_types: list[str]
-    modules: list[str]
-    release_version: int
-    instance: InstanceOut
-
-
-def business_out(session: Session, business: Business) -> BusinessOut:
-    draft = session.get(Draft, business.id)
-    inst = session.scalars(
-        sa.select(Instance).where(Instance.business_id == business.id, Instance.environment == "live")
-    ).one()
-    return BusinessOut(
-        slug=business.slug,
-        name=business.name,
-        business_types=draft.doc["business"]["business_types"],
-        modules=[mi["type"] for mi in draft.doc["module_instances"].values()],
-        release_version=business.release_version,
-        instance=InstanceOut(status=inst.status, status_reason=inst.status_reason, url=inst.url),
-    )
-
-
-def get_session(request: Request):
-    with request.app.state.session_factory() as s:
-        yield s
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
-
-
-def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> str:
-    """Lát 0: một token quản trị, ứng với người dùng bootstrap_admin_email. Trả actor cho nhật ký."""
-    settings: Settings = request.app.state.settings
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme != "Bearer" or not secrets.compare_digest(token.encode(), settings.control_admin_token.encode()):
-        raise HTTPException(401, "Thiếu hoặc sai token quản trị", headers={"WWW-Authenticate": "Bearer"})
-    return settings.bootstrap_admin_email
-
-
-Actor = Annotated[str, Depends(require_admin)]
-
-
 def ensure_bootstrap_admin(session: Session, email: str) -> User:
     user = session.scalars(sa.select(User).where(User.email == email)).one_or_none()
     if user is None:
@@ -138,19 +98,19 @@ def ensure_bootstrap_admin(session: Session, email: str) -> User:
     return user
 
 
-def load_business(session: Session, slug: str) -> Business:
-    business = session.scalars(sa.select(Business).where(Business.slug == slug)).one_or_none()
-    if business is None:
-        raise HTTPException(404, "Không có doanh nghiệp này")
-    return business
-
-
 router = APIRouter(prefix="/api", dependencies=[Depends(require_admin)])
 
 
 @router.get("/catalog")
 def get_catalog(session: SessionDep) -> dict:
     return {"business_types": catalog.business_types(session), "module_types": catalog.module_types(session)}
+
+
+@router.get("/servers")
+def list_servers(session: SessionDep, request: Request) -> list[dict]:
+    default = request.app.state.settings.default_server
+    return [{"key": s.key, "name": s.name, "country": s.country, "is_default": s.key == default}
+            for s in session.scalars(sa.select(Server).order_by(Server.key))]
 
 
 @router.post("/businesses", status_code=201)
@@ -162,6 +122,10 @@ def create_business(body: BusinessIn, session: SessionDep, actor: Actor, request
         raise HTTPException(422, f"Loại hình kinh doanh không có trong danh mục: {', '.join(unknown)}")
     if unknown := [m for m in body.modules if m not in prefixes]:
         raise HTTPException(422, f"Phân hệ không có trong danh mục: {', '.join(unknown)}")
+
+    server_key = body.server or settings.default_server
+    if session.get(Server, server_key) is None:
+        raise HTTPException(422, f"Không có server {server_key}")
 
     doc = catalog.initial_draft(body.name, body.business_types, body.modules, prefixes)
     if problems := blueprint.validate(doc):
@@ -177,54 +141,40 @@ def create_business(body: BusinessIn, session: SessionDep, actor: Actor, request
             raise HTTPException(409, "Tên miền con này đã được dùng") from e
         raise
     session.add(Draft(business_id=business.id, doc=doc, schema_version=doc["schema_version"], revision=1, removed=[]))
-    session.add(Instance(business_id=business.id, environment="live", status="draft", driver=settings.driver,
+    session.add(Instance(business_id=business.id, environment="live", status="draft", server_key=server_key,
                          bundle_version=settings.bundle_version))
     user = ensure_bootstrap_admin(session, actor)
     session.add(BusinessMember(user_id=user.id, business_id=business.id, can_edit=True, can_publish=True,
                                can_operate=True))
     audit.record(session, actor, "business.created", business.id,
                  {"slug": body.slug, "name": body.name, "business_types": body.business_types,
-                  "modules": body.modules})
+                  "modules": body.modules, "server": server_key})
     session.commit()
-    return business_out(session, business)
+    return business_out(session, business, request.app.state.settings)
 
 
 @router.get("/businesses")
-def list_businesses(session: SessionDep) -> list[BusinessOut]:
-    return [business_out(session, b) for b in session.scalars(sa.select(Business).order_by(Business.created_at,
+def list_businesses(session: SessionDep, request: Request) -> list[BusinessOut]:
+    return [business_out(session, b, request.app.state.settings) for b in session.scalars(sa.select(Business).order_by(Business.created_at,
                                                                                             Business.slug))]
 
 
 @router.get("/businesses/{slug}")
-def get_business(slug: str, session: SessionDep) -> BusinessOut:
-    return business_out(session, load_business(session, slug))
-
-
-def lock_live_instance(session: Session, business: Business) -> Instance:
-    return session.scalars(
-        sa.select(Instance).where(Instance.business_id == business.id, Instance.environment == "live")
-        .with_for_update()
-    ).one()
-
-
-def start_after_commit(request: Request, instance_id) -> None:
-    """Gọi starter sau khi commit. Lỗi thì chỉ ghi log: bộ quét sẽ gọi lại."""
-    try:
-        request.app.state.starter.start_provision(str(instance_id))
-    except AlreadyRunning:
-        pass
-    except Exception:
-        log.warning("Không bắt đầu được cấp phát cho %s; bộ quét sẽ thử lại", instance_id, exc_info=True)
+def get_business(slug: str, session: SessionDep, request: Request) -> BusinessOut:
+    return business_out(session, load_business(session, slug), request.app.state.settings)
 
 
 @router.post("/businesses/{slug}/publish", status_code=202)
 def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
     business = load_business(session, slug)
-    inst = lock_live_instance(session, business)
+    inst = live_instance(session, business)
+    lock_idle(session, inst)
     if inst.status == "error":
         raise HTTPException(409, "Lần tạo trước bị lỗi, hãy bấm Thử lại")
     if inst.status != "draft":
-        raise HTTPException(409, "Bản chạy đang được tạo hoặc đã chạy")
+        raise HTTPException(409, "Bản chạy đã được tạo")
+    begin_operation(session, inst, "provision", allowed={"draft"})
+    inst.bundle_version = request.app.state.settings.bundle_version
     draft = session.get(Draft, business.id)
     if problems := blueprint.validate(draft.doc):
         raise HTTPException(422, {"message": "Bản nháp không hợp lệ", "problems": [p.to_dict() for p in problems]})
@@ -242,27 +192,27 @@ def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
                "issued_at": now.isoformat(), "slug": business.slug, "blueprint": draft.doc}
     session.add(Deployment(instance_id=inst.id, release_id=release.id, seq=last_seq + 1, payload=payload,
                            created_at=now))
-    inst.status, inst.status_reason = "provisioning", None
     audit.record(session, actor, "business.published", business.id,
                  {"version": release.version, "seq": last_seq + 1, "content_hash": release.content_hash})
     session.commit()
-    start_after_commit(request, inst.id)
-    return business_out(session, business)
+    start_after_commit(request, inst)
+    return business_out(session, business, request.app.state.settings)
 
 
 @router.post("/businesses/{slug}/retry", status_code=202)
 def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
     business = load_business(session, slug)
-    inst = lock_live_instance(session, business)
+    inst = live_instance(session, business)
+    lock_idle(session, inst)
     if inst.status != "error":
         raise HTTPException(409, "Chỉ thử lại được khi bản chạy đang lỗi")
     previous = inst.status_reason
-    inst.status, inst.status_reason = "provisioning", None
+    begin_operation(session, inst, "provision", allowed={"error"})
     audit.record(session, actor, "instance.retried", business.id,
                  {"instance_id": str(inst.id), "previous_reason": previous})
     session.commit()
-    start_after_commit(request, inst.id)
-    return business_out(session, business)
+    start_after_commit(request, inst)
+    return business_out(session, business, request.app.state.settings)
 
 
 def invalid_input(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -304,7 +254,7 @@ RECONCILE_EVERY_SECONDS = 60
 
 
 class _TemporalUnavailable:
-    def start_provision(self, instance_id: str) -> None:
+    def start(self, instance_id: str, operation: str) -> None:
         raise ConnectionError("Chưa kết nối được Temporal")
 
 

@@ -5,14 +5,18 @@ from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
+from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
+
+WORKFLOWS: dict[str, type] = {"provision": ProvisionInstance, "resume": ProvisionInstance}
+
 
 class AlreadyRunning(Exception):
-    """Workflow cấp phát cho bản chạy này đang chạy."""
+    """Bản chạy này đang có một workflow chạy."""
 
 
 class ProvisionStarter(Protocol):
-    def start_provision(self, instance_id: str) -> None:
-        """Bắt đầu workflow cấp phát; raise AlreadyRunning nếu nó đang chạy."""
+    def start(self, instance_id: str, operation: str) -> None:
+        """Bắt đầu workflow của thao tác; raise AlreadyRunning nếu bản chạy đang có workflow."""
         ...
 
 
@@ -25,17 +29,15 @@ class TemporalStarter:
         self.client = client
         self.loop = loop or asyncio.get_running_loop()
 
-    async def _start(self, instance_id: str) -> None:
-        from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
-
+    async def _start(self, instance_id: str, operation: str) -> None:
         try:
             await self.client.start_workflow(
-                ProvisionInstance.run, instance_id, id=f"provision-{instance_id}", task_queue=TASK_QUEUE,
+                WORKFLOWS[operation].run, args=[instance_id, operation], id=f"op-{instance_id}", task_queue=TASK_QUEUE,
                 id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
             )
         except WorkflowAlreadyStartedError as e:
             raise AlreadyRunning(instance_id) from e
 
-    def start_provision(self, instance_id: str) -> None:
-        future = asyncio.run_coroutine_threadsafe(self._start(instance_id), self.loop)
+    def start(self, instance_id: str, operation: str) -> None:
+        future = asyncio.run_coroutine_threadsafe(self._start(instance_id, operation), self.loop)
         future.result(timeout=self.START_TIMEOUT_SECONDS)

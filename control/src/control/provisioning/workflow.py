@@ -13,35 +13,55 @@ REASON_CHARS = 500
 SHORT = dict(start_to_close_timeout=timedelta(seconds=30), retry_policy=RetryPolicy(maximum_attempts=5))
 
 
-def _root_message(err: BaseException) -> str:
+def root_message(err: BaseException) -> str:
+    """Lỗi gốc, đã cắt cho vừa cột lý do."""
     while getattr(err, "cause", None) is not None:
         err = err.cause
-    return getattr(err, "message", None) or str(err)
+    return (getattr(err, "message", None) or str(err))[:REASON_CHARS]
+
+
+async def load(instance_id: str, operation: str) -> dict | None:
+    return await workflow.execute_activity_method(ProvisionActivities.load_operation, args=[instance_id, operation],
+                                                  **SHORT)
+
+
+async def finish(instance_id: str, operation: str, status: str, reason: str | None = None, **changes) -> str:
+    await workflow.execute_activity_method(
+        ProvisionActivities.finish_operation,
+        args=[instance_id, operation, status, reason and reason[:REASON_CHARS], changes], **SHORT)
+    return status
+
+
+async def create(instance_id: str) -> None:
+    await workflow.execute_activity_method(
+        ProvisionActivities.create_instance, instance_id,
+        start_to_close_timeout=timedelta(minutes=10),
+        heartbeat_timeout=timedelta(seconds=30),
+        retry_policy=RetryPolicy(maximum_attempts=3),
+    )
+
+
+async def wait_and_push(instance_id: str) -> None:
+    await workflow.execute_activity_method(
+        ProvisionActivities.wait_healthy, instance_id,
+        schedule_to_close_timeout=timedelta(minutes=5),
+        retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_interval=timedelta(seconds=10)),
+    )
+    await workflow.execute_activity_method(ProvisionActivities.push_release, instance_id, **SHORT)
 
 
 @workflow.defn
 class ProvisionInstance:
+    """Tạo lần đầu, thử lại, chạy lại sau tạm dừng, dựng lại sau khi gỡ: đều là đưa bản chạy lên rồi gửi bản phát hành."""
+
     @workflow.run
-    async def run(self, instance_id: str) -> str:
+    async def run(self, instance_id: str, operation: str) -> str:
+        if await load(instance_id, operation) is None:
+            return "stale"
         try:
             await workflow.execute_activity_method(ProvisionActivities.reserve_endpoint, instance_id, **SHORT)
-            await workflow.execute_activity_method(
-                ProvisionActivities.create_instance, instance_id,
-                start_to_close_timeout=timedelta(minutes=10),
-                heartbeat_timeout=timedelta(seconds=30),
-                retry_policy=RetryPolicy(maximum_attempts=3),
-            )
-            await workflow.execute_activity_method(
-                ProvisionActivities.wait_healthy, instance_id,
-                schedule_to_close_timeout=timedelta(minutes=5),
-                retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_interval=timedelta(seconds=10)),
-            )
-            await workflow.execute_activity_method(ProvisionActivities.push_release, instance_id, **SHORT)
+            await create(instance_id)
+            await wait_and_push(instance_id)
         except ActivityError as e:
-            reason = _root_message(e)[:REASON_CHARS]
-            await workflow.execute_activity_method(ProvisionActivities.mark_status, args=[instance_id, "error", reason],
-                                                   **SHORT)
-            return "error"
-        await workflow.execute_activity_method(ProvisionActivities.mark_status, args=[instance_id, "running", None],
-                                               **SHORT)
-        return "running"
+            return await finish(instance_id, operation, "error", root_message(e))
+        return await finish(instance_id, operation, "running")

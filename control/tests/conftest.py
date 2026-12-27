@@ -1,5 +1,7 @@
+import json
 import os
 import uuid
+from contextlib import contextmanager
 
 import pytest
 import sqlalchemy as sa
@@ -14,18 +16,31 @@ ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@lo
 TOKEN = "test-admin-token"
 
 
-@pytest.fixture(scope="session")
-def database_url():
+@contextmanager
+def temporary_database():
     name = f"test_control_{uuid.uuid4().hex[:12]}"
     admin = sa.create_engine(ADMIN_URL, isolation_level="AUTOCOMMIT")
     with admin.connect() as c:
         c.execute(sa.text(f'CREATE DATABASE "{name}"'))
-    url = ADMIN_URL.rsplit("/", 1)[0] + f"/{name}"
-    run_migrations(url)
-    yield url
-    with admin.connect() as c:
-        c.execute(sa.text(f'DROP DATABASE "{name}" WITH (FORCE)'))
-    admin.dispose()
+    try:
+        yield ADMIN_URL.rsplit("/", 1)[0] + f"/{name}"
+    finally:
+        with admin.connect() as c:
+            c.execute(sa.text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def database_url():
+    with temporary_database() as url:
+        run_migrations(url)
+        yield url
+
+
+@pytest.fixture
+def empty_database_url():
+    with temporary_database() as url:
+        yield url
 
 
 @pytest.fixture(scope="session")
@@ -43,6 +58,7 @@ def clean(engine):
             'TRUNCATE registry.business, registry.instance, design.draft, design.release, design.deployment, '
             'identity."user", identity.business_member, audit.entry CASCADE'
         ))
+        c.execute(sa.text("DELETE FROM registry.server WHERE key <> 'local'"))
 
 
 @pytest.fixture(scope="session")
@@ -64,16 +80,21 @@ def settings(database_url, signing_keys, tmp_path):
 
 class FakeStarter:
     def __init__(self):
-        self.calls: list[str] = []
-        self._error: Exception | None = None
+        self.started: list[tuple[str, str]] = []
+        self._errors: list[Exception] = []
+        self._always: Exception | None = None
 
-    def fail_with(self, error: Exception | None) -> None:
-        self._error = error
+    def fail_with(self, error: Exception | None, times: int | None = None) -> None:
+        """times=None: lỗi mãi cho tới khi gọi fail_with(None)."""
+        self._always = error if times is None else None
+        self._errors = [error] * (times or 0)
 
-    def start_provision(self, instance_id: str) -> None:
-        if self._error is not None:
-            raise self._error
-        self.calls.append(instance_id)
+    def start(self, instance_id: str, operation: str) -> None:
+        if self._always is not None:
+            raise self._always
+        if self._errors:
+            raise self._errors.pop()
+        self.started.append((instance_id, operation))
 
 
 @pytest.fixture
@@ -113,3 +134,39 @@ def create_business(client):
         return r.json()
 
     return make
+
+
+@pytest.fixture
+def business(create_business):
+    return create_business()
+
+
+@pytest.fixture
+def instance_id(business, session):
+    return str(session.execute(sa.text("SELECT id FROM registry.instance")).scalar_one())
+
+
+@pytest.fixture
+def set_instance(engine, instance_id):
+    """Đặt thẳng các cột của bản chạy duy nhất trong CSDL."""
+    def setter(**columns):
+        values = {k: json.dumps(v) if isinstance(v, dict) else v for k, v in columns.items()}
+        with engine.begin() as c:
+            c.execute(sa.text("UPDATE registry.instance SET " + ", ".join(f"{k} = :{k}" for k in columns)), values)
+
+    return setter
+
+
+@pytest.fixture
+def set_status(set_instance):
+    return lambda status, reason=None: set_instance(status=status, status_reason=reason, operation=None)
+
+
+@pytest.fixture
+def age_instance(engine):
+    def age(seconds):
+        with engine.begin() as c:
+            c.execute(sa.text("UPDATE registry.instance SET updated_at = now() - make_interval(secs => :s)"),
+                      {"s": seconds})
+
+    return age

@@ -1,13 +1,29 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, ForeignKey, Text, func
+from sqlalchemy import CHAR, BigInteger, ForeignKey, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class Server(Base):
+    __tablename__ = "server"
+    __table_args__ = {"schema": "registry"}
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    driver: Mapped[str] = mapped_column(Text)
+    country: Mapped[str] = mapped_column(CHAR(2))
+    base_domain: Mapped[str | None] = mapped_column(Text)
+    image_prefix: Mapped[str] = mapped_column(Text)
+    coolify_url: Mapped[str | None] = mapped_column(Text)
+    coolify_server_uuid: Mapped[str | None] = mapped_column(Text)
+    coolify_project_uuid: Mapped[str | None] = mapped_column(Text)
+    coolify_environment: Mapped[str | None] = mapped_column(Text)
 
 
 class Business(Base):
@@ -31,10 +47,14 @@ class Instance(Base):
     environment: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
     status_reason: Mapped[str | None] = mapped_column(Text)
-    driver: Mapped[str] = mapped_column(Text)
+    server_key: Mapped[str] = mapped_column(ForeignKey("registry.server.key"))
+    operation: Mapped[str | None] = mapped_column(Text)
+    operation_args: Mapped[dict] = mapped_column(JSONB, default=dict)
     port: Mapped[int | None] = mapped_column(unique=True)
     url: Mapped[str | None] = mapped_column(Text)
     bundle_version: Mapped[str] = mapped_column(Text)
+    removed_at: Mapped[datetime | None]
+    purged_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 

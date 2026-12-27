@@ -1,4 +1,6 @@
 """Các bước cấp phát. Tham số chỉ là id; bí mật không bao giờ đi qua đây."""
+from collections.abc import Callable
+from datetime import datetime
 from uuid import UUID
 
 import httpx
@@ -10,11 +12,12 @@ from temporalio.exceptions import ApplicationError
 
 from control import audit
 from control.drivers.base import DeployDriver, DriverError, InstanceSpec
-from control.models import Business, Deployment, Instance, Release
+from control.models import Business, Deployment, Instance, Release, Server
 from control.ports import allocate_port
 from control.settings import Settings
 
 SYSTEM_ACTOR = "system:provisioning"
+CHANGEABLE = {"bundle_version", "removed_at", "purged_at"}
 
 
 def project_name(slug: str, environment: str) -> str:
@@ -22,10 +25,10 @@ def project_name(slug: str, environment: str) -> str:
 
 
 class ProvisionActivities:
-    def __init__(self, session_factory: sessionmaker[Session], driver: DeployDriver, settings: Settings,
+    def __init__(self, session_factory: sessionmaker[Session], driver_for: Callable[[Server], DeployDriver], settings: Settings,
                  http: httpx.Client | None = None):
         self.session_factory = session_factory
-        self.driver = driver
+        self.driver_for = driver_for
         self.settings = settings
         self.http = http or httpx.Client(timeout=10)
 
@@ -39,17 +42,31 @@ class ProvisionActivities:
             raise ApplicationError(f"Không có bản chạy {instance_id}", non_retryable=True)
         return inst, session.get(Business, inst.business_id)
 
+    def _driver(self, session: Session, inst: Instance) -> tuple[DeployDriver, Server]:
+        server = session.get(Server, inst.server_key)
+        return self.driver_for(server), server
+
     def _health(self, url: str) -> dict:
         r = self.http.get(f"{url}/api/health", timeout=5)
         r.raise_for_status()
         return r.json()
 
     @activity.defn
+    def load_operation(self, instance_id: str, operation: str) -> dict | None:
+        """Trạng thái lúc bắt đầu. None: thao tác này đã xong từ trước, workflow không được làm gì nữa."""
+        with self.session_factory() as s:
+            inst, _ = self._load(s, instance_id)
+            if inst.operation != operation:
+                return None
+            return {"status": inst.status, "bundle_version": inst.bundle_version, "args": inst.operation_args}
+
+    @activity.defn
     def reserve_endpoint(self, instance_id: str) -> str:
         with self.session_factory() as s:
             inst, business = self._load(s, instance_id)
             project = project_name(business.slug, inst.environment)
-            own_running = inst.port is not None and self.driver.holds_port(project, inst.port)
+            driver, _ = self._driver(s, inst)
+            own_running = inst.port is not None and driver.holds_port(project, inst.port)
             port = allocate_port(s, inst.id, self.settings.port_range, own_running=own_running)
             inst.url = f"http://127.0.0.1:{port}"
             s.commit()
@@ -59,6 +76,7 @@ class ProvisionActivities:
     def create_instance(self, instance_id: str) -> None:
         with self.session_factory() as s:
             inst, business = self._load(s, instance_id)
+            driver, server = self._driver(s, inst)
             spec = InstanceSpec(
                 project=project_name(business.slug, inst.environment),
                 instance_id=str(inst.id),
@@ -66,9 +84,10 @@ class ProvisionActivities:
                 port=inst.port,
                 bundle_version=inst.bundle_version,
                 release_public_keys=tuple(self.settings.signing_public_keys),
+                image_prefix=server.image_prefix,
             )
         try:
-            self.driver.create(spec, beat=activity.heartbeat)
+            driver.create(spec, beat=activity.heartbeat)
         except DriverError as e:
             raise ApplicationError(e.reason, type="DriverError") from e
 
@@ -118,13 +137,24 @@ class ProvisionActivities:
             return version
 
     @activity.defn
-    def mark_status(self, instance_id: str, status: str, reason: str | None) -> None:
+    def finish_operation(self, instance_id: str, operation: str, status: str, reason: str | None,
+                         changes: dict) -> None:
+        """Ghi kết quả và nhả bản chạy, trong một transaction. Gọi lại sau khi đã xong thì không làm gì."""
+        if unknown := changes.keys() - CHANGEABLE:
+            raise ApplicationError(f"Cột không đổi được: {', '.join(sorted(unknown))}", non_retryable=True)
         with self.session_factory() as s:
             inst, business = self._load(s, instance_id, lock=True)
+            if inst.operation != operation:
+                return
             inst.status, inst.status_reason = status, reason
+            inst.operation, inst.operation_args = None, {}
+            for column, value in changes.items():
+                is_time = column.endswith("_at") and value is not None
+                setattr(inst, column, datetime.fromisoformat(value) if is_time else value)
             audit.record(s, SYSTEM_ACTOR, f"instance.{status}", business.id,
-                         {"instance_id": instance_id, "reason": reason})
+                         {"instance_id": instance_id, "operation": operation, "reason": reason, "changes": changes})
             s.commit()
 
     def all(self) -> list:
-        return [self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release, self.mark_status]
+        return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
+                self.finish_operation]

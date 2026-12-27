@@ -1,6 +1,5 @@
 import asyncio
 import uuid
-from datetime import timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -14,37 +13,8 @@ RETRY = "/api/businesses/duc-anh/retry"
 
 
 @pytest.fixture
-def business(create_business):
-    return create_business()
-
-
-@pytest.fixture
-def instance_id(business, session):
-    return str(session.execute(sa.text("SELECT id FROM registry.instance")).scalar_one())
-
-
-@pytest.fixture
-def set_status(engine, instance_id):
-    def setter(status, reason=None):
-        with engine.begin() as c:
-            c.execute(sa.text("UPDATE registry.instance SET status = :s, status_reason = :r"), {"s": status, "r": reason})
-
-    return setter
-
-
-@pytest.fixture
 def set_status_error(set_status):
     return lambda: set_status("error", "Cannot connect to the Docker daemon")
-
-
-@pytest.fixture
-def age_instance(engine):
-    def age(seconds):
-        with engine.begin() as c:
-            c.execute(sa.text("UPDATE registry.instance SET updated_at = now() - make_interval(secs => :s)"),
-                      {"s": seconds})
-
-    return age
 
 
 def count(engine, table):
@@ -55,7 +25,7 @@ def count(engine, table):
 def test_publish_sets_provisioning_and_starts_once(client, starter, instance_id, engine):
     r = client.post(PUBLISH)
     assert r.status_code == 202 and r.json()["instance"]["status"] == "provisioning"
-    assert starter.calls == [instance_id] and r.json()["release_version"] == 1
+    assert starter.started == [(instance_id, "provision")] and r.json()["release_version"] == 1
     with engine.connect() as c:
         rel = c.execute(sa.text("SELECT version, schema_version, draft_revision, created_by FROM design.release")).one()
         dep = c.execute(sa.text("SELECT seq, payload, signature FROM design.deployment")).one()
@@ -68,8 +38,8 @@ def test_publish_sets_provisioning_and_starts_once(client, starter, instance_id,
 def test_second_publish_409(client, starter, business):  # Điểm soát 2
     client.post(PUBLISH)
     r = client.post(PUBLISH)
-    assert r.status_code == 409 and r.json()["detail"] == "Bản chạy đang được tạo hoặc đã chạy"
-    assert len(starter.calls) == 1
+    assert r.status_code == 409 and r.json()["detail"] == "Đang có thao tác khác trên bản chạy này"
+    assert len(starter.started) == 1
 
 
 def test_retry_reuses_release(client, starter, set_status_error, engine, business):  # Điểm soát 7
@@ -77,11 +47,11 @@ def test_retry_reuses_release(client, starter, set_status_error, engine, busines
     for _ in range(3):
         set_status_error()
         r = client.post(RETRY)
-        assert r.status_code == 202 and r.json()["instance"] == {"status": "provisioning", "status_reason": None,
-                                                                 "url": None}
+        assert r.status_code == 202 and r.json()["instance"]["status_reason"] is None
+        assert (r.json()["instance"]["status"], r.json()["instance"]["operation"]) == ("provisioning", "provision")
     assert client.get("/api/businesses/duc-anh").json()["release_version"] == 1
     assert count(engine, "design.release") == 1 and count(engine, "design.deployment") == 1
-    assert len(starter.calls) == 4
+    assert len(starter.started) == 4
     with engine.connect() as c:
         assert c.execute(sa.text("SELECT count(*) FROM audit.entry WHERE action = 'instance.retried'")).scalar_one() == 3
 
@@ -90,6 +60,12 @@ def test_retry_reuses_release(client, starter, set_status_error, engine, busines
 def test_retry_only_from_error_409(client, set_status, status, business):
     set_status(status)
     assert client.post(RETRY).status_code == 409
+
+
+def test_publish_running_409(client, set_status, business):
+    set_status("running")
+    r = client.post(PUBLISH)
+    assert r.status_code == 409 and r.json()["detail"] == "Bản chạy đã được tạo"
 
 
 def test_publish_from_error_409(client, set_status_error, business):
@@ -115,7 +91,7 @@ def test_starter_down_then_reconcile_recovers(client, starter, session_factory, 
     starter.fail_with(None)
     assert reconcile.run_once(session_factory, starter) == 0  # chưa quá 60 giây
     age_instance(seconds=61)
-    assert reconcile.run_once(session_factory, starter) == 1 and starter.calls == [instance_id]
+    assert reconcile.run_once(session_factory, starter) == 1 and starter.started == [(instance_id, "provision")]
 
 
 def test_reconcile_ignores_already_running(client, starter, session_factory, age_instance):
@@ -136,12 +112,12 @@ async def test_temporal_starter_raises_already_running():
     client = await Client.connect("localhost:7233")
     starter = TemporalStarter(client)
     instance_id = f"test-{uuid.uuid4()}"
-    await asyncio.to_thread(starter.start_provision, instance_id)
+    await asyncio.to_thread(starter.start, instance_id, "provision")
     try:
         with pytest.raises(AlreadyRunning):
-            await asyncio.to_thread(starter.start_provision, instance_id)
+            await asyncio.to_thread(starter.start, instance_id, "provision")
     finally:
-        await client.get_workflow_handle(f"provision-{instance_id}").terminate("test xong")
+        await client.get_workflow_handle(f"op-{instance_id}").terminate("test xong")
 
 
 def test_build_app_connects_temporal(monkeypatch, settings, database_url, signing_keys):

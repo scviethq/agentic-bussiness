@@ -81,7 +81,7 @@ def remote(published):
 
 @pytest.fixture
 def acts(session_factory, driver, settings, remote):
-    return ProvisionActivities(session_factory, driver, settings,
+    return ProvisionActivities(session_factory, lambda server: driver, settings,
                                http=httpx.Client(transport=httpx.MockTransport(remote.handler)))
 
 
@@ -189,15 +189,6 @@ def test_push_release_http_errors(acts, published, remote, status, retryable):
     with pytest.raises(Exception) as e:
         acts.push_release(published)
     assert (isinstance(e.value, ApplicationError) and e.value.non_retryable) is (not retryable)
-
-
-def test_mark_status_writes_status_and_audit(acts, published, session):
-    acts.mark_status(published, "error", "Cannot connect to the Docker daemon")
-    assert instance_row(session, published)[:2] == ("error", "Cannot connect to the Docker daemon")
-    acts.mark_status(published, "running", None)
-    assert instance_row(session, published)[:2] == ("running", None)
-    actions = session.execute(sa.text("SELECT action FROM audit.entry ORDER BY id")).scalars().all()
-    assert actions[-2:] == ["instance.error", "instance.running"]
 
 
 def test_unknown_instance_is_non_retryable(acts):
