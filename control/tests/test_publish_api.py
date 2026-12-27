@@ -132,3 +132,14 @@ def test_build_app_connects_temporal(monkeypatch, settings, database_url, signin
     with TestClient(build_app()) as c:
         assert c.get("/api/catalog", headers={"Authorization": "Bearer t"}).status_code == 200
         assert isinstance(c.app.state.starter, TemporalStarter)
+
+
+async def test_temporal_starter_allows_one_fleet_at_a_time():
+    client = await Client.connect("localhost:7233")
+    starter = TemporalStarter(client, fleet_id=f"test-fleet-{uuid.uuid4()}")
+    await asyncio.to_thread(starter.start_fleet, ["aaa"], "0.2.0")
+    try:
+        with pytest.raises(AlreadyRunning):
+            await asyncio.to_thread(starter.start_fleet, ["aaa"], "0.2.0")
+    finally:
+        await client.get_workflow_handle(starter.fleet_id).terminate("test xong")

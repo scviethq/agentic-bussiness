@@ -6,6 +6,7 @@ from uuid import UUID
 
 import httpx
 import sqlalchemy as sa
+from fastapi import HTTPException
 from release_signing import key_id_of, sign
 from sqlalchemy.orm import Session, sessionmaker
 from temporalio import activity
@@ -14,6 +15,7 @@ from temporalio.exceptions import ApplicationError
 from control import audit
 from control.drivers.base import DeployDriver, DriverError, InstanceSpec
 from control.models import Business, Deployment, Instance, Release, Server
+from control.operations import begin_operation
 from control.ports import allocate_port
 from control.settings import Settings
 
@@ -82,7 +84,8 @@ class ProvisionActivities:
             return inst.url
 
     @activity.defn
-    def create_instance(self, instance_id: str) -> None:
+    def create_instance(self, instance_id: str, bundle_version: str | None = None) -> None:
+        """bundle_version: dùng khi nâng cấp và lùi bản; để trống là phiên bản đang ghi trong sổ."""
         with self.session_factory() as s:
             inst, business = self._load(s, instance_id)
             driver, server = self._driver(s, inst)
@@ -91,7 +94,7 @@ class ProvisionActivities:
                 instance_id=str(inst.id),
                 business_name=business.name,
                 port=inst.port,
-                bundle_version=inst.bundle_version,
+                bundle_version=bundle_version or inst.bundle_version,
                 release_public_keys=tuple(self.settings.signing_public_keys),
                 image_prefix=server.image_prefix,
             )
@@ -120,28 +123,51 @@ class ProvisionActivities:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
             url = inst.url
+        self._check_health(url, instance_id)
+
+    def _check_health(self, url: str, instance_id: str) -> dict:
         health = self._health(url)
         if health.get("status") != "ok":
             raise RuntimeError(f"Bản chạy chưa sẵn sàng: {health.get('status')}")
         if health.get("instance_id") != instance_id:
             raise RuntimeError(f"Địa chỉ {url} trả về bản chạy {health.get('instance_id')}, không phải {instance_id}")
+        return health
+
+    @staticmethod
+    def _check_readable(release: Release, readable: list[str]) -> None:
+        if release.schema_version not in readable:
+            raise ApplicationError(
+                f"Bản chạy chỉ đọc được phiên bản schema {', '.join(readable) or '(không rõ)'}, "
+                f"bản phát hành dùng {release.schema_version}",
+                non_retryable=True,
+            )
+
+    @staticmethod
+    def _last_deployment(session: Session, inst: Instance, *, lock: bool = False) -> Deployment:
+        query = sa.select(Deployment).where(Deployment.instance_id == inst.id).order_by(Deployment.seq.desc()).limit(1)
+        dep = session.scalars(query.with_for_update() if lock else query).one_or_none()
+        if dep is None:
+            raise ApplicationError("Chưa có lần gửi nào cho bản chạy này", non_retryable=True)
+        return dep
+
+    @activity.defn
+    def wait_version(self, instance_id: str, bundle_version: str) -> None:
+        """Bản chạy trả lời, đúng phiên bản phần mềm này, và đọc được bản phát hành đang dùng."""
+        with self.session_factory() as s:
+            inst, _ = self._load(s, instance_id)
+            url = inst.url
+            release = s.get(Release, self._last_deployment(s, inst).release_id)
+        health = self._check_health(url, instance_id)
+        if health.get("bundle_version") != bundle_version:
+            raise RuntimeError(f"Bản chạy đang ở phiên bản {health.get('bundle_version')}, chưa phải {bundle_version}")
+        self._check_readable(release, health.get("blueprint_versions", []))
 
     @activity.defn
     def push_release(self, instance_id: str) -> int:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
-            dep = s.scalars(sa.select(Deployment).where(Deployment.instance_id == inst.id)
-                            .order_by(Deployment.seq.desc()).limit(1).with_for_update()).one_or_none()
-            if dep is None:
-                raise ApplicationError("Chưa có lần gửi nào cho bản chạy này", non_retryable=True)
-            release = s.get(Release, dep.release_id)
-            readable = self._health(inst.url).get("blueprint_versions", [])
-            if release.schema_version not in readable:
-                raise ApplicationError(
-                    f"Bản chạy chỉ đọc được phiên bản schema {', '.join(readable) or '(không rõ)'}, "
-                    f"bản phát hành dùng {release.schema_version}",
-                    non_retryable=True,
-                )
+            dep = self._last_deployment(s, inst, lock=True)
+            self._check_readable(s.get(Release, dep.release_id), self._health(inst.url).get("blueprint_versions", []))
             # Ký một lần rồi giữ nguyên; chỉ ký lại khi khóa đã ký không còn trong danh sách khóa đang tin.
             if dep.signature is None or dep.key_id not in {key_id_of(k) for k in self.settings.signing_public_keys}:
                 signed = sign(dep.payload, self.settings.signing_private_key)
@@ -150,7 +176,8 @@ class ProvisionActivities:
             body = {"payload": dep.payload, "signature": dep.signature, "key_id": dep.key_id}
             r = self.http.post(f"{inst.url}/internal/release", json=body, timeout=30)
             if 400 <= r.status_code < 500:
-                dep.result = f"rejected {r.status_code}: {r.text[:400]}"
+                if not (dep.result or "").startswith("accepted"):
+                    dep.result = f"rejected {r.status_code}: {r.text[:400]}"
                 s.commit()
                 raise ApplicationError(f"Bản chạy từ chối bản phát hành ({r.status_code}): {r.text[:400]}",
                                        non_retryable=True)
@@ -159,6 +186,32 @@ class ProvisionActivities:
             dep.result = f"accepted v{version}"
             s.commit()
             return version
+
+    @activity.defn
+    def begin_upgrade(self, slug: str, target: str) -> str | None:
+        """Nhận một bản chạy cho đợt nâng cấp cả nhóm, trả id. None: bản này không còn nâng được, bỏ qua."""
+        with self.session_factory() as s:
+            inst = s.scalars(sa.select(Instance).join(Business).where(Business.slug == slug,
+                                                                      Instance.environment == "live")).one_or_none()
+            if inst is None:
+                return None
+            if inst.operation == "upgrade" and inst.operation_args == {"target": target}:
+                return str(inst.id)
+            try:
+                begin_operation(s, inst, "upgrade", allowed={"running"}, args={"target": target})
+            except HTTPException:
+                return None
+            if inst.bundle_version == target:
+                return None
+            s.commit()
+            return str(inst.id)
+
+    @activity.defn
+    def note(self, action: str, data: dict, instance_id: str | None = None) -> None:
+        with self.session_factory() as s:
+            business_id = self._load(s, instance_id)[1].id if instance_id else None
+            audit.record(s, SYSTEM_ACTOR, action, business_id, data)
+            s.commit()
 
     @activity.defn
     def finish_operation(self, instance_id: str, operation: str, status: str, reason: str | None,
@@ -181,4 +234,5 @@ class ProvisionActivities:
 
     def all(self) -> list:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
-                self.backup_instance, self.stop_instance, self.finish_operation]
+                self.backup_instance, self.stop_instance, self.wait_version, self.begin_upgrade, self.note,
+                self.finish_operation]

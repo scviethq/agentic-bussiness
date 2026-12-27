@@ -199,6 +199,12 @@ def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
     return business_out(session, business, request.app.state.settings)
 
 
+def has_run(session: Session, inst: Instance) -> bool:
+    """Bản chạy đã từng nhận một bản phát hành."""
+    return session.scalar(sa.select(sa.exists().where(Deployment.instance_id == inst.id,
+                                                      Deployment.result.startswith("accepted"))))
+
+
 @router.post("/businesses/{slug}/retry", status_code=202)
 def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
     business = load_business(session, slug)
@@ -208,6 +214,9 @@ def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> Bus
         raise HTTPException(409, "Chỉ thử lại được khi bản chạy đang lỗi")
     previous = inst.status_reason
     begin_operation(session, inst, "provision", allowed={"error"})
+    if not has_run(session, inst):
+        # Chưa có dữ liệu gì: dùng bản mới nhất, nếu không sẽ kẹt mãi ở một phiên bản hỏng.
+        inst.bundle_version = request.app.state.settings.bundle_version
     audit.record(session, actor, "instance.retried", business.id,
                  {"instance_id": str(inst.id), "previous_reason": previous})
     session.commit()
@@ -255,8 +264,10 @@ RECONCILE_EVERY_SECONDS = 60
 
 
 class _TemporalUnavailable:
-    def start(self, instance_id: str, operation: str) -> None:
+    def start(self, *args) -> None:
         raise ConnectionError("Chưa kết nối được Temporal")
+
+    start_fleet = start
 
 
 def build_app() -> FastAPI:

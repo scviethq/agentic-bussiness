@@ -15,6 +15,15 @@ from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreR
 REASON_CHARS = 500
 ONE_SHOT_SERVICES = {"migrate"}
 INSTANCE_IMAGES = ("api", "web", "backup")
+# Mọi biến compose.yaml và compose.local.yaml đọc.
+COMPOSE_VARIABLES = {"INSTANCE_ID", "BUSINESS_NAME", "DB_PASSWORD", "RELEASE_PUBLIC_KEYS", "IMAGE_PREFIX",
+                     "BUNDLE_VERSION", "WEB_PORT", "BACKUP_INTERVAL_SECONDS"}
+
+
+def command_env() -> dict[str, str]:
+    """Môi trường cho lệnh docker. Compose ưu tiên biến môi trường hơn .env, mà worker có BUNDLE_VERSION của riêng nó:
+    để lọt thì nâng cấp và lùi bản đều không đổi gì mà vẫn báo xong."""
+    return {k: v for k, v in os.environ.items() if k not in COMPOSE_VARIABLES and not k.startswith("COMPOSE_")}
 
 
 def env_quote(value: str) -> str:
@@ -113,7 +122,7 @@ class LocalComposeDriver:
         with (tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as out,
               tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err):
             proc = subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL,
-                                    pass_fds=(lock_fd,), cwd=self.bundle_dir)
+                                    pass_fds=(lock_fd,), cwd=self.bundle_dir, env=command_env())
             beat()
             while proc.poll() is None:
                 time.sleep(1)
@@ -168,7 +177,7 @@ class LocalComposeDriver:
 
     def _ps(self, project: str) -> list[dict]:
         r = subprocess.run(["docker", "compose", "-p", project, "ps", "--all", "--format", "json"],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, env=command_env())
         if r.returncode != 0:
             raise DriverError(_tail(r.stderr) or "docker compose ps thất bại")
         text = r.stdout.strip()
@@ -202,7 +211,8 @@ class LocalComposeDriver:
         # Không giữ khóa: chỉ đọc, và phải xem được trong lúc một thao tác khác đang chạy.
         env_path = self._env_path(project)
         r = subprocess.run([*self._compose(project, env_path if env_path.exists() else None),
-                            "exec", "-T", "backup", "backup.sh", "list"], capture_output=True, text=True)
+                            "exec", "-T", "backup", "backup.sh", "list"], capture_output=True, text=True,
+                           env=command_env())
         if r.returncode != 0:
             raise DriverError(_tail(r.stderr) or "Không đọc được danh sách sao lưu", r.returncode)
         rows = (line.split("\t") for line in r.stdout.splitlines())

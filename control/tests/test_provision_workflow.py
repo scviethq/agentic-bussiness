@@ -25,7 +25,7 @@ async def env():
 
 
 async def run_with_fakes(env, *, create_raises=None, workflow_id=None, **kw):
-    fakes = Fakes(fail={"create": create_raises}, **kw)
+    fakes = Fakes(fail={"create": lambda version: create_raises}, **kw)
     async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[ProvisionInstance], activities=fakes.all()):
         result = await env.client.execute_workflow(
             ProvisionInstance.run, args=["inst-1", "provision"], id=workflow_id or f"op-{uuid.uuid4()}",

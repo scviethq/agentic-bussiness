@@ -1,5 +1,7 @@
 import dataclasses
 import json
+import re
+import shlex
 import socket
 import stat
 import subprocess
@@ -14,7 +16,7 @@ import httpx
 import pytest
 
 from control.drivers.base import DriverError, InstanceSpec
-from control.drivers.local_compose import LocalComposeDriver, env_quote
+from control.drivers.local_compose import COMPOSE_VARIABLES, LocalComposeDriver, env_quote
 
 from .driver_contract import DriverContract
 
@@ -122,6 +124,33 @@ def driver_with_slow_command(tmp_path):
 
 
 # ---- không cần Docker ----
+
+class ConfigDriver(LocalComposeDriver):
+    """Compose thật, nhưng chỉ in ra các image nó sẽ dùng."""
+
+    def _check_images(self, spec):
+        pass
+
+    def _up_command(self, spec, env_path):
+        return ["sh", "-c", f"{shlex.join(self._compose(spec.project, env_path))} config --images "
+                            f"> {self.runtime_dir / 'images'}"]
+
+
+def test_worker_environment_does_not_override_the_instance(tmp_path, monkeypatch):
+    """Compose ưu tiên biến môi trường hơn .env. Worker có BUNDLE_VERSION riêng: không được lọt vào bản chạy."""
+    for name in ("BUNDLE_VERSION", "IMAGE_PREFIX", "DB_PASSWORD", "WEB_PORT", "COMPOSE_FILE"):
+        monkeypatch.setenv(name, "cua-worker")
+    d = ConfigDriver(bundle_dir=BUNDLE, runtime_dir=tmp_path)
+    d.create(make_spec(bundle_version="0.2.0"))
+    images = (tmp_path / "images").read_text().split()
+    assert "agentic/instance-api:0.2.0" in images and "cua-worker" not in " ".join(images)
+
+
+def test_every_compose_variable_is_shielded():
+    text = "".join((BUNDLE / f).read_text(encoding="utf-8") for f in ("compose.yaml", "compose.local.yaml"))
+    used = {v for v in re.findall(r"\$\{([A-Z_]+)", text) if not v.startswith("COMPOSE_")}
+    assert used and used <= COMPOSE_VARIABLES
+
 
 def test_env_file_written_with_private_mode_and_all_vars(driver_with_slow_command):
     d = driver_with_slow_command

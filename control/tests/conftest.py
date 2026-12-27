@@ -81,6 +81,7 @@ def settings(database_url, signing_keys, tmp_path):
 class FakeStarter:
     def __init__(self):
         self.started: list[tuple[str, str]] = []
+        self.fleets: list[tuple[list[str], str]] = []
         self._errors: list[Exception] = []
         self._always: Exception | None = None
 
@@ -95,6 +96,11 @@ class FakeStarter:
         if self._errors:
             raise self._errors.pop()
         self.started.append((instance_id, operation))
+
+    def start_fleet(self, slugs: list[str], target: str) -> None:
+        if self._always is not None:
+            raise self._always
+        self.fleets.append((slugs, target))
 
 
 @pytest.fixture

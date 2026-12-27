@@ -32,12 +32,14 @@ async def finish(instance_id: str, operation: str, status: str, reason: str | No
     return status
 
 
-async def create(instance_id: str) -> None:
+async def create(instance_id: str, bundle_version: str | None = None, *, give_up_early: bool = False) -> None:
+    """give_up_early: driver báo hỏng thì thôi ngay, chỉ thử lại khi mất worker."""
     await workflow.execute_activity_method(
-        ProvisionActivities.create_instance, instance_id,
+        ProvisionActivities.create_instance, args=[instance_id, bundle_version],
         start_to_close_timeout=timedelta(minutes=10),
         heartbeat_timeout=timedelta(seconds=30),
-        retry_policy=RetryPolicy(maximum_attempts=3),
+        retry_policy=RetryPolicy(maximum_attempts=3,
+                                 non_retryable_error_types=["DriverError"] if give_up_early else None),
     )
 
 

@@ -6,7 +6,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from control.provisioning.lifecycle import PauseInstance
+from control.provisioning.lifecycle import PauseInstance, UpgradeFleet, UpgradeInstance
 from control.provisioning.workflow import TASK_QUEUE
 
 from .workflow_fakes import Fakes
@@ -52,3 +52,75 @@ async def test_pause_half_stopped_is_an_error(env):
 async def test_stale_pause_does_nothing(env):
     fakes, result = await run(env, PauseInstance, "pause", current=False)
     assert fakes.calls == [] and result == "stale"
+
+
+# ---- nâng cấp ----
+
+def fails_for(version, message="hỏng"):
+    return lambda v: broken(message) if v == version else None
+
+
+async def upgrade(env, **kw):
+    return await run(env, UpgradeInstance, "upgrade", status="upgrading", args={"target": "new"}, **kw)
+
+
+async def test_upgrade_happy_path(env):
+    fakes, result = await upgrade(env)
+    assert fakes.calls == ["backup:nang-cap", "create:new", "version:new", "finish:running"]
+    assert fakes.finished == ("running", None) and fakes.changes == {"bundle_version": "new"} and result == "upgraded"
+
+
+async def test_upgrade_backup_failure_touches_nothing(env):
+    fakes, result = await upgrade(env, fail={"backup": broken("đầy ổ đĩa")})
+    assert fakes.calls == ["backup:nang-cap", "finish:running"] and result == "skipped"
+    assert fakes.finished[1] == "Chưa nâng cấp vì không sao lưu được. đầy ổ đĩa" and fakes.changes == {}
+
+
+@pytest.mark.parametrize("step", ["create", "version"])
+async def test_rollback_order(env, step):
+    fakes, result = await upgrade(env, fail={step: fails_for("new", "api thoát mã 1")})
+    tried = ["create:new"] if step == "create" else ["create:new", "version:new"]
+    assert fakes.calls == ["backup:nang-cap", *tried, "create:old", "version:old", "finish:running"]
+    assert fakes.finished == ("running", "Nâng lên new không được, đã lùi về old. api thoát mã 1")
+    assert fakes.changes == {} and result == "rolled_back"
+
+
+async def test_broken_version_is_not_tried_again(env):
+    """Lệnh của driver báo hỏng thì lùi ngay, không dựng đi dựng lại bản hỏng trong lúc khách chờ."""
+    fakes, _ = await upgrade(env, fail={"create": lambda v: ApplicationError("hỏng", type="DriverError")
+                                        if v == "new" else None})
+    assert fakes.calls.count("create:new") == 1
+
+
+async def test_rollback_failure_names_backup(env):
+    fakes, result = await upgrade(env, fail={"create": broken("x" * 900)})
+    status, reason = fakes.finished
+    assert status == result == "error" and "20261227T100000Z-nang-cap.sql.gz" in reason and len(reason) == 500
+
+
+# ---- nâng cấp cả nhóm ----
+
+async def fleet(env, slugs, **kw):
+    fakes = Fakes(status="upgrading", args={"target": "new"}, **kw)
+    async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[UpgradeFleet, UpgradeInstance],
+                      activities=fakes.all()):
+        result = await env.client.execute_workflow(UpgradeFleet.run, args=[slugs, "new"],
+                                                   id=f"fleet-{uuid.uuid4()}", task_queue=TASK_QUEUE)
+    return fakes, result
+
+
+async def test_fleet_stops_after_first_failure(env):
+    slugs = [f"{x}-{uuid.uuid4().hex[:6]}" for x in "abcd"]
+    fakes, result = await fleet(env, slugs, fail={"backup": lambda i, label: broken() if i == f"id-{slugs[1]}" else None})
+    assert result == {"upgraded": slugs[:1], "passed_over": [], "stopped_at": slugs[1], "result": "skipped",
+                      "untouched": slugs[2:]}
+    assert fakes.notes == [("fleet.stopped", {**result, "target": "new"})]
+    assert fakes.begun == slugs[:2]
+
+
+async def test_fleet_passes_over_an_instance_that_is_no_longer_ready(env):
+    """Khách vừa tạm dừng một bản trong lúc cả nhóm đang nâng: đi tiếp, không coi là hỏng."""
+    slugs = [f"{x}-{uuid.uuid4().hex[:6]}" for x in "abc"]
+    fakes, result = await fleet(env, slugs, not_ready={slugs[1]})
+    assert result["upgraded"] == [slugs[0], slugs[2]] and result["passed_over"] == [slugs[1]]
+    assert result["stopped_at"] is None and fakes.notes[0][0] == "fleet.finished"

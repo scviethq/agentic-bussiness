@@ -58,13 +58,15 @@ class FakeInstanceHttp:
         self.instance_id = instance_id
         self.readable = ["1.2", "1.3"]
         self.release_status = 200
+        self.bundle_version = "0.1.0"
         self.received: list[dict] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/health":
             return httpx.Response(200, json={"status": "ok", "instance_id": self.instance_id,
                                              "business_name": "x", "release_version": None,
-                                             "blueprint_versions": self.readable})
+                                             "blueprint_versions": self.readable,
+                                             "bundle_version": self.bundle_version})
         if request.url.path == "/internal/release":
             body = json.loads(request.content)
             self.received.append(body)
@@ -183,6 +185,57 @@ def test_wait_healthy_checks_instance_id(acts, published, remote):
         acts.wait_healthy(published)
 
 
+def test_create_instance_at_another_version(acts, published, driver):
+    acts.reserve_endpoint(published)
+    ActivityEnvironment().run(acts.create_instance, published, "0.2.0")
+    assert driver.specs[0].bundle_version == "0.2.0"
+
+
+@pytest.mark.parametrize("wrong", [{"bundle_version": "0.1.0"}, {"instance_id": "khac"}])
+def test_wait_version_waits_for_the_right_software(acts, published, remote, wrong):
+    acts.reserve_endpoint(published)
+    remote.bundle_version = "0.2.0"
+    acts.wait_version(published, "0.2.0")
+    for k, v in wrong.items():
+        setattr(remote, k, v)
+    with pytest.raises(RuntimeError):
+        acts.wait_version(published, "0.2.0")
+
+
+def test_wait_version_refuses_software_that_cannot_read_the_release(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.bundle_version, remote.readable = "0.2.0", ["1.2"]
+    with pytest.raises(ApplicationError, match="schema") as e:
+        acts.wait_version(published, "0.2.0")
+    assert e.value.non_retryable
+
+
+def set_columns(session, **columns):
+    session.execute(sa.text("UPDATE registry.instance SET " + ", ".join(f"{k} = :{k}" for k in columns)), columns)
+    session.commit()
+
+
+def test_begin_upgrade_takes_the_instance_once(acts, published, session):
+    set_columns(session, status="running", operation=None)
+    assert acts.begin_upgrade("duc-anh", "0.2.0") == published
+    assert acts.begin_upgrade("duc-anh", "0.2.0") == published  # activity chạy lại sau khi mất câu trả lời
+    row = session.execute(sa.text("SELECT status, operation, operation_args FROM registry.instance")).one()
+    assert tuple(row) == ("upgrading", "upgrade", {"target": "0.2.0"})
+
+
+@pytest.mark.parametrize("columns", [{"status": "paused", "operation": None}, {"status": "running", "operation": "pause"},
+                                     {"status": "running", "operation": None, "bundle_version": "0.2.0"}])
+def test_begin_upgrade_passes_over(acts, published, session, columns):
+    set_columns(session, **columns)
+    assert acts.begin_upgrade("duc-anh", "0.2.0") is None
+
+
+def test_note_writes_audit(acts, published, session):
+    acts.note("fleet.stopped", {"stopped_at": "duc-anh"})
+    assert session.execute(sa.text("SELECT action, data FROM audit.entry ORDER BY id DESC LIMIT 1")).one() == (
+        "fleet.stopped", {"stopped_at": "duc-anh"})
+
+
 def test_push_release_signs_once_and_reuses_signature(acts, published, remote, settings, session):
     acts.reserve_endpoint(published)
     assert acts.push_release(published) == 1
@@ -227,6 +280,16 @@ def test_push_release_http_errors(acts, published, remote, status, retryable):
     with pytest.raises(Exception) as e:
         acts.push_release(published)
     assert (isinstance(e.value, ApplicationError) and e.value.non_retryable) is (not retryable)
+
+
+def test_later_rejection_does_not_hide_that_it_ran(acts, published, remote, session):
+    """"Thử lại" dựa vào đây để biết bản chạy đã có dữ liệu hay chưa."""
+    acts.reserve_endpoint(published)
+    acts.push_release(published)
+    remote.release_status = 409
+    with pytest.raises(ApplicationError):
+        acts.push_release(published)
+    assert session.execute(sa.text("SELECT result FROM design.deployment")).scalar_one() == "accepted v1"
 
 
 def test_unknown_instance_is_non_retryable(acts):

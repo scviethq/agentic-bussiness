@@ -1,0 +1,80 @@
+import json
+import os
+import secrets
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+import sqlalchemy as sa
+from release_signing import generate_keypair
+
+from control.db import run_migrations
+
+from .harness import PORTS, Process, accepts, clean_up, docker, free_port, leftovers, wait_until
+
+ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@localhost:55433/postgres")
+
+
+@pytest.fixture(scope="session")
+def env(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("e2e")
+    clean_up(tmp / "instances")
+    db_name = f"test_e2e_{uuid.uuid4().hex[:12]}"
+    admin = sa.create_engine(ADMIN_URL, isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(sa.text(f'CREATE DATABASE "{db_name}"'))
+    temporal = None
+    try:
+        url = ADMIN_URL.rsplit("/", 1)[0] + f"/{db_name}"
+        run_migrations(url)
+        temporal = docker("run", "-d", "--rm", "-p", "127.0.0.1:0:7233", "temporalio/temporal:1.10.2",
+                          "server", "start-dev", "--ip", "0.0.0.0")
+        address = docker("port", temporal, "7233").splitlines()[0]
+        wait_until(lambda: "SERVING" in docker("exec", temporal, "temporal", "operator", "cluster", "health",
+                                               check=False), timeout=60)
+        private, public = generate_keypair()
+        yield {**os.environ, "DATABASE_URL": url, "TEMPORAL_ADDRESS": address,
+               "CONTROL_ADMIN_TOKEN": secrets.token_urlsafe(16), "BOOTSTRAP_ADMIN_EMAIL": "admin@example.vn",
+               "SIGNING_PRIVATE_KEY": private, "SIGNING_PUBLIC_KEYS": public, "RUNTIME_DIR": str(tmp / "instances"),
+               "PORT_RANGE": json.dumps(PORTS), "BUNDLE_VERSION": "test", "LOG_DIR": str(tmp)}
+    finally:
+        clean_up(tmp / "instances")
+        if temporal:
+            docker("rm", "-fv", temporal, check=False)
+        with admin.connect() as c:
+            c.execute(sa.text(f'DROP DATABASE "{db_name}" WITH (FORCE)'))
+        admin.dispose()
+    assert leftovers() == []
+    assert [p for p in range(PORTS[0], PORTS[1] + 1) if accepts(p)] == []
+
+
+@pytest.fixture
+def control(env):
+    port = free_port()
+    p = Process(["uvicorn", "--factory", "control.api:build_app", "--port", str(port)], dict(env),
+                Path(env["LOG_DIR"], "api.log"))
+    p.http = httpx.Client(base_url=f"http://127.0.0.1:{port}/api", timeout=40,
+                          headers={"Authorization": f"Bearer {env['CONTROL_ADMIN_TOKEN']}"})
+
+    def ship(version: str) -> None:
+        """Trung tâm khởi động lại với phiên bản bản chạy mới."""
+        p.kill()
+        p.env["BUNDLE_VERSION"] = version
+        p.restart()
+        wait_until(lambda: accepts(port), timeout=30, every=0.2)
+
+    p.ship = ship
+    try:
+        wait_until(lambda: accepts(port), timeout=30, every=0.2)
+        yield p
+    finally:
+        p.kill()
+        p.http.close()
+
+
+@pytest.fixture
+def worker(env):
+    p = Process(["control.worker"], env, Path(env["LOG_DIR"], "worker.log"))
+    yield p
+    p.kill()
