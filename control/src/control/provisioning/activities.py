@@ -1,5 +1,6 @@
 """Các bước cấp phát. Tham số chỉ là id; bí mật không bao giờ đi qua đây."""
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import datetime
 from uuid import UUID
 
@@ -22,6 +23,14 @@ CHANGEABLE = {"bundle_version", "removed_at", "purged_at"}
 
 def project_name(slug: str, environment: str) -> str:
     return f"biz-{slug}-{environment}"
+
+
+@contextmanager
+def driver_errors():
+    try:
+        yield
+    except DriverError as e:
+        raise ApplicationError(e.reason, type=type(e).__name__) from e
 
 
 class ProvisionActivities:
@@ -86,10 +95,25 @@ class ProvisionActivities:
                 release_public_keys=tuple(self.settings.signing_public_keys),
                 image_prefix=server.image_prefix,
             )
-        try:
+        with driver_errors():
             driver.create(spec, beat=activity.heartbeat)
-        except DriverError as e:
-            raise ApplicationError(e.reason, type="DriverError") from e
+
+    def _target(self, instance_id: str) -> tuple[DeployDriver, str]:
+        with self.session_factory() as s:
+            inst, business = self._load(s, instance_id)
+            return self._driver(s, inst)[0], project_name(business.slug, inst.environment)
+
+    @activity.defn
+    def backup_instance(self, instance_id: str, label: str) -> str:
+        driver, project = self._target(instance_id)
+        with driver_errors():
+            return driver.backup(project, label, beat=activity.heartbeat)
+
+    @activity.defn
+    def stop_instance(self, instance_id: str) -> None:
+        driver, project = self._target(instance_id)
+        with driver_errors():
+            driver.stop(project, beat=activity.heartbeat)
 
     @activity.defn
     def wait_healthy(self, instance_id: str) -> None:
@@ -157,4 +181,4 @@ class ProvisionActivities:
 
     def all(self) -> list:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
-                self.finish_operation]
+                self.backup_instance, self.stop_instance, self.finish_operation]

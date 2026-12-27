@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import audit, catalog
+from control import audit, catalog, lifecycle_api
 from control.api_common import (
     Actor,
     BusinessOut,
@@ -247,6 +247,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
     app = FastAPI(title="Control plane", lifespan=lifespan)
     app.add_exception_handler(RequestValidationError, invalid_input)
     app.include_router(router)
+    app.include_router(lifecycle_api.router)
     return app
 
 

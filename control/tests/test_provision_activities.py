@@ -21,6 +21,8 @@ class FakeDriver:
         self.state = "missing"
         self.held_port: int | None = None
         self.beats_per_create = 2
+        self.done: list[tuple] = []
+        self.error: Exception | None = None
 
     def create(self, spec, beat=lambda: None):
         self.specs.append(spec)
@@ -35,8 +37,18 @@ class FakeDriver:
     def holds_port(self, project, port):
         return port == self.held_port
 
-    def destroy(self, project, *, remove_data):
-        pass
+    def _record(self, beat, *call):
+        beat()
+        self.done.append(call)
+        if self.error:
+            raise self.error
+
+    def backup(self, project, label, beat=lambda: None):
+        self._record(beat, "backup", project, label)
+        return f"20261227T100000Z-{label}.sql.gz"
+
+    def stop(self, project, beat=lambda: None):
+        self._record(beat, "stop", project)
 
 
 class FakeInstanceHttp:
@@ -115,6 +127,32 @@ def test_reserve_endpoint_keeps_port_held_by_this_instance(acts, published, driv
         own_web.bind(("127.0.0.1", port))
         own_web.listen()
         assert acts.reserve_endpoint(published) == first
+
+
+def test_resume_gets_new_port_when_taken(acts, published, session):  # Điểm soát 6
+    first = acts.reserve_endpoint(published)
+    session.execute(sa.text("UPDATE registry.instance SET status = 'provisioning', operation = 'resume'"))
+    session.commit()
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", int(first.rsplit(":", 1)[1])))
+        other.listen()
+        second = acts.reserve_endpoint(published)
+    assert second != first and instance_row(session, published).url == second
+
+
+@pytest.mark.parametrize("step,args,call,result", [
+    ("backup_instance", ("tam-dung",), ("backup", "biz-duc-anh-live", "tam-dung"), "20261227T100000Z-tam-dung.sql.gz"),
+    ("stop_instance", (), ("stop", "biz-duc-anh-live"), None),
+])
+def test_driver_steps_beat_and_report_reason(acts, published, driver, step, args, call, result):
+    beats = []
+    env = ActivityEnvironment()
+    env.on_heartbeat = lambda *d: beats.append(d)
+    assert env.run(getattr(acts, step), published, *args) == result
+    assert driver.done == [call] and beats
+    driver.error = DriverError("đầy ổ đĩa")
+    with pytest.raises(ApplicationError, match="đầy ổ đĩa"):
+        env.run(getattr(acts, step), published, *args)
 
 
 def test_create_instance_builds_spec_without_secrets(acts, published, driver, settings, session):

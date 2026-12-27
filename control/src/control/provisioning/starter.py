@@ -5,9 +5,14 @@ from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
+from control.provisioning.lifecycle import PauseInstance
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 
-WORKFLOWS: dict[str, type] = {"provision": ProvisionInstance, "resume": ProvisionInstance}
+WORKFLOWS: dict[str, type] = {
+    "provision": ProvisionInstance,
+    "resume": ProvisionInstance,
+    "pause": PauseInstance,
+}
 
 
 class AlreadyRunning(Exception):

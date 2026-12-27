@@ -45,10 +45,20 @@ class Fakes:
             fakes._step("push", "push")
             return 1
 
+        @activity.defn(name="backup_instance")
+        async def backup_instance(instance_id: str, label: str) -> str:
+            fakes._step("backup", f"backup:{label}")
+            return f"20261227T100000Z-{label}.sql.gz"
+
+        @activity.defn(name="stop_instance")
+        async def stop_instance(instance_id: str) -> None:
+            fakes._step("stop", "stop")
+
         @activity.defn(name="finish_operation")
         async def finish_operation(instance_id: str, operation: str, status: str, reason: str | None,
                                    changes: dict) -> None:
             fakes.calls.append(f"finish:{status}")
             fakes.finished, fakes.changes = (status, reason), changes
 
-        return [load_operation, reserve_endpoint, create_instance, wait_healthy, push_release, finish_operation]
+        return [load_operation, reserve_endpoint, create_instance, wait_healthy, push_release,
+                backup_instance, stop_instance, finish_operation]
