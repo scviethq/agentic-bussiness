@@ -37,6 +37,14 @@ def running(control, name: str) -> str:
     return slug
 
 
+def pause_the_rest(control) -> None:
+    """Nâng cả nhóm lấy mọi bản đang chạy, kể cả bản do bài khác trên cùng luồng để lại."""
+    for b in control.http.get("/businesses").json():
+        if (b["instance"] or {}).get("status") == "running":
+            press(control, b["slug"], "pause")
+            wait_idle(control, b["slug"])
+
+
 def started_at(slug: str) -> dict[str, str]:
     return {s: docker("inspect", "-f", "{{.State.StartedAt}}", container(project(slug), s))
             for s in ("db", "api", "web", "backup")}
@@ -48,6 +56,7 @@ def migration(slug: str) -> str:
 
 @pytest.mark.xdist_group("e2e-upgrade")
 def test_broken_upgrade_rolls_back_and_neighbour_untouched(control, worker, next_images):  # Điểm soát 1
+    pause_the_rest(control)
     a, b = create_and_publish(control, "up-a"), create_and_publish(control, "up-b")
     assert [wait_idle(control, s)["status"] for s in (a, b)] == ["running", "running"]
     psql(project(a), "CREATE TABLE don_hang (x int); INSERT INTO don_hang VALUES (7)")
