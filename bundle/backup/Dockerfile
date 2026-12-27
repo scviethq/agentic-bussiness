@@ -1,3 +1,3 @@
 FROM postgres:17-alpine
-COPY --chmod=755 backup.sh /usr/local/bin/
+COPY --chmod=755 backup.sh restore.sh /usr/local/bin/
 ENTRYPOINT ["backup.sh"]

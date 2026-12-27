@@ -10,10 +10,13 @@ import uuid
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 import pytest
 
 from control.drivers.base import DriverError, InstanceSpec
 from control.drivers.local_compose import LocalComposeDriver, env_quote
+
+from .driver_contract import DriverContract
 
 REPO = Path(__file__).resolve().parents[2]
 BUNDLE = REPO / "bundle"
@@ -71,6 +74,32 @@ def spec(driver):
     s = make_spec()
     yield s
     driver.destroy(s.project, remove_data=True)
+
+
+class LocalProbe:
+    def __init__(self, spec):
+        self.spec = spec
+
+    def sql(self, query: str) -> str:
+        return psql(self.spec.project, query)
+
+    def backup_sh(self, script: str) -> str:
+        (cid,) = containers(self.spec.project, "backup")
+        return subprocess.run(["docker", "exec", cid, "sh", "-c", script], capture_output=True, text=True,
+                              check=True).stdout
+
+    def health(self) -> dict:
+        return httpx.get(f"http://127.0.0.1:{self.spec.port}/api/health", timeout=10).json()
+
+
+@pytest.fixture
+def probe(spec):
+    return LocalProbe(spec)
+
+
+@pytest.mark.docker
+class TestContract(DriverContract):
+    pass
 
 
 class SlowDriver(LocalComposeDriver):

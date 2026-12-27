@@ -1,5 +1,6 @@
 """Chạy backup.sh thật trong đúng image của dịch vụ backup, thay pg_dump bằng bản luôn hỏng."""
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -36,3 +37,39 @@ def test_backup_now_reports_failure():
     r = run_in_container('backup.sh now; echo "ma=$?"; ls -A /backups | wc -l')
     code, count = r.stdout.splitlines()
     assert code != "ma=0" and int(count) == 7
+
+
+def test_labelled_backups_do_not_push_out_daily_ones():
+    r = run_in_container(r"""
+printf '#!/bin/sh\necho x\n' > /fake/pg_dump
+for d in 1 2 3 4 5; do echo x | gzip > /backups/2026111${d}T000000Z-nang-cap.sql.gz; done
+echo x | gzip > /backups/20261111T000000Z-go.sql.gz
+backup.sh now nang-cap >/dev/null
+backup.sh now >/dev/null
+backup.sh list | cut -f1 | sed 's/^[0-9]*T[0-9]*Z//' | sort | uniq -c | awk '{print $1, $2}'
+backup.sh list | head -1 | cut -f2""")
+    *groups, size = r.stdout.splitlines()
+    assert groups == ["1 -go.sql.gz", "3 -nang-cap.sql.gz", "7 .sql.gz"], r.stderr
+    assert int(size) > 0
+
+
+@pytest.mark.parametrize("label", ["../x", "Hoa", "a b", "-x"])
+def test_bad_label_refused(label):
+    r = run_in_container(f"backup.sh now '{label}'; echo $?; ls -A /backups | wc -l")
+    code, count = r.stdout.split()
+    assert code == "2" and int(count) == 7
+
+
+def test_loop_stops_at_once_when_asked():
+    """Mọi thao tác tạm dừng, gỡ đều phải chờ dịch vụ này tắt. Chạy thật dưới dạng tiến trình số 1."""
+    cid = subprocess.run(["docker", "run", "-d", "--rm", "-v", f"{SCRIPT}:/usr/local/bin/backup.sh:ro",
+                          "--entrypoint", "backup.sh", "-e", "PGHOST=127.0.0.1", "postgres:17-alpine"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    time.sleep(1)
+    begin = time.monotonic()
+    subprocess.run(["docker", "stop", "-t", "9", cid], capture_output=True, check=True)
+    assert time.monotonic() - begin < 5
+
+
+def test_unknown_command_refused():
+    assert run_in_container("backup.sh lits; echo $?").stdout.strip() == "2"

@@ -18,11 +18,24 @@ class InstanceSpec:
 
 
 class DriverError(Exception):
-    """Lệnh triển khai thất bại. reason: tối đa 500 ký tự cuối của đầu ra lỗi."""
+    """Lệnh triển khai thất bại. reason: tối đa 500 ký tự cuối của đầu ra lỗi. code: mã thoát của lệnh, nếu có."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, code: int | None = None):
         super().__init__(reason)
         self.reason = reason
+        self.code = code
+
+
+class RestoreRefused(DriverError):
+    """Không khôi phục được và CSDL hiện tại chưa bị đụng."""
+
+
+@dataclass(frozen=True)
+class BackupInfo:
+    """Tên file mang luôn thời điểm và nhãn: <yyyymmddTHHMMSSZ>[-<nhãn>].sql.gz"""
+
+    name: str
+    size: int
 
 
 class DeployDriver(Protocol):
@@ -36,4 +49,20 @@ class DeployDriver(Protocol):
         """Port này có đang do chính bản chạy của project mở không."""
         ...
 
-    def destroy(self, project: str, *, remove_data: bool) -> None: ...
+    def stop(self, project: str, beat: Callable[[], None] = lambda: None) -> None:
+        """Dừng bản chạy, giữ dữ liệu và bí mật. create() chạy lại được."""
+        ...
+
+    def destroy(self, project: str, *, remove_data: bool, beat: Callable[[], None] = lambda: None) -> None: ...
+
+    def backup(self, project: str, label: str, beat: Callable[[], None] = lambda: None) -> str:
+        """Sao lưu ngay, trả tên file."""
+        ...
+
+    def list_backups(self, project: str) -> list[BackupInfo]:
+        """Mới nhất trước."""
+        ...
+
+    def restore(self, project: str, name: str, beat: Callable[[], None] = lambda: None) -> None:
+        """Thay CSDL bằng bản sao lưu. raise RestoreRefused khi CSDL hiện tại chưa bị đụng."""
+        ...

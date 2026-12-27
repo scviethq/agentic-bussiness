@@ -70,6 +70,7 @@ services:
       PGUSER: app
       PGDATABASE: app
       PGPASSWORD: ${DB_PASSWORD:?}
+      INSTANCE_ID: ${INSTANCE_ID:?}
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
     volumes:
       - backups:/backups

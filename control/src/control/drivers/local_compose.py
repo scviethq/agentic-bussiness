@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from control.drivers.base import DriverError, InstanceSpec, Status
+from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status
 
 REASON_CHARS = 500
 ONE_SHOT_SERVICES = {"migrate"}
@@ -108,18 +108,32 @@ class LocalComposeDriver:
                 beat()
                 time.sleep(1)
 
-    def _run(self, cmd: list[str], lock_fd: int, beat: Callable[[], None]) -> None:
-        """Chạy lệnh, cho nó thừa hưởng khóa; đầu ra ghi vào file tạm để không nghẽn pipe."""
-        with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as out:
-            proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+    def _run(self, cmd: list[str], lock_fd: int, beat: Callable[[], None]) -> str:
+        """Chạy lệnh, cho nó thừa hưởng khóa, trả stdout; đầu ra ghi vào file tạm để không nghẽn pipe."""
+        with (tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as out,
+              tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err):
+            proc = subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL,
                                     pass_fds=(lock_fd,), cwd=self.bundle_dir)
             beat()
             while proc.poll() is None:
                 time.sleep(1)
                 beat()
+            out.seek(0)
+            err.seek(0)
+            text = out.read()
             if proc.returncode != 0:
-                out.seek(0)
-                raise DriverError(_tail(out.read()) or f"Lệnh thoát với mã {proc.returncode}")
+                raise DriverError(_tail(err.read()) or _tail(text) or f"Lệnh thoát với mã {proc.returncode}",
+                                  proc.returncode)
+            return text
+
+    def _locked(self, project: str, args: list[str], beat: Callable[[], None]) -> str:
+        """Chạy "docker compose <args>" trên dự án, giữ khóa của dự án."""
+        lock_fd = self._acquire_lock(project, beat)
+        try:
+            env_path = self._env_path(project)
+            return self._run([*self._compose(project, env_path if env_path.exists() else None), *args], lock_fd, beat)
+        finally:
+            os.close(lock_fd)
 
     def _compose(self, project: str, env_path: Path | None) -> list[str]:
         cmd = ["docker", "compose", "-p", project]
@@ -177,15 +191,32 @@ class LocalComposeDriver:
             return "unhealthy"
         return "stopped"
 
-    def destroy(self, project: str, *, remove_data: bool) -> None:
-        lock_fd = self._acquire_lock(project, lambda: None)
+    def stop(self, project: str, beat: Callable[[], None] = lambda: None) -> None:
+        self._locked(project, ["stop"], beat)
+
+    def backup(self, project: str, label: str, beat: Callable[[], None] = lambda: None) -> str:
+        out = self._locked(project, ["exec", "-T", "backup", "backup.sh", "now", label], beat)
+        return out.strip().rsplit("/", 1)[-1]
+
+    def list_backups(self, project: str) -> list[BackupInfo]:
+        # Không giữ khóa: chỉ đọc, và phải xem được trong lúc một thao tác khác đang chạy.
+        env_path = self._env_path(project)
+        r = subprocess.run([*self._compose(project, env_path if env_path.exists() else None),
+                            "exec", "-T", "backup", "backup.sh", "list"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise DriverError(_tail(r.stderr) or "Không đọc được danh sách sao lưu", r.returncode)
+        rows = (line.split("\t") for line in r.stdout.splitlines())
+        return [BackupInfo(name, int(size)) for name, size in rows]
+
+    def restore(self, project: str, name: str, beat: Callable[[], None] = lambda: None) -> None:
         try:
-            env_path = self._env_path(project)
-            cmd = [*self._compose(project, env_path if env_path.exists() else None), "down", "--remove-orphans"]
-            if remove_data:
-                cmd.append("-v")
-            self._run(cmd, lock_fd, lambda: None)
-        finally:
-            os.close(lock_fd)
+            self._locked(project, ["exec", "-T", "backup", "restore.sh", name], beat)
+        except DriverError as e:
+            if e.code == 2:
+                raise RestoreRefused(e.reason, e.code) from e
+            raise
+
+    def destroy(self, project: str, *, remove_data: bool, beat: Callable[[], None] = lambda: None) -> None:
+        self._locked(project, ["down", "--remove-orphans", *(["-v"] if remove_data else [])], beat)
         if remove_data:
             shutil.rmtree(self._project_dir(project), ignore_errors=True)
