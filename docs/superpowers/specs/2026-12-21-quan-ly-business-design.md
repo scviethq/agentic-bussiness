@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Ngày | 21/12/2026, sửa 26/12/2026 |
+| Ngày | 21/12/2026, sửa 27/12/2026 |
 | Phạm vi | Lát 0: trung tâm quản lý, cấp phát bản chạy. Các phần khác xem [thiết kế chi tiết](../../../thiet-ke-chi-tiet.md) |
-| Trạng thái | Đã chốt. Chưa có code |
+| Trạng thái | Đã chốt. Lát 0a xong ngày 27/12/2026. Lát 0b đã có [kế hoạch](../plans/2026-12-27-lat-0b-van-hanh-va-coolify.md) |
 
 ## Context
 
@@ -99,7 +99,7 @@ Khảo sát 6 bước, canvas, quy tắc, workflow nghiệp vụ, agent, thanh t
 7. **`CoolifyDriver`.** Thử từng lời gọi API trên Coolify thật trước khi viết, vì mới xác nhận được `POST /services` qua tài liệu.
 8. **Nâng cấp, tạm dừng, gỡ, khôi phục.**
 
-Bước 4 đến 6 là lát 0a, làm được trên máy hiện tại. Bước 7 và 8 là lát 0b, vì từ lát 2a đã có dữ liệu thật của khách nên phải nâng cấp và khôi phục được trước đó. **Bước 7 cần bạn chuẩn bị:** một server Linux đã cài Coolify, một token API và một tên miền có bản ghi wildcard.
+Bước 4 đến 6 là lát 0a, đã xong ngày 27/12/2026. Bước 7 và 8 là lát 0b, vì từ lát 2a đã có dữ liệu thật của khách nên phải nâng cấp và khôi phục được trước đó. **Bước 7 cần bạn chuẩn bị:** một server Linux đã cài Coolify, một token API và một tên miền có bản ghi wildcard.
 
 ## Kiểm tra
 
