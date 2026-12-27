@@ -7,7 +7,15 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from control.provisioning.lifecycle import PauseInstance, PurgeInstance, RemoveInstance, UpgradeFleet, UpgradeInstance
+from control.provisioning.lifecycle import (
+    ListBackups,
+    PauseInstance,
+    PurgeInstance,
+    RemoveInstance,
+    RestoreInstance,
+    UpgradeFleet,
+    UpgradeInstance,
+)
 from control.provisioning.workflow import TASK_QUEUE
 
 from .workflow_fakes import Fakes
@@ -170,3 +178,53 @@ async def test_purge(env):
 async def test_purge_failure_is_not_marked_purged(env):
     fakes, _ = await run(env, PurgeInstance, "purge", status="removed", fail={"destroy": broken()})
     assert fakes.finished == ("removed", "Chưa xóa hẳn được. hỏng") and fakes.changes == {}
+
+
+# ---- khôi phục ----
+
+async def restore(env, status="running", **kw):
+    return await run(env, RestoreInstance, "restore", status=status, args={"backup": "x.sql.gz"}, **kw)
+
+
+async def test_restore_takes_safety_backup_first(env):
+    fakes, result = await restore(env)
+    assert fakes.calls == ["backup:khoi-phuc:keep=x.sql.gz", "restore:x.sql.gz", "create", "healthy", "push",
+                           "finish:running"]
+    assert fakes.finished == ("running", None) and result == "running"
+
+
+async def test_restore_running_stops_when_backup_fails(env):
+    fakes, _ = await restore(env, fail={"backup": broken("đầy ổ đĩa")})
+    assert fakes.finished == ("running", "Chưa khôi phục vì không sao lưu được. đầy ổ đĩa") and len(fakes.calls) == 2
+
+
+async def test_restore_error_goes_on_when_backup_fails(env):
+    fakes, _ = await restore(env, status="error", fail={"backup": broken()})
+    assert "restore:x.sql.gz" in fakes.calls and fakes.finished == ("running", None)
+
+
+@pytest.mark.parametrize("status", ["running", "error"])
+async def test_refused_restore_keeps_status_with_reason(env, status):
+    refused = ApplicationError("Không khôi phục: file bị cắt cụt", type="RestoreRefused")
+    fakes, _ = await restore(env, status=status, fail={"restore": refused})
+    assert fakes.finished == (status, "Không khôi phục: file bị cắt cụt")
+    assert fakes.calls.count("restore:x.sql.gz") == 1 and "create" not in fakes.calls
+
+
+@pytest.mark.parametrize("step", ["restore", "create", "healthy", "push"])
+async def test_restore_failure_after_the_swap_is_an_error(env, step):
+    fakes, _ = await restore(env, fail={step: broken("hỏng nặng")})
+    assert fakes.finished == ("error", "Khôi phục chưa xong. Bản sao lưu ngay trước đó: "
+                                       "20261227T100000Z-khoi-phuc.sql.gz. hỏng nặng")
+
+
+async def list_backups(env, **kw):
+    fakes = Fakes(**kw)
+    async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[ListBackups], activities=fakes.all()):
+        return await env.client.execute_workflow(ListBackups.run, "inst-1", id=f"b-{uuid.uuid4()}", task_queue=TASK_QUEUE)
+
+
+async def test_list_backups(env):
+    assert await list_backups(env) == {"backups": [{"name": "20261227T100000Z.sql.gz", "size": 5}], "problem": None}
+    assert await list_backups(env, fail={"list": broken("không có container")}) == {
+        "backups": [], "problem": "không có container"}

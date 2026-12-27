@@ -97,6 +97,13 @@ class FakeStarter:
             raise self._errors.pop()
         self.started.append((instance_id, operation))
 
+    backups: list[dict] = []
+
+    def list_backups(self, instance_id: str) -> list[dict]:
+        if self._always is not None:
+            raise self._always
+        return self.backups
+
     def start_fleet(self, slugs: list[str], target: str) -> None:
         if self._always is not None:
             raise self._always

@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from temporalio.client import Client
 
 from control.provisioning import reconcile
-from control.provisioning.starter import AlreadyRunning, TemporalStarter
+from control.provisioning.starter import AlreadyRunning, BackupsUnavailable, TemporalStarter
 
 PUBLISH = "/api/businesses/duc-anh/publish"
 RETRY = "/api/businesses/duc-anh/retry"
@@ -143,3 +143,11 @@ async def test_temporal_starter_allows_one_fleet_at_a_time():
             await asyncio.to_thread(starter.start_fleet, ["aaa"], "0.2.0")
     finally:
         await client.get_workflow_handle(starter.fleet_id).terminate("test xong")
+
+
+async def test_temporal_starter_gives_up_listing_when_no_worker_answers():
+    client = await Client.connect("localhost:7233")
+    starter = TemporalStarter(client, task_queue=f"khong-ai-nghe-{uuid.uuid4()}")
+    starter.LIST_TIMEOUT_SECONDS = 1
+    with pytest.raises(BackupsUnavailable):
+        await asyncio.to_thread(starter.list_backups, "inst-1")

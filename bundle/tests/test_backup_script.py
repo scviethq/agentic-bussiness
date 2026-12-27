@@ -73,3 +73,27 @@ def test_loop_stops_at_once_when_asked():
 
 def test_unknown_command_refused():
     assert run_in_container("backup.sh lits; echo $?").stdout.strip() == "2"
+
+
+def test_file_being_restored_is_not_rotated_away():
+    """Khôi phục sao lưu trước đã; bản sao lưu đó không được xóa mất chính file người dùng vừa chọn."""
+    r = run_in_container(r"""
+printf '#!/bin/sh\necho x\n' > /fake/pg_dump
+for d in 1 2 3; do echo x | gzip > /backups/2026111${d}T000000Z-khoi-phuc.sql.gz; done
+backup.sh now khoi-phuc 20261111T000000Z-khoi-phuc.sql.gz >/dev/null
+backup.sh list | cut -f1 | grep -c khoi-phuc
+ls /backups/20261111T000000Z-khoi-phuc.sql.gz""")
+    assert r.stdout.split() == ["4", "/backups/20261111T000000Z-khoi-phuc.sql.gz"], r.stderr
+
+
+def test_restarting_does_not_push_out_daily_backups():
+    """Nâng cấp, chạy lại đều khởi động lại dịch vụ này: bảy lần trong một ngày không được đẩy hết bản hằng ngày."""
+    r = run_in_container(r"""
+printf '#!/bin/sh\necho x\n' > /fake/pg_dump
+for i in 1 2 3; do timeout 1 backup.sh; sleep 0.2; done
+ls /backups | wc -l; ls /backups | grep -c 2026120""")
+    assert r.stdout.split() == ["7", "7"], r.stderr
+    r = run_in_container(r"""
+printf '#!/bin/sh\necho x\n' > /fake/pg_dump
+touch -d '2026-12-01 00:00:00' /backups/*; timeout 2 backup.sh; ls /backups | grep -vc 2026120""")
+    assert r.stdout.split()[-1] == "1", r.stderr  # đã quá hạn: sao lưu ngay

@@ -55,8 +55,9 @@ class DeployDriver(Protocol):
 
     def destroy(self, project: str, *, remove_data: bool, beat: Callable[[], None] = lambda: None) -> None: ...
 
-    def backup(self, project: str, label: str, beat: Callable[[], None] = lambda: None) -> str:
-        """Sao lưu ngay, trả tên file."""
+    def backup(self, project: str, label: str, beat: Callable[[], None] = lambda: None,
+               keep: str | None = None) -> str:
+        """Sao lưu ngay, trả tên file. keep: bản sao lưu cũ không được dọn đi trong lần này."""
         ...
 
     def list_backups(self, project: str) -> list[BackupInfo]:

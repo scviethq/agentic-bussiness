@@ -1,12 +1,13 @@
 """Các thao tác trên một bản chạy đã có. Mỗi đường vào chỉ nhận việc rồi trả 202; workflow làm phần còn lại."""
 import logging
+import re
 import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from control import audit
 from control.api_common import (
@@ -22,7 +23,7 @@ from control.api_common import (
 )
 from control.models import Business, Deployment, Instance
 from control.operations import begin_operation, lock_idle
-from control.provisioning.starter import AlreadyRunning
+from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +95,27 @@ class ConfirmIn(BaseModel):
     confirm_name: str
 
 
+BACKUP_NAME = re.compile(r"(\d{8}T\d{6}Z)(?:-([a-z]+(?:-[a-z]+)*))?\.sql\.gz")
+
+
+class RestoreIn(ConfirmIn):
+    backup: str
+
+    @field_validator("backup")
+    @classmethod
+    def _backup(cls, v: str) -> str:
+        if not BACKUP_NAME.fullmatch(v):
+            raise ValueError("Tên bản sao lưu không hợp lệ")
+        return v
+
+
+class BackupOut(BaseModel):
+    name: str
+    size: int
+    taken_at: datetime
+    label: str | None
+
+
 def same_name(a: str, b: str) -> bool:
     """Máy Mac có thể gửi chữ có dấu ở dạng tách rời (NFD): đưa về cùng một dạng rồi mới so."""
     return unicodedata.normalize("NFC", a).strip() == unicodedata.normalize("NFC", b).strip()
@@ -157,3 +179,28 @@ def purge(slug: str, body: ConfirmIn, session: SessionDep, actor: Actor, request
                                      "sau đó mới xóa hẳn được")
 
     return _begin(slug, "purge", session, actor, request, allowed={"removed"}, check=check)
+
+
+@router.get("/businesses/{slug}/backups")
+def list_backups(slug: str, session: SessionDep, request: Request) -> list[BackupOut]:
+    inst = live_instance(session, load_business(session, slug))
+    if inst.status not in {"running", "error"}:
+        raise HTTPException(503, "Bản chạy đang không chạy nên chưa đọc được danh sách sao lưu")
+    instance_id = str(inst.id)
+    session.close()  # đừng giữ kết nối CSDL trong lúc chờ worker
+    try:
+        found = request.app.state.starter.list_backups(instance_id)
+    except (BackupsUnavailable, ConnectionError) as e:
+        raise HTTPException(503, f"Chưa đọc được danh sách sao lưu. {e}") from e
+    out = []
+    for b in found:
+        if m := BACKUP_NAME.fullmatch(b["name"]):
+            taken_at = datetime.strptime(m[1], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+            out.append(BackupOut(name=b["name"], size=b["size"], taken_at=taken_at, label=m[2]))
+    return out
+
+
+@router.post("/businesses/{slug}/restore", status_code=202)
+def restore(slug: str, body: RestoreIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+    require_same_name(session, slug, body.confirm_name)
+    return _begin(slug, "restore", session, actor, request, allowed={"running", "error"}, args={"backup": body.backup})

@@ -267,7 +267,7 @@ class _TemporalUnavailable:
     def start(self, *args) -> None:
         raise ConnectionError("Chưa kết nối được Temporal")
 
-    start_fleet = start
+    start_fleet = list_backups = start
 
 
 def build_app() -> FastAPI:

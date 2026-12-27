@@ -10,7 +10,7 @@ from release_signing import SignedRelease, generate_keypair, verify
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
-from control.drivers.base import DriverError
+from control.drivers.base import BackupInfo, DriverError, RestoreRefused
 from control.provisioning.activities import ProvisionActivities
 
 
@@ -43,9 +43,15 @@ class FakeDriver:
         if self.error:
             raise self.error
 
-    def backup(self, project, label, beat=lambda: None):
-        self._record(beat, "backup", project, label)
+    def backup(self, project, label, beat=lambda: None, keep=None):
+        self._record(beat, "backup", project, label, keep)
         return f"20261227T100000Z-{label}.sql.gz"
+
+    def restore(self, project, name, beat=lambda: None):
+        self._record(beat, "restore", project, name)
+
+    def list_backups(self, project):
+        return [BackupInfo("20261227T100000Z.sql.gz", 5)]
 
     def stop(self, project, beat=lambda: None):
         self._record(beat, "stop", project)
@@ -146,7 +152,10 @@ def test_resume_gets_new_port_when_taken(acts, published, session):  # Điểm s
 
 
 @pytest.mark.parametrize("step,args,call,result", [
-    ("backup_instance", ("tam-dung",), ("backup", "biz-duc-anh-live", "tam-dung"), "20261227T100000Z-tam-dung.sql.gz"),
+    ("backup_instance", ("tam-dung",), ("backup", "biz-duc-anh-live", "tam-dung", None), "20261227T100000Z-tam-dung.sql.gz"),
+    ("backup_instance", ("khoi-phuc", "x.sql.gz"), ("backup", "biz-duc-anh-live", "khoi-phuc", "x.sql.gz"),
+     "20261227T100000Z-khoi-phuc.sql.gz"),
+    ("restore_instance", ("x.sql.gz",), ("restore", "biz-duc-anh-live", "x.sql.gz"), None),
     ("stop_instance", (), ("stop", "biz-duc-anh-live"), None),
     ("destroy_instance", (True,), ("destroy", "biz-duc-anh-live", True), None),
 ])
@@ -159,6 +168,17 @@ def test_driver_steps_beat_and_report_reason(acts, published, driver, step, args
     driver.error = DriverError("đầy ổ đĩa")
     with pytest.raises(ApplicationError, match="đầy ổ đĩa"):
         env.run(getattr(acts, step), published, *args)
+
+
+def test_refused_restore_is_told_apart(acts, published, driver):
+    driver.error = RestoreRefused("file bị cắt cụt", 2)
+    with pytest.raises(ApplicationError) as e:
+        ActivityEnvironment().run(acts.restore_instance, published, "x.sql.gz")
+    assert e.value.type == "RestoreRefused"
+
+
+def test_list_backups(acts, published):
+    assert acts.list_backups(published) == [{"name": "20261227T100000Z.sql.gz", "size": 5}]
 
 
 def test_create_instance_builds_spec_without_secrets(acts, published, driver, settings, session):

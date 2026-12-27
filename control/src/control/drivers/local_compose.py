@@ -203,8 +203,9 @@ class LocalComposeDriver:
     def stop(self, project: str, beat: Callable[[], None] = lambda: None) -> None:
         self._locked(project, ["stop"], beat)
 
-    def backup(self, project: str, label: str, beat: Callable[[], None] = lambda: None) -> str:
-        out = self._locked(project, ["exec", "-T", "backup", "backup.sh", "now", label], beat)
+    def backup(self, project: str, label: str, beat: Callable[[], None] = lambda: None,
+               keep: str | None = None) -> str:
+        out = self._locked(project, ["exec", "-T", "backup", "backup.sh", "now", label, *([keep] if keep else [])], beat)
         return out.strip().rsplit("/", 1)[-1]
 
     def list_backups(self, project: str) -> list[BackupInfo]:

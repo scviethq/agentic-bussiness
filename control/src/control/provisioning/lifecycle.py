@@ -10,14 +10,15 @@ from temporalio.exceptions import ActivityError, ChildWorkflowError, WorkflowAlr
 
 with workflow.unsafe.imports_passed_through():
     from control.provisioning.activities import ProvisionActivities
-    from control.provisioning.workflow import SHORT, create, finish, load, root_message
+    from control.provisioning.workflow import SHORT, create, finish, load, root_message, wait_and_push
 
 LONG = dict(start_to_close_timeout=timedelta(minutes=30), heartbeat_timeout=timedelta(seconds=30),
             retry_policy=RetryPolicy(maximum_attempts=3))
 
 
-async def backup(instance_id: str, label: str) -> str:
-    return await workflow.execute_activity_method(ProvisionActivities.backup_instance, args=[instance_id, label], **LONG)
+async def backup(instance_id: str, label: str, keep: str | None = None) -> str:
+    return await workflow.execute_activity_method(ProvisionActivities.backup_instance, args=[instance_id, label, keep],
+                                                  **LONG)
 
 
 async def status_after_failure(instance_id: str) -> str:
@@ -50,14 +51,15 @@ class PauseInstance:
         return await finish(instance_id, operation, "paused")
 
 
-async def backup_if_possible(instance_id: str, operation: str, label: str) -> None:
+async def backup_if_possible(instance_id: str, operation: str, label: str, keep: str | None = None) -> str | None:
     """Bản chạy đang lỗi có thể không sao lưu được nữa: ghi lại rồi đi tiếp."""
     try:
-        await backup(instance_id, label)
+        return await backup(instance_id, label, keep)
     except ActivityError as e:
         await workflow.execute_activity_method(
             ProvisionActivities.note,
             args=["instance.backup_failed", {"operation": operation, "reason": root_message(e)}, instance_id], **SHORT)
+        return None
 
 
 async def destroy(instance_id: str, *, remove_data: bool) -> None:
@@ -177,3 +179,49 @@ class UpgradeFleet:
             ProvisionActivities.note,
             args=["fleet.stopped" if stopped_at else "fleet.finished", {**outcome, "target": target}], **SHORT)
         return outcome
+
+
+@workflow.defn
+class RestoreInstance:
+    """Thay CSDL bằng một bản sao lưu, rồi đưa CSDL cũ đó lên đúng phiên bản phần mềm và bản phát hành đang dùng."""
+
+    @workflow.run
+    async def run(self, instance_id: str, operation: str) -> str:
+        before = await load(instance_id, operation)
+        if before is None:
+            return "stale"
+        status, name = before["status"], before["args"]["backup"]
+        if status == "error":
+            safety = await backup_if_possible(instance_id, operation, "khoi-phuc", keep=name)
+        else:
+            try:
+                safety = await backup(instance_id, "khoi-phuc", keep=name)
+            except ActivityError as e:
+                return await finish(instance_id, operation, status,
+                                    f"Chưa khôi phục vì không sao lưu được. {root_message(e)}")
+        try:
+            await workflow.execute_activity_method(
+                ProvisionActivities.restore_instance, args=[instance_id, name],
+                **{**LONG, "retry_policy": RetryPolicy(maximum_attempts=3, non_retryable_error_types=["RestoreRefused"])})
+            await create(instance_id)
+            await wait_and_push(instance_id)
+        except ActivityError as e:
+            if getattr(e.cause, "type", None) == "RestoreRefused":  # CSDL đang dùng chưa bị đụng tới
+                return await finish(instance_id, operation, status, root_message(e))
+            return await finish(instance_id, operation, "error",
+                                f"Khôi phục chưa xong. Bản sao lưu ngay trước đó: {safety or 'không có'}. "
+                                f"{root_message(e)}")
+        return await finish(instance_id, operation, "running")
+
+
+@workflow.defn
+class ListBackups:
+    @workflow.run
+    async def run(self, instance_id: str) -> dict:
+        try:
+            found = await workflow.execute_activity_method(
+                ProvisionActivities.list_backups, instance_id, start_to_close_timeout=timedelta(seconds=15),
+                retry_policy=RetryPolicy(maximum_attempts=2))
+        except ActivityError as e:
+            return {"backups": [], "problem": root_message(e)}
+        return {"backups": found, "problem": None}

@@ -1,6 +1,7 @@
 """Các bước cấp phát. Tham số chỉ là id; bí mật không bao giờ đi qua đây."""
 from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import datetime
 from uuid import UUID
 
@@ -107,10 +108,22 @@ class ProvisionActivities:
             return self._driver(s, inst)[0], project_name(business.slug, inst.environment)
 
     @activity.defn
-    def backup_instance(self, instance_id: str, label: str) -> str:
+    def backup_instance(self, instance_id: str, label: str, keep: str | None = None) -> str:
         driver, project = self._target(instance_id)
         with driver_errors():
-            return driver.backup(project, label, beat=activity.heartbeat)
+            return driver.backup(project, label, beat=activity.heartbeat, keep=keep)
+
+    @activity.defn
+    def restore_instance(self, instance_id: str, name: str) -> None:
+        driver, project = self._target(instance_id)
+        with driver_errors():
+            driver.restore(project, name, beat=activity.heartbeat)
+
+    @activity.defn
+    def list_backups(self, instance_id: str) -> list[dict]:
+        driver, project = self._target(instance_id)
+        with driver_errors():
+            return [asdict(b) for b in driver.list_backups(project)]
 
     @activity.defn
     def stop_instance(self, instance_id: str) -> None:
@@ -241,4 +254,4 @@ class ProvisionActivities:
     def all(self) -> list:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
                 self.backup_instance, self.stop_instance, self.destroy_instance, self.wait_version, self.begin_upgrade, self.note,
-                self.finish_operation]
+                self.restore_instance, self.list_backups, self.finish_operation]

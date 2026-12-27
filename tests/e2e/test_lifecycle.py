@@ -136,3 +136,27 @@ def test_removed_then_rebuilt_then_purged(control, worker, env):  # Điểm soá
     inst = wait_idle(control, slug)
     assert inst["purged_at"] and inst["status_reason"] is None
     assert docker("volume", "ls", "-q", *by_label) == "" and not Path(env["RUNTIME_DIR"], name).exists()
+
+
+@pytest.mark.xdist_group("e2e-restore")
+def test_restore_from_before_upgrade(control, worker, next_images):  # Điểm soát 9
+    slug = running(control, "restore")
+    name = project(slug)
+    psql(name, "CREATE TABLE don_hang (x int); INSERT INTO don_hang VALUES (7)")
+    control.ship("next")
+    press(control, slug, "upgrade")
+    assert wait_idle(control, slug)["bundle_version"] == "next"
+    psql(name, "UPDATE don_hang SET x = 8")
+
+    backups = control.http.get(f"/businesses/{slug}/backups").json()
+    (before,) = [b for b in backups if b["label"] == "nang-cap"]
+    assert before["size"] > 0
+    press(control, slug, "restore", backup=before["name"], confirm_name=f"Công ty {slug}")
+    inst = wait_idle(control, slug)
+    assert (inst["status"], inst["status_reason"]) == ("running", None)
+    assert psql(name, "SELECT x FROM don_hang") == "7"
+    assert migration(slug) == "0002_next"  # CSDL cũ đã được nâng lại
+    h = health(inst["url"])
+    assert (h["bundle_version"], h["release_version"], h["status"]) == ("next", 1, "ok")
+    labels = [b["label"] for b in control.http.get(f"/businesses/{slug}/backups").json()]
+    assert "khoi-phuc" in labels

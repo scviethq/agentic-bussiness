@@ -5,7 +5,7 @@ import pytest
 import sqlalchemy as sa
 
 from control.lifecycle_api import same_name
-from control.provisioning.starter import AlreadyRunning
+from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
 BASE = "/api/businesses/duc-anh"
 ALL = {"draft", "provisioning", "running", "upgrading", "paused", "removed", "error"}
@@ -247,3 +247,54 @@ def test_slug_of_removed_business_is_never_reused(client, removed, create_busine
     r = client.post("/api/businesses", json={"name": "Công ty khác", "slug": "duc-anh", "business_types": ["retail"],
                                              "modules": ["sales"]})
     assert r.status_code == 409
+
+
+# ---- bản sao lưu và khôi phục ----
+
+def test_list_backups(client, set_status, starter, instance_id):
+    set_status("running")
+    starter.backups = [{"name": "20261227T100000Z-nang-cap.sql.gz", "size": 2048},
+                       {"name": "20261226T190000Z.sql.gz", "size": 1024}]
+    r = client.get(f"{BASE}/backups")
+    assert r.status_code == 200 and r.json() == [
+        {"name": "20261227T100000Z-nang-cap.sql.gz", "size": 2048, "taken_at": "2026-12-27T10:00:00Z",
+         "label": "nang-cap"},
+        {"name": "20261226T190000Z.sql.gz", "size": 1024, "taken_at": "2026-12-26T19:00:00Z", "label": None}]
+
+
+@refused({"running", "error"})
+def test_list_backups_of_a_stopped_instance_503(client, set_status, starter, status):
+    set_status(status)
+    r = client.get(f"{BASE}/backups")
+    assert r.status_code == 503 and "không chạy" in r.json()["detail"]
+
+
+def test_list_backups_failure_503(client, set_status, starter):
+    set_status("running")
+    starter.fail_with(BackupsUnavailable("hết giờ"))
+    r = client.get(f"{BASE}/backups")
+    assert r.status_code == 503 and r.json()["detail"] == "Chưa đọc được danh sách sao lưu. hết giờ"
+
+
+RESTORE = {**NAME, "backup": "20261227T100000Z-nang-cap.sql.gz"}
+
+
+@pytest.mark.parametrize("status", ["running", "error"])
+def test_restore_starts_the_workflow(client, set_status, starter, instance_id, engine, status):
+    set_status(status)
+    r = client.post(f"{BASE}/restore", json=RESTORE)
+    assert r.status_code == 202 and r.json()["instance"]["status"] == status
+    assert starter.started == [(instance_id, "restore")]
+    assert columns(engine, "operation_args") == ({"backup": RESTORE["backup"]},)
+
+
+@pytest.mark.parametrize("body", [{"confirm_name": "khác"}, {"backup": "../x.sql.gz"}, {"backup": "a.sql.gz\n"}])
+def test_restore_bad_input_422(client, set_status, starter, body):
+    set_status("running")
+    assert client.post(f"{BASE}/restore", json={**RESTORE, **body}).status_code == 422 and starter.started == []
+
+
+@refused({"running", "error"})
+def test_restore_refused_409(client, set_status, starter, status):
+    set_status(status)
+    assert client.post(f"{BASE}/restore", json=RESTORE).status_code == 409 and starter.started == []

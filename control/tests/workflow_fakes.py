@@ -43,6 +43,15 @@ class Fakes:
         async def destroy_instance(instance_id: str, remove_data: bool) -> None:
             fakes._step("destroy", f"destroy:{'data' if remove_data else 'keep'}")
 
+        @activity.defn(name="restore_instance")
+        async def restore_instance(instance_id: str, name: str) -> None:
+            fakes._step("restore", f"restore:{name}")
+
+        @activity.defn(name="list_backups")
+        async def list_backups(instance_id: str) -> list[dict]:
+            fakes._step("list", "list")
+            return [{"name": "20261227T100000Z.sql.gz", "size": 5}]
+
         @activity.defn(name="wait_version")
         async def wait_version(instance_id: str, bundle_version: str) -> None:
             fakes._step("version", f"version:{bundle_version}", bundle_version)
@@ -68,8 +77,8 @@ class Fakes:
             return 1
 
         @activity.defn(name="backup_instance")
-        async def backup_instance(instance_id: str, label: str) -> str:
-            fakes._step("backup", f"backup:{label}", instance_id, label)
+        async def backup_instance(instance_id: str, label: str, keep: str | None = None) -> str:
+            fakes._step("backup", f"backup:{label}" + (f":keep={keep}" if keep else ""), instance_id, label)
             return f"20261227T100000Z-{label}.sql.gz"
 
         @activity.defn(name="stop_instance")
@@ -83,4 +92,5 @@ class Fakes:
             fakes.finished, fakes.changes = (status, reason), changes
 
         return [load_operation, reserve_endpoint, create_instance, wait_healthy, push_release,
-                backup_instance, stop_instance, destroy_instance, wait_version, begin_upgrade, note, finish_operation]
+                backup_instance, stop_instance, destroy_instance, wait_version, begin_upgrade, note,
+                restore_instance, list_backups, finish_operation]

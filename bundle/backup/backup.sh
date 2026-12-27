@@ -1,7 +1,7 @@
 #!/bin/sh
 # Sao lưu database của bản chạy vào /backups.
 #   backup.sh             chạy vòng lặp mỗi BACKUP_INTERVAL_SECONDS (mặc định 86400)
-#   backup.sh now [nhãn]  chạy một lần, in đường dẫn file ra stdout
+#   backup.sh now [nhãn] [file phải giữ]  chạy một lần, in đường dẫn file ra stdout
 #   backup.sh list        in "<tên>\t<số byte>", mới nhất trước
 # Tên file: <yyyymmddTHHMMSSZ>[-<nhãn>].sql.gz. Giữ 7 bản hằng ngày và 3 bản cho mỗi nhãn, đếm riêng,
 # để nâng cấp hay khôi phục nhiều lần không đẩy mất bản hằng ngày.
@@ -18,6 +18,7 @@ files() {
 
 run_once() {
     label="${1:-}"
+    protected="${2:-}"
     if [ -n "$label" ]; then keep=3; suffix="-$label"; else keep=7; suffix=""; fi
     out="$DIR/$(date -u +%Y%m%dT%H%M%SZ)$suffix.sql.gz"
     tmp="$out.part"
@@ -29,7 +30,7 @@ run_once() {
     fi
     mv "$tmp" "$out" || return 1
     files "$STAMP$suffix\.sql\.gz" | tail -n +$((keep + 1)) | while read -r old; do
-        rm -f "${DIR:?}/${old:?}"
+        if [ "$old" != "$protected" ]; then rm -f "${DIR:?}/${old:?}"; fi
     done
     echo "$out"
 }
@@ -41,7 +42,7 @@ case "${1:-loop}" in
             echo "Nhãn chỉ gồm chữ thường không dấu và dấu gạch: $label" >&2
             exit 2
         fi
-        run_once "$label"
+        run_once "$label" "${3:-}"
         ;;
     list)
         files "$STAMP(-[a-z]+)*\.sql\.gz" | while read -r f; do printf '%s\t%s\n' "$f" "$(stat -c %s "$DIR/$f")"; done
@@ -51,9 +52,16 @@ case "${1:-loop}" in
         trap 'exit 0' TERM INT
         pause() { sleep "$1" & wait $!; }
         until pg_isready -q; do pause 2; done
+        interval="${BACKUP_INTERVAL_SECONDS:-86400}"
+        # Mỗi lần nâng cấp hay chạy lại đều khởi động lại dịch vụ này: bản hằng ngày chưa tới hạn thì chờ tiếp.
+        newest=$(files "$STAMP\.sql\.gz" | head -n 1)
+        if [ -n "$newest" ]; then
+            age=$(($(date +%s) - $(stat -c %Y "$DIR/$newest")))
+            if [ "$age" -ge 0 ] && [ "$age" -lt "$interval" ]; then pause $((interval - age)); fi
+        fi
         while true; do
             run_once || echo "sao lưu thất bại" >&2
-            pause "${BACKUP_INTERVAL_SECONDS:-86400}"
+            pause "$interval"
         done
         ;;
     *)
