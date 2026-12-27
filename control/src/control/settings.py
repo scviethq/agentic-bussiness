@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     runtime_dir: Path = Path(".runtime/instances")
     port_range: tuple[int, int] = (20000, 20999)
     bundle_version: str = "0.1.0"
+    keep_removed_days: int = 30
 
     @field_validator("control_admin_token")
     @classmethod

@@ -50,6 +50,9 @@ class FakeDriver:
     def stop(self, project, beat=lambda: None):
         self._record(beat, "stop", project)
 
+    def destroy(self, project, *, remove_data, beat=lambda: None):
+        self._record(beat, "destroy", project, remove_data)
+
 
 class FakeInstanceHttp:
     """Đóng vai bản chạy: /api/health và /internal/release."""
@@ -145,6 +148,7 @@ def test_resume_gets_new_port_when_taken(acts, published, session):  # Điểm s
 @pytest.mark.parametrize("step,args,call,result", [
     ("backup_instance", ("tam-dung",), ("backup", "biz-duc-anh-live", "tam-dung"), "20261227T100000Z-tam-dung.sql.gz"),
     ("stop_instance", (), ("stop", "biz-duc-anh-live"), None),
+    ("destroy_instance", (True,), ("destroy", "biz-duc-anh-live", True), None),
 ])
 def test_driver_steps_beat_and_report_reason(acts, published, driver, step, args, call, result):
     beats = []

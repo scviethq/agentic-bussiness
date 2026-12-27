@@ -1,6 +1,10 @@
+import unicodedata
+from datetime import UTC, datetime, timedelta, timezone
+
 import pytest
 import sqlalchemy as sa
 
+from control.lifecycle_api import same_name
 from control.provisioning.starter import AlreadyRunning
 
 BASE = "/api/businesses/duc-anh"
@@ -126,3 +130,120 @@ def test_retry_version(client, engine, set_status, latest, starter, ever_ran, ve
             c.execute(sa.text("UPDATE design.deployment SET result = 'accepted v1'"))
     set_status("error")
     assert client.post(f"{BASE}/retry").json()["instance"]["bundle_version"] == version
+
+
+# ---- gỡ, dựng lại, xóa hẳn ----
+
+NAME = {"confirm_name": "Công ty Đức Anh"}
+
+
+def columns(engine, names):
+    with engine.connect() as c:
+        return tuple(c.execute(sa.text(f"SELECT {names} FROM registry.instance")).one())
+
+
+@pytest.fixture
+def removed(set_instance):
+    def make(days_ago):
+        set_instance(status="removed", removed_at=datetime.now(UTC) - timedelta(days=days_ago))
+
+    return make
+
+
+def test_confirm_name_accepts_nfd_and_spaces():  # Điểm soát 7
+    typed = unicodedata.normalize("NFD", "Công ty Đức Anh") + " "
+    assert typed != "Công ty Đức Anh" and same_name(typed, "Công ty Đức Anh")
+    assert not same_name("Công ty Duc Anh", "Công ty Đức Anh") and not same_name("", "Công ty Đức Anh")
+
+
+@pytest.mark.parametrize("status", ["running", "paused", "error"])
+def test_remove_starts_the_workflow(client, set_status, starter, instance_id, status):
+    set_status(status)
+    r = client.post(f"{BASE}/remove", json=NAME)
+    assert r.status_code == 202
+    assert (r.json()["instance"]["status"], r.json()["instance"]["operation"]) == (status, "remove")
+    assert starter.started == [(instance_id, "remove")]
+
+
+@pytest.mark.parametrize("path,status", [("remove", "running"), ("purge", "removed")])
+@pytest.mark.parametrize("body,code", [({"confirm_name": "Công ty khác"}, 422), ({}, 422)])
+def test_wrong_name_422(client, set_status, removed, starter, path, status, body, code):
+    removed(31) if status == "removed" else set_status(status)
+    r = client.post(f"{BASE}/{path}", json=body)
+    assert r.status_code == code and starter.started == []
+    if body:
+        assert r.json()["detail"] == "Tên gõ lại không khớp"
+
+
+def test_remove_draft_needs_no_workflow(client, business, starter, engine):
+    r = client.post(f"{BASE}/remove", json=NAME)
+    assert r.status_code == 202 and r.json()["instance"]["status"] == "removed" and starter.started == []
+    assert r.json()["instance"]["removed_at"] and columns(engine, "operation") == (None,)
+    # Chưa có bản phát hành: dựng lại là về bản nháp.
+    r = client.post(f"{BASE}/rebuild")
+    assert r.status_code == 202 and r.json()["instance"]["status"] == "draft" and starter.started == []
+    assert columns(engine, "removed_at, purged_at") == (None, None)
+
+
+def test_rebuild_published(client, business, removed, starter, instance_id, engine, latest):
+    client.post(f"{BASE}/publish")
+    starter.started.clear()
+    removed(14)
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE registry.instance SET operation = NULL, bundle_version = '0.1.0'"))
+    r = client.post(f"{BASE}/rebuild").json()["instance"]
+    assert (r["status"], r["operation"], r["removed_at"]) == ("provisioning", "provision", None)
+    assert r["bundle_version"] == "0.1.0"  # dữ liệu còn: giữ đúng phiên bản đã chạy, muốn mới hơn thì Nâng cấp
+    assert starter.started == [(instance_id, "provision")]
+
+
+def test_rebuild_after_purge_uses_latest(client, business, removed, engine, latest):
+    client.post(f"{BASE}/publish")
+    removed(40)
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE registry.instance SET operation = NULL, bundle_version = '0.1.0', purged_at = now()"))
+    r = client.post(f"{BASE}/rebuild").json()["instance"]
+    assert (r["bundle_version"], r["purged_at"]) == ("0.2.0", None)
+
+
+def test_purge_before_30_days_409(client, removed, starter, engine):
+    removed(29)
+    r = client.post(f"{BASE}/purge", json=NAME)
+    due = (columns(engine, "removed_at")[0] + timedelta(days=30)).astimezone(timezone(timedelta(hours=7)))
+    assert r.status_code == 409 and f"{due:%d/%m/%Y}" in r.json()["detail"] and starter.started == []
+    inst = client.get(BASE).json()["instance"]
+    assert datetime.fromisoformat(inst["purge_after"]) == due and inst["operation"] is None
+
+
+def test_purge_after_30_days(client, removed, starter, instance_id):
+    removed(31)
+    assert client.post(f"{BASE}/purge", json=NAME).status_code == 202
+    assert starter.started == [(instance_id, "purge")]
+
+
+def test_purge_twice_409(client, removed, set_instance, starter):
+    removed(31)
+    set_instance(purged_at=datetime.now(UTC))
+    r = client.post(f"{BASE}/purge", json=NAME)
+    assert r.status_code == 409 and r.json()["detail"] == "Dữ liệu đã được xóa hẳn rồi" and starter.started == []
+    assert client.get(BASE).json()["instance"]["purge_after"] is None
+
+
+@refused({"draft", "running", "paused", "error"})
+def test_remove_refused_409(client, set_status, starter, status):
+    set_status(status)
+    assert client.post(f"{BASE}/remove", json=NAME).status_code == 409 and starter.started == []
+
+
+@refused({"removed"})
+def test_rebuild_and_purge_only_from_removed_409(client, set_status, starter, status):
+    set_status(status)
+    assert client.post(f"{BASE}/rebuild").status_code == 409
+    assert client.post(f"{BASE}/purge", json=NAME).status_code == 409 and starter.started == []
+
+
+def test_slug_of_removed_business_is_never_reused(client, removed, create_business):
+    removed(400)
+    r = client.post("/api/businesses", json={"name": "Công ty khác", "slug": "duc-anh", "business_types": ["retail"],
+                                             "modules": ["sales"]})
+    assert r.status_code == 409

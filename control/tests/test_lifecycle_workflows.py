@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from unittest.mock import ANY
 
 import pytest
@@ -6,7 +7,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from control.provisioning.lifecycle import PauseInstance, UpgradeFleet, UpgradeInstance
+from control.provisioning.lifecycle import PauseInstance, PurgeInstance, RemoveInstance, UpgradeFleet, UpgradeInstance
 from control.provisioning.workflow import TASK_QUEUE
 
 from .workflow_fakes import Fakes
@@ -124,3 +125,48 @@ async def test_fleet_passes_over_an_instance_that_is_no_longer_ready(env):
     fakes, result = await fleet(env, slugs, not_ready={slugs[1]})
     assert result["upgraded"] == [slugs[0], slugs[2]] and result["passed_over"] == [slugs[1]]
     assert result["stopped_at"] is None and fakes.notes[0][0] == "fleet.finished"
+
+
+# ---- gỡ và xóa hẳn ----
+
+async def remove(env, status, **kw):
+    return await run(env, RemoveInstance, "remove", status=status, **kw)
+
+
+async def test_remove_running_backs_up_first(env):
+    fakes, result = await remove(env, "running")
+    assert fakes.calls == ["backup:go", "destroy:keep", "finish:removed"] and result == "removed"
+    assert datetime.fromisoformat(fakes.changes["removed_at"]).tzinfo is not None
+
+
+async def test_remove_running_stops_when_backup_fails(env):
+    fakes, _ = await remove(env, "running", fail={"backup": broken("đầy ổ đĩa")})
+    assert fakes.calls == ["backup:go", "finish:running"]
+    assert fakes.finished[1] == "Chưa gỡ vì không sao lưu được. đầy ổ đĩa"
+
+
+async def test_remove_paused_does_not_back_up_again(env):
+    fakes, _ = await remove(env, "paused")
+    assert fakes.calls == ["destroy:keep", "finish:removed"]
+
+
+async def test_remove_error_goes_on_when_backup_fails(env):
+    fakes, _ = await remove(env, "error", fail={"backup": broken("không có container")})
+    assert fakes.calls == ["backup:go", "destroy:keep", "finish:removed"]
+    assert fakes.notes == [("instance.backup_failed", {"operation": "remove", "reason": "không có container"})]
+
+
+@pytest.mark.parametrize("status", ["running", "paused", "error"])
+async def test_remove_failure_keeps_status(env, status):
+    fakes, _ = await remove(env, status, fail={"destroy": broken()})
+    assert fakes.finished == (status, "Chưa gỡ được. hỏng") and fakes.changes == {}
+
+
+async def test_purge(env):
+    fakes, _ = await run(env, PurgeInstance, "purge", status="removed")
+    assert fakes.calls == ["destroy:data", "finish:removed"] and list(fakes.changes) == ["purged_at"]
+
+
+async def test_purge_failure_is_not_marked_purged(env):
+    fakes, _ = await run(env, PurgeInstance, "purge", status="removed", fail={"destroy": broken()})
+    assert fakes.finished == ("removed", "Chưa xóa hẳn được. hỏng") and fakes.changes == {}

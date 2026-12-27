@@ -2,7 +2,7 @@
 import logging
 import secrets
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 import sqlalchemy as sa
@@ -26,6 +26,8 @@ class InstanceOut(BaseModel):
     bundle_version: str
     latest_version: str
     removed_at: datetime | None
+    purge_after: datetime | None
+    purged_at: datetime | None
 
 
 class BusinessOut(BaseModel):
@@ -35,6 +37,13 @@ class BusinessOut(BaseModel):
     modules: list[str]
     release_version: int
     instance: InstanceOut
+
+
+def purge_after(inst: Instance, settings: Settings) -> datetime | None:
+    """Từ lúc này mới được xóa hẳn. None: chưa gỡ, hoặc đã xóa rồi."""
+    if inst.removed_at is None or inst.purged_at is not None:
+        return None
+    return inst.removed_at + timedelta(days=settings.keep_removed_days)
 
 
 def live_instance(session: Session, business: Business) -> Instance:
@@ -55,7 +64,7 @@ def business_out(session: Session, business: Business, settings: Settings) -> Bu
         instance=InstanceOut(
             status=inst.status, status_reason=inst.status_reason, url=inst.url, operation=inst.operation,
             server=inst.server_key, bundle_version=inst.bundle_version, latest_version=settings.bundle_version,
-            removed_at=inst.removed_at,
+            removed_at=inst.removed_at, purge_after=purge_after(inst, settings), purged_at=inst.purged_at,
         ),
     )
 

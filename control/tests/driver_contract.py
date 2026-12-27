@@ -55,3 +55,16 @@ class DriverContract:
         with pytest.raises(DriverError):
             driver.create(replace(spec, bundle_version="khong-co"))
         assert probe.health()["bundle_version"] == spec.bundle_version
+
+    def test_destroy_keeps_or_forgets_data(self, driver, spec, probe):
+        driver.destroy(spec.project, remove_data=True)  # chưa từng tạo: không phải lỗi
+        driver.create(spec)
+        probe.sql("CREATE TABLE t AS SELECT 'còn'::text v")
+        driver.destroy(spec.project, remove_data=False)
+        assert driver.status(spec.project) == "missing"
+        driver.create(spec)
+        assert probe.sql("SELECT v FROM t") == "còn"  # mật khẩu cũ vẫn mở được
+        driver.destroy(spec.project, remove_data=True)
+        driver.destroy(spec.project, remove_data=True)
+        driver.create(spec)
+        assert probe.sql("SELECT to_regclass('t') IS NULL") == "t"

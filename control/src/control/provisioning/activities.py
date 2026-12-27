@@ -119,6 +119,12 @@ class ProvisionActivities:
             driver.stop(project, beat=activity.heartbeat)
 
     @activity.defn
+    def destroy_instance(self, instance_id: str, remove_data: bool) -> None:
+        driver, project = self._target(instance_id)
+        with driver_errors():
+            driver.destroy(project, remove_data=remove_data, beat=activity.heartbeat)
+
+    @activity.defn
     def wait_healthy(self, instance_id: str) -> None:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
@@ -234,5 +240,5 @@ class ProvisionActivities:
 
     def all(self) -> list:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
-                self.backup_instance, self.stop_instance, self.wait_version, self.begin_upgrade, self.note,
+                self.backup_instance, self.stop_instance, self.destroy_instance, self.wait_version, self.begin_upgrade, self.note,
                 self.finish_operation]

@@ -1,8 +1,12 @@
 """Các thao tác trên một bản chạy đã có. Mỗi đường vào chỉ nhận việc rồi trả 202; workflow làm phần còn lại."""
 import logging
+import unicodedata
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta, timezone
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 
 from control import audit
 from control.api_common import (
@@ -12,11 +16,12 @@ from control.api_common import (
     business_out,
     live_instance,
     load_business,
+    purge_after,
     require_admin,
     start_after_commit,
 )
-from control.models import Business, Instance
-from control.operations import begin_operation
+from control.models import Business, Deployment, Instance
+from control.operations import begin_operation, lock_idle
 from control.provisioning.starter import AlreadyRunning
 
 log = logging.getLogger(__name__)
@@ -25,10 +30,12 @@ router = APIRouter(prefix="/api", dependencies=[Depends(require_admin)])
 
 
 def _begin(slug: str, operation: str, session: SessionDep, actor: str, request: Request, *, allowed: set[str],
-           args: dict | None = None) -> BusinessOut:
+           args: dict | None = None, check: Callable[[Instance], None] = lambda inst: None) -> BusinessOut:
+    """check chạy sau khi đã giữ được bản chạy; nó raise HTTPException thì mọi thứ được trả lại như cũ."""
     business = load_business(session, slug)
     inst = live_instance(session, business)
     begin_operation(session, inst, operation, allowed=allowed, args=args)
+    check(inst)
     audit.record(session, actor, f"instance.{operation}_requested", business.id,
                  {"instance_id": str(inst.id), **(args or {})})
     session.commit()
@@ -49,10 +56,12 @@ def resume(slug: str, session: SessionDep, actor: Actor, request: Request) -> Bu
 @router.post("/businesses/{slug}/upgrade", status_code=202)
 def upgrade(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
     target = request.app.state.settings.bundle_version
-    inst = live_instance(session, load_business(session, slug))
-    if inst.status == "running" and inst.operation is None and inst.bundle_version == target:
-        raise HTTPException(409, "Đang ở bản mới nhất")
-    return _begin(slug, "upgrade", session, actor, request, allowed={"running"}, args={"target": target})
+
+    def check(inst: Instance) -> None:
+        if inst.bundle_version == target:
+            raise HTTPException(409, "Đang ở bản mới nhất")
+
+    return _begin(slug, "upgrade", session, actor, request, allowed={"running"}, args={"target": target}, check=check)
 
 
 @router.post("/upgrades", status_code=202)
@@ -76,3 +85,75 @@ def upgrade_all(session: SessionDep, actor: Actor, request: Request) -> dict:
         raise HTTPException(503, "Chưa bắt đầu được đợt nâng cấp, hãy thử lại sau ít phút") from e
     session.commit()
     return {"target": target, "slugs": slugs}
+
+
+VIETNAM = timezone(timedelta(hours=7))
+
+
+class ConfirmIn(BaseModel):
+    confirm_name: str
+
+
+def same_name(a: str, b: str) -> bool:
+    """Máy Mac có thể gửi chữ có dấu ở dạng tách rời (NFD): đưa về cùng một dạng rồi mới so."""
+    return unicodedata.normalize("NFC", a).strip() == unicodedata.normalize("NFC", b).strip()
+
+
+def require_same_name(session: SessionDep, slug: str, typed: str) -> None:
+    if not same_name(typed, load_business(session, slug).name):
+        raise HTTPException(422, "Tên gõ lại không khớp")
+
+
+def _finish_now(slug: str, session: SessionDep, actor: str, request: Request, inst: Instance, status: str,
+                action: str) -> BusinessOut:
+    """Bản nháp chưa có gì trên server: đổi trạng thái là xong, không cần workflow."""
+    business = load_business(session, slug)
+    inst.status, inst.status_reason = status, None
+    inst.removed_at, inst.purged_at = datetime.now(UTC) if status == "removed" else None, None
+    audit.record(session, actor, action, business.id, {"instance_id": str(inst.id)})
+    session.commit()
+    return business_out(session, business, request.app.state.settings)
+
+
+def _never_published(session: SessionDep, inst: Instance) -> bool:
+    return not session.scalar(sa.select(sa.exists().where(Deployment.instance_id == inst.id)))
+
+
+@router.post("/businesses/{slug}/remove", status_code=202)
+def remove(slug: str, body: ConfirmIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+    require_same_name(session, slug, body.confirm_name)
+    inst = live_instance(session, load_business(session, slug))
+    lock_idle(session, inst)
+    if inst.status == "draft":
+        return _finish_now(slug, session, actor, request, inst, "removed", "instance.removed")
+    return _begin(slug, "remove", session, actor, request, allowed={"running", "paused", "error"})
+
+
+@router.post("/businesses/{slug}/rebuild", status_code=202)
+def rebuild(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+    inst = live_instance(session, load_business(session, slug))
+    lock_idle(session, inst)
+    if inst.status == "removed" and _never_published(session, inst):
+        return _finish_now(slug, session, actor, request, inst, "draft", "instance.rebuilt")
+
+    def check(inst: Instance) -> None:
+        if inst.purged_at is not None:  # không còn dữ liệu cũ để phải giữ phiên bản cũ
+            inst.bundle_version = request.app.state.settings.bundle_version
+        inst.removed_at = inst.purged_at = None
+
+    return _begin(slug, "provision", session, actor, request, allowed={"removed"}, check=check)
+
+
+@router.post("/businesses/{slug}/purge", status_code=202)
+def purge(slug: str, body: ConfirmIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+    require_same_name(session, slug, body.confirm_name)
+
+    def check(inst: Instance) -> None:
+        if inst.purged_at is not None:
+            raise HTTPException(409, "Dữ liệu đã được xóa hẳn rồi")
+        due = purge_after(inst, request.app.state.settings)
+        if datetime.now(UTC) < due:
+            raise HTTPException(409, f"Dữ liệu được giữ tới {due.astimezone(VIETNAM):%H:%M ngày %d/%m/%Y}, "
+                                     "sau đó mới xóa hẳn được")
+
+    return _begin(slug, "purge", session, actor, request, allowed={"removed"}, check=check)

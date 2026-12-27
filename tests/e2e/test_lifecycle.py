@@ -1,8 +1,10 @@
 """Các thao tác trên bản chạy thật. Mỗi test một nhóm, chạy song song được với -n 5 --dist loadgroup."""
 import importlib.util
+from pathlib import Path
 
 import httpx
 import pytest
+import sqlalchemy as sa
 
 from .harness import (
     REPO,
@@ -105,3 +107,32 @@ def test_pause_then_resume(control, worker):
     inst = wait_idle(control, slug)
     assert inst["status"] == "running" and health(inst["url"])["release_version"] == 1
     assert psql(project(slug), "SELECT x FROM don_hang") == "7"
+
+
+@pytest.mark.xdist_group("e2e-remove")
+def test_removed_then_rebuilt_then_purged(control, worker, env):  # Điểm soát 8
+    slug = running(control, "remove")
+    name, confirm = project(slug), {"confirm_name": f"Công ty {slug}"}
+    psql(name, "CREATE TABLE don_hang (x int); INSERT INTO don_hang VALUES (7)")
+    by_label = ("--filter", f"label=com.docker.compose.project={name}")
+
+    press(control, slug, "remove", **confirm)
+    assert wait_idle(control, slug)["status"] == "removed"
+    assert docker("ps", "-aq", *by_label) == "" and len(docker("volume", "ls", "-q", *by_label).split()) == 2
+
+    press(control, slug, "rebuild")
+    inst = wait_idle(control, slug)
+    assert inst["status"] == "running" and health(inst["url"])["release_version"] == 1
+    assert psql(name, "SELECT x FROM don_hang") == "7"
+
+    press(control, slug, "remove", **confirm)
+    wait_idle(control, slug)
+    assert control.http.post(f"/businesses/{slug}/purge", json=confirm).status_code == 409
+    engine = sa.create_engine(env["DATABASE_URL"])
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE registry.instance SET removed_at = now() - interval '31 days'"))
+    engine.dispose()
+    press(control, slug, "purge", **confirm)
+    inst = wait_idle(control, slug)
+    assert inst["purged_at"] and inst["status_reason"] is None
+    assert docker("volume", "ls", "-q", *by_label) == "" and not Path(env["RUNTIME_DIR"], name).exists()

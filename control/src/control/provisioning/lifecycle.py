@@ -50,6 +50,60 @@ class PauseInstance:
         return await finish(instance_id, operation, "paused")
 
 
+async def backup_if_possible(instance_id: str, operation: str, label: str) -> None:
+    """Bản chạy đang lỗi có thể không sao lưu được nữa: ghi lại rồi đi tiếp."""
+    try:
+        await backup(instance_id, label)
+    except ActivityError as e:
+        await workflow.execute_activity_method(
+            ProvisionActivities.note,
+            args=["instance.backup_failed", {"operation": operation, "reason": root_message(e)}, instance_id], **SHORT)
+
+
+async def destroy(instance_id: str, *, remove_data: bool) -> None:
+    await workflow.execute_activity_method(ProvisionActivities.destroy_instance, args=[instance_id, remove_data], **LONG)
+
+
+@workflow.defn
+class RemoveInstance:
+    """Gỡ phần mềm, giữ dữ liệu, bản sao lưu và mật khẩu để dựng lại được."""
+
+    @workflow.run
+    async def run(self, instance_id: str, operation: str) -> str:
+        before = await load(instance_id, operation)
+        if before is None:
+            return "stale"
+        status = before["status"]
+        if status == "error":
+            await backup_if_possible(instance_id, operation, "go")
+        elif status == "running":
+            try:
+                await backup(instance_id, "go")
+            except ActivityError as e:
+                return await finish(instance_id, operation, status,
+                                    f"Chưa gỡ vì không sao lưu được. {root_message(e)}")
+        try:
+            await destroy(instance_id, remove_data=False)
+        except ActivityError as e:
+            if status == "running":
+                status = await status_after_failure(instance_id)
+            return await finish(instance_id, operation, status, f"Chưa gỡ được. {root_message(e)}")
+        return await finish(instance_id, operation, "removed", removed_at=workflow.now().isoformat())
+
+
+@workflow.defn
+class PurgeInstance:
+    @workflow.run
+    async def run(self, instance_id: str, operation: str) -> str:
+        if await load(instance_id, operation) is None:
+            return "stale"
+        try:
+            await destroy(instance_id, remove_data=True)
+        except ActivityError as e:
+            return await finish(instance_id, operation, "removed", f"Chưa xóa hẳn được. {root_message(e)}")
+        return await finish(instance_id, operation, "removed", purged_at=workflow.now().isoformat())
+
+
 async def bring_up(instance_id: str, version: str, *, give_up_early: bool = False) -> None:
     await create(instance_id, version, give_up_early=give_up_early)
     await workflow.execute_activity_method(

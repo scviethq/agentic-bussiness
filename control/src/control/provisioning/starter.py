@@ -5,7 +5,7 @@ from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
-from control.provisioning.lifecycle import PauseInstance, UpgradeFleet, UpgradeInstance
+from control.provisioning.lifecycle import PauseInstance, PurgeInstance, RemoveInstance, UpgradeFleet, UpgradeInstance
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 
 WORKFLOWS: dict[str, type] = {
@@ -13,6 +13,8 @@ WORKFLOWS: dict[str, type] = {
     "resume": ProvisionInstance,
     "pause": PauseInstance,
     "upgrade": UpgradeInstance,
+    "remove": RemoveInstance,
+    "purge": PurgeInstance,
 }
 ALL_WORKFLOWS = [*set(WORKFLOWS.values()), UpgradeFleet]
 
