@@ -22,7 +22,7 @@ export function BusinessList({ onOpen, onNew }: { onOpen: (slug: string) => void
 
   // Cùng thứ tự với máy chủ: bản đầu tiên là bản thử trước.
   const ready = (items ?? []).filter(({ instance: i }) =>
-    i.status === "running" && !i.operation && i.bundle_version !== i.latest_version);
+    i.status === "running" && !i.operation && i.upgrade_available);
 
   async function upgradeAll() {
     setAsking(false);

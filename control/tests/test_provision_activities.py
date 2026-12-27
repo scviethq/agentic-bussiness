@@ -68,6 +68,7 @@ class FakeInstanceHttp:
         self.readable = ["1.2", "1.3"]
         self.release_status = 200
         self.bundle_version = "0.1.0"
+        self.database_known = True
         self.received: list[dict] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -75,7 +76,8 @@ class FakeInstanceHttp:
             return httpx.Response(200, json={"status": "ok", "instance_id": self.instance_id,
                                              "business_name": "x", "release_version": None,
                                              "blueprint_versions": self.readable,
-                                             "bundle_version": self.bundle_version})
+                                             "bundle_version": self.bundle_version,
+                                             "database_known": self.database_known})
         if request.url.path == "/internal/release":
             body = json.loads(request.content)
             self.received.append(body)
@@ -234,6 +236,36 @@ def test_wait_version_refuses_software_that_cannot_read_the_release(acts, publis
     assert e.value.non_retryable
 
 
+def test_wait_version_refuses_software_that_does_not_know_the_database(acts, published, remote):
+    """Bản mới bỏ mất một migration đã chạy: nó bỏ qua luôn migration của mình mà vẫn trả lời "ok"."""
+    acts.reserve_endpoint(published)
+    remote.bundle_version, remote.database_known = "0.2.1", False
+    with pytest.raises(ApplicationError, match="CSDL") as e:
+        acts.wait_version(published, "0.2.1")
+    assert e.value.non_retryable
+    acts.wait_version(published, "0.2.1", True)  # đang lùi bản thì chuyện này là bình thường
+
+
+@pytest.mark.parametrize("state", ["unhealthy", "stopped", "missing"])
+def test_check_running_needs_every_service(acts, published, driver, state):
+    acts.reserve_endpoint(published)
+    driver.state = "running"
+    acts.check_running(published)
+    driver.state = state  # trang vẫn trả lời nhưng dịch vụ sao lưu đã chết: vẫn phải coi là lỗi
+    with pytest.raises(RuntimeError):
+        acts.check_running(published)
+    assert acts.instance_state(published) == state
+
+
+def test_mark_adds_to_the_current_operation_only(acts, published, session):
+    set_columns(session, operation="restore")
+    session.execute(sa.text("""UPDATE registry.instance SET operation_args = '{"backup": "x"}'"""))
+    session.commit()
+    acts.mark(published, "restore", {"restored": True})
+    acts.mark(published, "pause", {"la": 1})
+    assert acts.load_operation(published, "restore")["args"] == {"backup": "x", "restored": True}
+
+
 def set_columns(session, **columns):
     session.execute(sa.text("UPDATE registry.instance SET " + ", ".join(f"{k} = :{k}" for k in columns)), columns)
     session.commit()
@@ -248,7 +280,8 @@ def test_begin_upgrade_takes_the_instance_once(acts, published, session):
 
 
 @pytest.mark.parametrize("columns", [{"status": "paused", "operation": None}, {"status": "running", "operation": "pause"},
-                                     {"status": "running", "operation": None, "bundle_version": "0.2.0"}])
+                                     {"status": "running", "operation": None, "bundle_version": "0.2.0"},
+                                     {"status": "running", "operation": None, "bundle_version": "0.10.0"}])
 def test_begin_upgrade_passes_over(acts, published, session, columns):
     set_columns(session, **columns)
     assert acts.begin_upgrade("duc-anh", "0.2.0") is None

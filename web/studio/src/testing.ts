@@ -42,7 +42,7 @@ export function business(instance: Partial<InstanceOut> & { status: string }): B
     release_version: instance.status === "draft" ? 0 : 1,
     instance: {
       status_reason: null, url: null, operation: instance.status === "provisioning" ? "provision" : null,
-      server: "local", bundle_version: "0.1.0", latest_version: "0.1.0",
+      server: "local", bundle_version: "0.1.0", latest_version: "0.1.0", upgrade_available: false,
       removed_at: null, purge_after: null, purged_at: null, ...instance,
     },
   };

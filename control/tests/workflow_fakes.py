@@ -5,7 +5,7 @@ from temporalio import activity
 class Fakes:
     """calls: các bước đã gọi. fail["tên bước"] = lỗi, hoặc hàm nhận tham số của bước và trả lỗi hay None."""
 
-    def __init__(self, status="running", bundle_version="old", args=None, fail=None, current=True, not_ready=()):
+    def __init__(self, status="running", bundle_version="old", args=None, fail=None, current=True, not_ready=(), state="running"):
         self.calls: list[str] = []
         self.finished: tuple | None = None
         self.changes: dict = {}
@@ -13,6 +13,9 @@ class Fakes:
         self.fail = fail or {}
         self.not_ready = set(not_ready)
         self.begun: list[str] = []
+        self.state = state
+        self.marks: list[dict] = []
+        self.finish_failures = 0
         self.notes: list[tuple[str, dict]] = []
 
     def _step(self, name: str, text: str, *args) -> None:
@@ -43,6 +46,20 @@ class Fakes:
         async def destroy_instance(instance_id: str, remove_data: bool) -> None:
             fakes._step("destroy", f"destroy:{'data' if remove_data else 'keep'}")
 
+        @activity.defn(name="instance_state")
+        async def instance_state(instance_id: str) -> str:
+            return fakes.state
+
+        @activity.defn(name="check_running")
+        async def check_running(instance_id: str) -> None:
+            if error := fakes.fail.get("alive"):
+                raise error
+
+        @activity.defn(name="mark")
+        async def mark(instance_id: str, operation: str, args: dict) -> None:
+            fakes.marks.append(args)
+            fakes.operation["args"].update(args)
+
         @activity.defn(name="restore_instance")
         async def restore_instance(instance_id: str, name: str) -> None:
             fakes._step("restore", f"restore:{name}")
@@ -53,8 +70,9 @@ class Fakes:
             return [{"name": "20261227T100000Z.sql.gz", "size": 5}]
 
         @activity.defn(name="wait_version")
-        async def wait_version(instance_id: str, bundle_version: str) -> None:
-            fakes._step("version", f"version:{bundle_version}", bundle_version)
+        async def wait_version(instance_id: str, bundle_version: str, rolled_back: bool = False) -> None:
+            fakes._step("version", f"version:{bundle_version}" + (":rolled_back" if rolled_back else ""),
+                        bundle_version)
 
         @activity.defn(name="begin_upgrade")
         async def begin_upgrade(slug: str, target: str) -> str | None:
@@ -88,9 +106,12 @@ class Fakes:
         @activity.defn(name="finish_operation")
         async def finish_operation(instance_id: str, operation: str, status: str, reason: str | None,
                                    changes: dict) -> None:
+            if fakes.finish_failures:
+                fakes.finish_failures -= 1
+                raise RuntimeError("CSDL trung tâm chưa trả lời")
             fakes.calls.append(f"finish:{status}")
             fakes.finished, fakes.changes = (status, reason), changes
 
         return [load_operation, reserve_endpoint, create_instance, wait_healthy, push_release,
                 backup_instance, stop_instance, destroy_instance, wait_version, begin_upgrade, note,
-                restore_instance, list_backups, finish_operation]
+                restore_instance, list_backups, instance_state, check_running, mark, finish_operation]

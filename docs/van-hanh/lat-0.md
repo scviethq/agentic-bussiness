@@ -33,7 +33,8 @@ print(f"""DATABASE_URL=postgresql+psycopg://dev:dev@localhost:55433/control
 CONTROL_ADMIN_TOKEN={secrets.token_urlsafe(24)}
 BOOTSTRAP_ADMIN_EMAIL=ban@cong-ty-ban.vn
 SIGNING_PRIVATE_KEY={private}
-SIGNING_PUBLIC_KEYS={public}""")
+SIGNING_PUBLIC_KEYS={public}
+BUNDLE_VERSION=0.1.0""")
 PY
 chmod 600 .env.control
 ```
@@ -45,7 +46,7 @@ chmod 600 .env.control
 | `DATABASE_URL` | Database của trung tâm |
 | `CONTROL_ADMIN_TOKEN` | Mật khẩu để vào Studio. Để trống thì api không khởi động |
 | `BOOTSTRAP_ADMIN_EMAIL` | Tên người thao tác ghi trong nhật ký |
-| `BUNDLE_VERSION` | Phiên bản phần mềm dùng cho bản chạy mới và cho nút Nâng cấp. Không đặt thì là `0.1.0` |
+| `BUNDLE_VERSION` | Phiên bản phần mềm dùng cho bản chạy mới và cho nút Nâng cấp. Chỉ đi tới: đặt số cũ hơn thì các bản chạy giữ nguyên |
 | `SIGNING_PRIVATE_KEY` | Khóa ký bản phát hành. Ai có khóa này thì gửi được cấu hình vào mọi bản chạy |
 | `SIGNING_PUBLIC_KEYS` | Các khóa công khai bản chạy tin, cách nhau bằng dấu phẩy |
 
@@ -86,12 +87,14 @@ Tắt cả ba cửa sổ thì các bản chạy vẫn hoạt động bình thư�
 ## Đưa một phiên bản mới lên
 
 1. Đóng gói: `bundle/build.sh 0.2.0`. Một số phiên bản đã dùng thì không đóng gói lại; sửa thêm thì tăng số.
-2. Ghi `BUNDLE_VERSION=0.2.0` vào `.env.control`, nạp lại biến môi trường rồi khởi động lại trung tâm.
+2. Sửa thành `BUNDLE_VERSION=0.2.0` trong `.env.control`, nạp lại biến môi trường rồi khởi động lại trung tâm.
 3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
 
 Nâng cấp tất cả làm lần lượt từng bản. Bản đầu danh sách là bản thử trước. Bản nào không nâng được thì cả đợt dừng ở đó, các bản sau giữ nguyên.
 
 Lùi bản chỉ lùi phần mềm, không lùi dữ liệu, nên dữ liệu khách nhập trong lúc nâng cấp không mất. Đổi lại, thay đổi database trong một phiên bản phải để phiên bản liền trước còn chạy được.
+
+**Migration đã đóng gói rồi thì không sửa, không bỏ**, kể cả khi phiên bản đó nâng cấp không được: database của khách có thể đã chạy qua nó. Muốn sửa thì thêm migration mới. Hệ thống từ chối và lùi lại nếu phiên bản mới thiếu một migration database đã chạy qua.
 
 Giữ image của phiên bản đang chạy và phiên bản liền trước. Xóa mất thì không lùi được.
 

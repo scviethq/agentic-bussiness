@@ -6,6 +6,7 @@ export type InstanceOut = {
   server: string;
   bundle_version: string;
   latest_version: string;
+  upgrade_available: boolean;
   removed_at: string | null;
   purge_after: string | null;
   purged_at: string | null;

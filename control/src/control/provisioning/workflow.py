@@ -11,6 +11,21 @@ TASK_QUEUE = "provisioning"
 REASON_CHARS = 500
 
 SHORT = dict(start_to_close_timeout=timedelta(seconds=30), retry_policy=RetryPolicy(maximum_attempts=5))
+# Bước chỉ đụng CSDL trung tâm, làm lại được: chờ tới khi CSDL trở lại. Bỏ cuộc thì bộ quét sẽ làm lại cả thao tác.
+UNTIL_DONE = dict(start_to_close_timeout=timedelta(seconds=30),
+                  retry_policy=RetryPolicy(maximum_interval=timedelta(seconds=30)))
+
+# Các bước chạy lệnh docker, ở hàng đợi riêng; xem worker.serve.
+DOCKER_STEPS = {"create_instance", "backup_instance", "stop_instance", "destroy_instance", "restore_instance"}
+
+
+def docker_queue(queue: str) -> str:
+    return f"{queue}-docker"
+
+
+async def docker_step(method, args: list, **options):
+    return await workflow.execute_activity_method(method, args=args, task_queue=docker_queue(workflow.info().task_queue),
+                                                  heartbeat_timeout=timedelta(seconds=30), **options)
 
 
 def root_message(err: BaseException) -> str:
@@ -22,22 +37,21 @@ def root_message(err: BaseException) -> str:
 
 async def load(instance_id: str, operation: str) -> dict | None:
     return await workflow.execute_activity_method(ProvisionActivities.load_operation, args=[instance_id, operation],
-                                                  **SHORT)
+                                                  **UNTIL_DONE)
 
 
 async def finish(instance_id: str, operation: str, status: str, reason: str | None = None, **changes) -> str:
     await workflow.execute_activity_method(
         ProvisionActivities.finish_operation,
-        args=[instance_id, operation, status, reason and reason[:REASON_CHARS], changes], **SHORT)
+        args=[instance_id, operation, status, reason and reason[:REASON_CHARS], changes], **UNTIL_DONE)
     return status
 
 
 async def create(instance_id: str, bundle_version: str | None = None, *, give_up_early: bool = False) -> None:
     """give_up_early: driver báo hỏng thì thôi ngay, chỉ thử lại khi mất worker."""
-    await workflow.execute_activity_method(
-        ProvisionActivities.create_instance, args=[instance_id, bundle_version],
+    await docker_step(
+        ProvisionActivities.create_instance, [instance_id, bundle_version],
         start_to_close_timeout=timedelta(minutes=10),
-        heartbeat_timeout=timedelta(seconds=30),
         retry_policy=RetryPolicy(maximum_attempts=3,
                                  non_retryable_error_types=["DriverError"] if give_up_early else None),
     )

@@ -51,3 +51,19 @@ def test_skips_when_db_is_newer(empty_database_url):  # Điểm soát 1
 
 def test_fails_when_db_unreachable():
     assert migrate("postgresql+psycopg://x:x@127.0.0.1:1/x").returncode != 0
+
+
+def test_health_says_whether_the_database_is_known(client, engine):
+    from fastapi.testclient import TestClient
+
+    from instance_api.main import create_app
+    assert client.get("/api/health").json()["database_known"] is True
+    with engine.begin() as c:
+        now = c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
+        c.execute(sa.text("UPDATE alembic_version SET version_num = '9999_tuong_lai'"))
+    try:
+        with TestClient(create_app(client.app.state.settings)) as c:
+            assert c.get("/api/health").json()["database_known"] is False
+    finally:
+        with engine.begin() as c:
+            c.execute(sa.text("UPDATE alembic_version SET version_num = :v"), {"v": now})

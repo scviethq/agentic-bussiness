@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from control.models import Business, Draft, Instance
+from control.operations import is_newer
 from control.provisioning.starter import AlreadyRunning
 from control.settings import Settings
 
@@ -25,6 +26,7 @@ class InstanceOut(BaseModel):
     server: str
     bundle_version: str
     latest_version: str
+    upgrade_available: bool
     removed_at: datetime | None
     purge_after: datetime | None
     purged_at: datetime | None
@@ -64,6 +66,7 @@ def business_out(session: Session, business: Business, settings: Settings) -> Bu
         instance=InstanceOut(
             status=inst.status, status_reason=inst.status_reason, url=inst.url, operation=inst.operation,
             server=inst.server_key, bundle_version=inst.bundle_version, latest_version=settings.bundle_version,
+            upgrade_available=is_newer(settings.bundle_version, inst.bundle_version),
             removed_at=inst.removed_at, purge_after=purge_after(inst, settings), purged_at=inst.purged_at,
         ),
     )

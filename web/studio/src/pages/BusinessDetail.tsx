@@ -50,9 +50,9 @@ export function BusinessDetail({ slug, onBack }: { slug: string; onBack?: () => 
             <dt>Bản phát hành</dt><dd>{b.release_version || "chưa có"}</dd>
             <dt>Phiên bản phần mềm</dt>
             <dd>
-              {b.instance.bundle_version === b.instance.latest_version
-                ? b.instance.bundle_version
-                : `${b.instance.bundle_version}, có bản mới ${b.instance.latest_version}`}
+              {b.instance.upgrade_available
+                ? `${b.instance.bundle_version}, có bản mới ${b.instance.latest_version}`
+                : b.instance.bundle_version}
             </dd>
           </dl>
           {b.instance.status_reason && (

@@ -2,8 +2,7 @@ import asyncio
 import threading
 import time
 import uuid
-from datetime import timedelta
-from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 import pytest
 from temporalio import activity
@@ -11,9 +10,9 @@ from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Worker
 
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
+from control.worker import serve
 
 from .workflow_fakes import Fakes
 
@@ -26,7 +25,7 @@ async def env():
 
 async def run_with_fakes(env, *, create_raises=None, workflow_id=None, **kw):
     fakes = Fakes(fail={"create": lambda version: create_raises}, **kw)
-    async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[ProvisionInstance], activities=fakes.all()):
+    async with serve(env.client, [ProvisionInstance], fakes.all()):
         result = await env.client.execute_workflow(
             ProvisionInstance.run, args=["inst-1", "provision"], id=workflow_id or f"op-{uuid.uuid4()}",
             task_queue=TASK_QUEUE, id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE)
@@ -81,12 +80,29 @@ async def test_lost_worker_detected_by_heartbeat():
 
     acts = [a for a in acts if a.__name__ != "create_instance"] + [create_instance]
     queue = f"{TASK_QUEUE}-test-{uuid.uuid4().hex[:6]}"
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        async with Worker(client, task_queue=queue, workflows=[ProvisionInstance], activities=acts,
-                          activity_executor=pool, graceful_shutdown_timeout=timedelta(seconds=1)):
-            try:
-                result = await asyncio.wait_for(client.execute_workflow(
-                    ProvisionInstance.run, args=["inst-1", "provision"], id=f"op-test-{uuid.uuid4()}", task_queue=queue), 120)
-            finally:
-                release.set()
+    async with serve(client, [ProvisionInstance], acts, queue=queue):
+        try:
+            result = await asyncio.wait_for(client.execute_workflow(
+                ProvisionInstance.run, args=["inst-1", "provision"], id=f"op-test-{uuid.uuid4()}", task_queue=queue), 120)
+        finally:
+            release.set()
     assert [a for a, _ in starts] == [1, 2] and starts[1][1] - starts[0][1] < 60 and result == "running"
+
+
+async def test_waiting_for_a_free_slot_does_not_use_up_the_time_limit():
+    """Bốn bản đang sao lưu lâu không được làm lệnh của bản thứ năm quá giờ khi còn chưa bắt đầu."""
+    client = await Client.connect("localhost:7233")
+    waits: list[float] = []
+
+    @activity.defn(name="create_instance")
+    def create_instance(instance_id: str, bundle_version: str | None = None) -> None:
+        waits.append((datetime.now(UTC) - activity.info().started_time).total_seconds())
+        time.sleep(1)
+
+    acts = [a for a in Fakes().all() if a.__name__ != "create_instance"] + [create_instance]
+    queue = f"{TASK_QUEUE}-test-{uuid.uuid4().hex[:6]}"
+    async with serve(client, [ProvisionInstance], acts, queue=queue, docker_slots=1):
+        await asyncio.gather(*(client.execute_workflow(
+            ProvisionInstance.run, args=[f"inst-{i}", "provision"], id=f"op-test-{uuid.uuid4()}", task_queue=queue)
+            for i in range(3)))
+    assert len(waits) == 3 and max(waits) < 0.7, waits

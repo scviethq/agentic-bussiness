@@ -13,7 +13,7 @@ type Props = {
 
 export function InstanceActions({ business: b, busy, act }: Props) {
   const [open, setOpen] = useState<"remove" | "purge" | "restore" | null>(null);
-  const { status, operation, url, purge_after, purged_at, bundle_version, latest_version } = b.instance;
+  const { status, operation, url, purge_after, purged_at, upgrade_available } = b.instance;
   const off = busy || operation !== null;
   const close = () => setOpen(null);
   const run = async (call: () => Promise<BusinessOut>) => { if (await act(call)) close(); };
@@ -28,7 +28,7 @@ export function InstanceActions({ business: b, busy, act }: Props) {
     running: (
       <>
         {url && <a className="button primary" href={url} target="_blank" rel="noreferrer">Mở bản chạy</a>}
-        {button("Nâng cấp", () => run(() => api.upgrade(b.slug)), { disabled: bundle_version === latest_version })}
+        {button("Nâng cấp", () => run(() => api.upgrade(b.slug)), { disabled: !upgrade_available })}
         {button("Tạm dừng", () => run(() => api.pause(b.slug)))}
         {restore}
         {remove}

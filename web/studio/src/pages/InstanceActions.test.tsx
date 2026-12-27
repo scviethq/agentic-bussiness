@@ -46,7 +46,7 @@ test.each([["Tạm dừng", "running", "pause"], ["Chạy lại", "paused", "res
   });
 
 test("Nâng cấp chỉ bật khi có bản mới, và nói rõ từ bản nào lên bản nào", async () => {
-  const { user, calls } = open({ status: "running", bundle_version: "0.1.0", latest_version: "0.2.0" }, [
+  const { user, calls } = open({ status: "running", bundle_version: "0.1.0", latest_version: "0.2.0", upgrade_available: true }, [
     { method: "POST", path: `${URL_}/upgrade`, status: 202, body: business({ status: "upgrading", operation: "upgrade" }) },
   ]);
   expect(await screen.findByText("0.1.0, có bản mới 0.2.0")).toBeInTheDocument();
@@ -58,6 +58,12 @@ test("Nâng cấp chỉ bật khi có bản mới, và nói rõ từ bản nào 
 test("đang ở bản mới nhất thì Nâng cấp tắt", async () => {
   open({ status: "running" });
   expect(await screen.findByRole("button", { name: "Nâng cấp" })).toBeDisabled();
+});
+
+test("trung tâm đang ở bản cũ hơn thì không mời nâng cấp", async () => {
+  open({ status: "running", bundle_version: "0.2.0", latest_version: "0.1.0" });
+  expect(await screen.findByRole("button", { name: "Nâng cấp" })).toBeDisabled();
+  expect(screen.getByText("0.2.0")).toBeInTheDocument();
 });
 
 test("Gỡ: nói rõ hậu quả, gõ tên rồi mới gửi", async () => {

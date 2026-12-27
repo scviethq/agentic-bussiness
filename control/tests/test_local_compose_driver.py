@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 import re
 import shlex
 import socket
@@ -144,6 +145,14 @@ def test_worker_environment_does_not_override_the_instance(tmp_path, monkeypatch
     d.create(make_spec(bundle_version="0.2.0"))
     images = (tmp_path / "images").read_text().split()
     assert "agentic/instance-api:0.2.0" in images and "cua-worker" not in " ".join(images)
+
+
+def test_command_survives_ctrl_c_on_the_worker(driver_with_slow_command):
+    """Đóng cửa sổ worker giữa chừng: lệnh docker phải chạy nốt và giữ khóa, không để lần sau chen vào."""
+    d = driver_with_slow_command
+    d._up_command = lambda spec, env_path: ["sh", "-c", f"ps -o pgid= -p $$ > {d.log}"]
+    d.create(make_spec())
+    assert int(d.log.read_text()) != os.getpgrp()
 
 
 def test_every_compose_variable_is_shielded():

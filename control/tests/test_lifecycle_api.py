@@ -5,6 +5,7 @@ import pytest
 import sqlalchemy as sa
 
 from control.lifecycle_api import same_name
+from control.operations import is_newer
 from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
 BASE = "/api/businesses/duc-anh"
@@ -78,6 +79,22 @@ def test_upgrade_when_already_latest_409(client, set_status, starter):
     assert r.status_code == 409 and r.json()["detail"] == "Đang ở bản mới nhất"
     inst = client.get(BASE).json()["instance"]
     assert (inst["status"], inst["operation"]) == ("running", None) and starter.started == []
+
+
+def test_never_goes_back_to_an_older_version(client, set_instance, starter, latest):
+    """Trung tâm khởi động lại mà quên BUNDLE_VERSION: không được mời "nâng cấp" xuống bản cũ."""
+    set_instance(status="running", bundle_version="0.10.0")
+    r = client.post(f"{BASE}/upgrade")
+    assert r.status_code == 409 and r.json()["detail"] == "Bản đang chạy 0.10.0 mới hơn bản của trung tâm 0.2.0"
+    assert client.post("/api/upgrades").status_code == 409 and starter.started == starter.fleets == []
+    assert client.get(BASE).json()["instance"]["upgrade_available"] is False
+
+
+@pytest.mark.parametrize("target,current,newer", [
+    ("0.2.0", "0.1.0", True), ("0.10.0", "0.9.0", True), ("0.1.0", "0.1.0", False), ("0.1.0", "0.2.0", False),
+    ("1.0", "1.0.0", False), ("next", "test", True), ("test", "test", False)])
+def test_is_newer(target, current, newer):
+    assert is_newer(target, current) is newer
 
 
 @refused({"running"})
@@ -204,6 +221,18 @@ def test_rebuild_after_purge_uses_latest(client, business, removed, engine, late
         c.execute(sa.text("UPDATE registry.instance SET operation = NULL, bundle_version = '0.1.0', purged_at = now()"))
     r = client.post(f"{BASE}/rebuild").json()["instance"]
     assert (r["bundle_version"], r["purged_at"]) == ("0.2.0", None)
+
+
+def test_retry_after_purge_and_rebuild_can_leave_a_bad_version(client, business, removed, engine, set_status, latest):
+    client.post(f"{BASE}/publish")
+    removed(40)
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE design.deployment SET result = 'accepted v1'"))
+        c.execute(sa.text("UPDATE registry.instance SET operation = NULL, purged_at = now()"))
+    client.post(f"{BASE}/rebuild")
+    set_status("error")
+    client.app.state.settings = client.app.state.settings.model_copy(update={"bundle_version": "0.2.1"})
+    assert client.post(f"{BASE}/retry").json()["instance"]["bundle_version"] == "0.2.1"
 
 
 def test_purge_before_30_days_409(client, removed, starter, engine):

@@ -53,7 +53,7 @@ def test_broken_upgrade_rolls_back_and_neighbour_untouched(control, worker, next
     psql(project(a), "CREATE TABLE don_hang (x int); INSERT INTO don_hang VALUES (7)")
     before = started_at(b)
 
-    for version in ("next-broken", "next-old-schema"):
+    for version in ("next-broken", "next-old-schema", "next-replaced"):
         control.ship(version)
         press(control, a, "upgrade")
         inst = wait_idle(control, a)

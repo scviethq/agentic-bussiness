@@ -5,7 +5,6 @@ from unittest.mock import ANY
 import pytest
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Worker
 
 from control.provisioning.lifecycle import (
     ListBackups,
@@ -17,6 +16,7 @@ from control.provisioning.lifecycle import (
     UpgradeInstance,
 )
 from control.provisioning.workflow import TASK_QUEUE
+from control.worker import serve
 
 from .workflow_fakes import Fakes
 
@@ -31,9 +31,10 @@ def broken(message="hỏng"):
     return ApplicationError(message, non_retryable=True)
 
 
-async def run(env, workflow, operation, **kw):
+async def run(env, workflow, operation, finish_failures=0, **kw):
     fakes = Fakes(**kw)
-    async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[workflow], activities=fakes.all()):
+    fakes.finish_failures = finish_failures
+    async with serve(env.client, [workflow], fakes.all()):
         result = await env.client.execute_workflow(workflow.run, args=["inst-1", operation],
                                                    id=f"op-{uuid.uuid4()}", task_queue=TASK_QUEUE)
     return fakes, result
@@ -54,8 +55,29 @@ async def test_pause_half_stopped_is_an_error(env):
     """Dừng hỏng giữa chừng: chỉ ghi "đang chạy" khi nó còn trả lời thật."""
     fakes, _ = await run(env, PauseInstance, "pause", fail={"stop": broken()})
     assert fakes.finished == ("running", "Chưa tạm dừng được. hỏng")
-    fakes, _ = await run(env, PauseInstance, "pause", fail={"stop": broken(), "healthy": broken("502")})
+    fakes, _ = await run(env, PauseInstance, "pause", fail={"stop": broken(), "alive": broken("502")})
     assert fakes.finished == ("error", "Chưa tạm dừng được. hỏng")
+
+
+@pytest.mark.parametrize("workflow,operation,extra", [
+    (PauseInstance, "pause", {}), (RemoveInstance, "remove", {}),
+    (UpgradeInstance, "upgrade", {"args": {"target": "new"}}), (RestoreInstance, "restore", {"args": {"backup": "x"}})])
+async def test_backup_failure_on_a_dead_instance_is_an_error(env, workflow, operation, extra):
+    """Không sao lưu được vì bản chạy đã chết: phải ra "Lỗi" để có nút Thử lại, không phải "Đang chạy"."""
+    fakes, _ = await run(env, workflow, operation, fail={"backup": broken(), "alive": broken("502")}, **extra)
+    assert fakes.finished[0] == "error"
+
+
+async def test_pause_run_again_after_it_had_already_stopped(env):
+    """Temporal mất trí nhớ sau khi đã dừng xong: bộ quét gọi lại từ đầu, không được báo hỏng."""
+    fakes, _ = await run(env, PauseInstance, "pause", state="stopped", fail={"backup": broken()})
+    assert fakes.finished == ("paused", None)
+
+
+async def test_result_is_written_however_long_the_database_is_away(env):
+    """Bỏ cuộc ở bước ghi kết quả thì bộ quét sẽ làm lại cả thao tác."""
+    fakes, result = await run(env, PauseInstance, "pause", finish_failures=40)
+    assert fakes.calls == ["backup:tam-dung", "stop", "finish:paused"] and result == "paused"
 
 
 async def test_stale_pause_does_nothing(env):
@@ -89,7 +111,7 @@ async def test_upgrade_backup_failure_touches_nothing(env):
 async def test_rollback_order(env, step):
     fakes, result = await upgrade(env, fail={step: fails_for("new", "api thoát mã 1")})
     tried = ["create:new"] if step == "create" else ["create:new", "version:new"]
-    assert fakes.calls == ["backup:nang-cap", *tried, "create:old", "version:old", "finish:running"]
+    assert fakes.calls == ["backup:nang-cap", *tried, "create:old", "version:old:rolled_back", "finish:running"]
     assert fakes.finished == ("running", "Nâng lên new không được, đã lùi về old. api thoát mã 1")
     assert fakes.changes == {} and result == "rolled_back"
 
@@ -111,8 +133,7 @@ async def test_rollback_failure_names_backup(env):
 
 async def fleet(env, slugs, **kw):
     fakes = Fakes(status="upgrading", args={"target": "new"}, **kw)
-    async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[UpgradeFleet, UpgradeInstance],
-                      activities=fakes.all()):
+    async with serve(env.client, [UpgradeFleet, UpgradeInstance], fakes.all()):
         result = await env.client.execute_workflow(UpgradeFleet.run, args=[slugs, "new"],
                                                    id=f"fleet-{uuid.uuid4()}", task_queue=TASK_QUEUE)
     return fakes, result
@@ -151,6 +172,11 @@ async def test_remove_running_stops_when_backup_fails(env):
     fakes, _ = await remove(env, "running", fail={"backup": broken("đầy ổ đĩa")})
     assert fakes.calls == ["backup:go", "finish:running"]
     assert fakes.finished[1] == "Chưa gỡ vì không sao lưu được. đầy ổ đĩa"
+
+
+async def test_remove_run_again_after_containers_are_gone(env):
+    fakes, _ = await remove(env, "running", state="missing", fail={"backup": broken()})
+    assert fakes.calls == ["destroy:keep", "finish:removed"]
 
 
 async def test_remove_paused_does_not_back_up_again(env):
@@ -218,9 +244,19 @@ async def test_restore_failure_after_the_swap_is_an_error(env, step):
                                        "20261227T100000Z-khoi-phuc.sql.gz. hỏng nặng")
 
 
+async def test_restore_is_never_done_twice(env):
+    """Đã thay CSDL xong mà workflow phải chạy lại: khôi phục lần nữa sẽ xóa dữ liệu khách vừa nhập."""
+    fakes, _ = await restore(env)
+    assert fakes.marks == [{"restored": True, "safety": "20261227T100000Z-khoi-phuc.sql.gz"}]
+    again, _ = await run(env, RestoreInstance, "restore", status="running", args=fakes.operation["args"],
+                         fail={"push": broken("hỏng nặng")})
+    assert again.calls == ["create", "healthy", "push", "finish:error"]
+    assert "20261227T100000Z-khoi-phuc.sql.gz" in again.finished[1]
+
+
 async def list_backups(env, **kw):
     fakes = Fakes(**kw)
-    async with Worker(env.client, task_queue=TASK_QUEUE, workflows=[ListBackups], activities=fakes.all()):
+    async with serve(env.client, [ListBackups], fakes.all()):
         return await env.client.execute_workflow(ListBackups.run, "inst-1", id=f"b-{uuid.uuid4()}", task_queue=TASK_QUEUE)
 
 

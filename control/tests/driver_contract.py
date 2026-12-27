@@ -38,6 +38,14 @@ class DriverContract:
             with pytest.raises(RestoreRefused):
                 driver.restore(spec.project, name)
         assert probe.sql("SELECT v FROM t") == "còn" and probe.health()["status"] == "ok"
+
+        # Lỗi của PostgreSQL trích cả dữ liệu trong dòng hỏng; lý do này đi vào nhật ký không xóa được.
+        personal = "20260105T000000Z.sql.gz"
+        probe.backup_sh(f"cd /backups && (gunzip -c {good}; echo 'CREATE TABLE public.khach (sdt text UNIQUE);'; "
+                        f"echo \"INSERT INTO public.khach VALUES ('0901234567'), ('0901234567');\") | gzip > {personal}")
+        with pytest.raises(RestoreRefused) as e:
+            driver.restore(spec.project, personal)
+        assert "0901234567" not in str(e.value) and "23505" in str(e.value)
         assert probe.sql("SELECT datname FROM pg_database WHERE datname LIKE 'app%'") == "app"
 
     def test_stop_then_create_keeps_data(self, driver, spec, probe):

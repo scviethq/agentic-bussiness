@@ -22,7 +22,7 @@ from control.api_common import (
     start_after_commit,
 )
 from control.models import Business, Deployment, Instance
-from control.operations import begin_operation, lock_idle
+from control.operations import begin_operation, is_newer, lock_idle
 from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
 log = logging.getLogger(__name__)
@@ -61,6 +61,8 @@ def upgrade(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
     def check(inst: Instance) -> None:
         if inst.bundle_version == target:
             raise HTTPException(409, "Đang ở bản mới nhất")
+        if not is_newer(target, inst.bundle_version):
+            raise HTTPException(409, f"Bản đang chạy {inst.bundle_version} mới hơn bản của trung tâm {target}")
 
     return _begin(slug, "upgrade", session, actor, request, allowed={"running"}, args={"target": target}, check=check)
 
@@ -69,11 +71,11 @@ def upgrade(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
 def upgrade_all(session: SessionDep, actor: Actor, request: Request) -> dict:
     """Nâng mọi bản đang chạy và đang rảnh, lần lượt; bản đầu danh sách là bản thử trước."""
     target = request.app.state.settings.bundle_version
-    slugs = list(session.scalars(
-        sa.select(Business.slug).join(Instance).where(
+    ready = session.execute(
+        sa.select(Business.slug, Instance.bundle_version).join(Instance).where(
             Instance.environment == "live", Instance.status == "running", Instance.operation.is_(None),
-            Instance.bundle_version != target,
-        ).order_by(Business.created_at, Business.slug)))
+        ).order_by(Business.created_at, Business.slug))
+    slugs = [slug for slug, version in ready if is_newer(target, version)]
     if not slugs:
         raise HTTPException(409, "Không có bản chạy nào cần nâng cấp")
     audit.record(session, actor, "fleet.requested", None, {"target": target, "slugs": slugs})
@@ -161,6 +163,8 @@ def rebuild(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
     def check(inst: Instance) -> None:
         if inst.purged_at is not None:  # không còn dữ liệu cũ để phải giữ phiên bản cũ
             inst.bundle_version = request.app.state.settings.bundle_version
+            # Lần gửi trước thuộc về dữ liệu đã xóa; để lại thì "Thử lại" tưởng còn dữ liệu và giữ mãi phiên bản này.
+            session.execute(sa.update(Deployment).where(Deployment.instance_id == inst.id).values(result=None))
         inst.removed_at = inst.purged_at = None
 
     return _begin(slug, "provision", session, actor, request, allowed={"removed"}, check=check)

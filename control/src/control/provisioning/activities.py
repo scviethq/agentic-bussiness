@@ -16,7 +16,7 @@ from temporalio.exceptions import ApplicationError
 from control import audit
 from control.drivers.base import DeployDriver, DriverError, InstanceSpec
 from control.models import Business, Deployment, Instance, Release, Server
-from control.operations import begin_operation
+from control.operations import begin_operation, is_newer
 from control.ports import allocate_port
 from control.settings import Settings
 
@@ -170,8 +170,12 @@ class ProvisionActivities:
         return dep
 
     @activity.defn
-    def wait_version(self, instance_id: str, bundle_version: str) -> None:
-        """Bản chạy trả lời, đúng phiên bản phần mềm này, và đọc được bản phát hành đang dùng."""
+    def wait_version(self, instance_id: str, bundle_version: str, rolled_back: bool = False) -> None:
+        """Bản chạy trả lời, đúng phiên bản phần mềm này, và đọc được bản phát hành đang dùng.
+
+        rolled_back: vừa lùi về, CSDL được phép mới hơn phần mềm. Lúc nâng lên thì không: phần mềm không biết CSDL đang ở
+        đâu sẽ bỏ qua luôn migration của chính nó.
+        """
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
             url = inst.url
@@ -180,6 +184,32 @@ class ProvisionActivities:
         if health.get("bundle_version") != bundle_version:
             raise RuntimeError(f"Bản chạy đang ở phiên bản {health.get('bundle_version')}, chưa phải {bundle_version}")
         self._check_readable(release, health.get("blueprint_versions", []))
+        if not rolled_back and not health.get("database_known", True):
+            raise ApplicationError(f"CSDL đã qua một migration mà phiên bản {bundle_version} không có. "
+                                   "Migration đã đóng gói thì không được sửa hay bỏ", non_retryable=True)
+
+    @activity.defn
+    def instance_state(self, instance_id: str) -> str:
+        driver, project = self._target(instance_id)
+        with driver_errors():
+            return driver.status(project)
+
+    @activity.defn
+    def check_running(self, instance_id: str) -> None:
+        """Mọi dịch vụ đều chạy và trang trả lời đúng. Dịch vụ sao lưu chết mà trang còn mở được vẫn là hỏng."""
+        state = self.instance_state(instance_id)
+        if state != "running":
+            raise RuntimeError(f"Bản chạy đang ở trạng thái {state}")
+        self.wait_healthy(instance_id)
+
+    @activity.defn
+    def mark(self, instance_id: str, operation: str, args: dict) -> None:
+        """Ghi lại một bước đã làm xong, để workflow chạy lại từ đầu thì không làm bước đó lần nữa."""
+        with self.session_factory() as s:
+            inst, _ = self._load(s, instance_id, lock=True)
+            if inst.operation == operation:
+                inst.operation_args = {**inst.operation_args, **args}
+                s.commit()
 
     @activity.defn
     def push_release(self, instance_id: str) -> int:
@@ -220,7 +250,7 @@ class ProvisionActivities:
                 begin_operation(s, inst, "upgrade", allowed={"running"}, args={"target": target})
             except HTTPException:
                 return None
-            if inst.bundle_version == target:
+            if not is_newer(target, inst.bundle_version):
                 return None
             s.commit()
             return str(inst.id)
@@ -254,4 +284,5 @@ class ProvisionActivities:
     def all(self) -> list:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
                 self.backup_instance, self.stop_instance, self.destroy_instance, self.wait_version, self.begin_upgrade, self.note,
-                self.restore_instance, self.list_backups, self.finish_operation]
+                self.restore_instance, self.list_backups, self.instance_state, self.check_running, self.mark,
+                self.finish_operation]

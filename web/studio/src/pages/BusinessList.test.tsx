@@ -6,12 +6,12 @@ import { BusinessList } from "./BusinessList";
 beforeEach(() => sessionStorage.setItem("controlToken", "tok"));
 afterEach(() => vi.useRealTimers());
 
-const old = { status: "running", bundle_version: "0.1.0", latest_version: "0.2.0" };
+const old = { status: "running", bundle_version: "0.1.0", latest_version: "0.2.0", upgrade_available: true };
 const ITEMS = [
   { ...business({ ...old, status: "paused" }), slug: "a", name: "Công ty A" },
   { ...business(old), slug: "b", name: "Công ty B" },
   { ...business({ ...old, operation: "pause" }), slug: "c", name: "Công ty C" },
-  { ...business({ ...old, bundle_version: "0.2.0" }), slug: "d", name: "Công ty D" },
+  { ...business({ ...old, bundle_version: "0.2.0", upgrade_available: false }), slug: "d", name: "Công ty D" },
   { ...business(old), slug: "e", name: "Công ty E" },
 ];
 

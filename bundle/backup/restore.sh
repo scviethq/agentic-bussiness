@@ -8,11 +8,14 @@ set -o pipefail
 name="${1:-}"
 file="/backups/$name"
 
-admin() { psql -X -q -v ON_ERROR_STOP=1 -d postgres "$@"; }
+# Lỗi của PostgreSQL trích cả dữ liệu trong dòng hỏng, mà lý do hỏng đi vào nhật ký ở trung tâm: chỉ in mã lỗi.
+sql() { psql -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate "$@"; }
+admin() { sql -d postgres "$@"; }
 
+locked=""
 refuse() {
     echo "Không khôi phục: $1" >&2
-    admin -c 'DROP DATABASE IF EXISTS app_restore WITH (FORCE)' >/dev/null 2>&1
+    [ -n "$locked" ] && admin -c 'DROP DATABASE IF EXISTS app_restore WITH (FORCE)' >/dev/null 2>&1
     exit 2
 }
 
@@ -20,10 +23,15 @@ printf '%s' "$name" | grep -Eq '^[0-9]{8}T[0-9]{6}Z(-[a-z]+)*\.sql\.gz$' || refu
 [ -f "$file" ] || refuse "không có file $name"
 gunzip -t "$file" 2>/dev/null || refuse "file $name bị hỏng hoặc bị cắt cụt"
 
+# Hai lần khôi phục dùng chung tên database phụ: lần sau chờ lần trước xong.
+exec 9>/tmp/restore.lock
+flock 9
+locked=1
+
 admin -c 'DROP DATABASE IF EXISTS app_restore WITH (FORCE)' -c 'DROP DATABASE IF EXISTS app_old WITH (FORCE)' \
       -c 'CREATE DATABASE app_restore' || refuse "không tạo được database phụ"
-gunzip -c "$file" | psql -X -q -v ON_ERROR_STOP=1 -1 -d app_restore >/dev/null || refuse "nội dung file $name có lỗi"
-owner=$(psql -X -tA -d app_restore -c 'SELECT id FROM registry.instance_identity') || refuse "file $name không phải của một bản chạy"
+gunzip -c "$file" | sql -1 -d app_restore >/dev/null || refuse "nội dung file $name có lỗi"
+owner=$(sql -tA -d app_restore -c 'SELECT id FROM registry.instance_identity') || refuse "file $name không phải của một bản chạy"
 [ "$owner" = "$INSTANCE_ID" ] || refuse "file $name thuộc bản chạy khác"
 
 # api đang giữ kết nối và tự nối lại ngay, nên có thể phải ngắt vài lần mới đổi tên được.

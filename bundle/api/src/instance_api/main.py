@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 
 from instance_api.db import make_engine
 from instance_api.identity import ensure_identity
+from instance_api.migrate import database_known
 from instance_api.release import router as release_router
 from instance_api.settings import Settings
 
@@ -18,6 +19,7 @@ def create_app(settings: Settings) -> FastAPI:
             ensure_identity(engine, settings)
             app.state.engine = engine
             app.state.settings = settings
+            app.state.database_known = database_known(engine, settings.database_url)
             yield
         finally:
             engine.dispose()
@@ -35,6 +37,7 @@ def create_app(settings: Settings) -> FastAPI:
             "instance_id": settings.instance_id,
             "business_name": settings.business_name,
             "bundle_version": settings.bundle_version,
+            "database_known": request.app.state.database_known,
             "release_version": version,
             "blueprint_versions": READABLE_VERSIONS,
         }

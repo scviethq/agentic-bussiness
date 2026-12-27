@@ -122,7 +122,8 @@ class LocalComposeDriver:
         with (tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as out,
               tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err):
             proc = subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL,
-                                    pass_fds=(lock_fd,), cwd=self.bundle_dir, env=command_env())
+                                    pass_fds=(lock_fd,), cwd=self.bundle_dir, env=command_env(),
+                                    start_new_session=True)  # Ctrl-C ở worker không được cắt ngang lệnh
             beat()
             while proc.poll() is None:
                 time.sleep(1)
