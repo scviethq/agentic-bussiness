@@ -1,6 +1,8 @@
-# Chạy lát 0a trên máy
+# Chạy lát 0 trên máy
 
-Lát 0a làm được một việc: tạo doanh nghiệp trên Studio, bấm Phát hành, và có một bản chạy riêng (web, api, database, sao lưu) trên chính máy này. Chưa có nâng cấp, tạm dừng, gỡ và khôi phục từ Studio; những việc đó ở lát 0b.
+Tạo doanh nghiệp trên Studio, bấm Phát hành, và có một bản chạy riêng (web, api, database, sao lưu) trên chính máy này. Sau đó nâng cấp, tạm dừng, khôi phục và gỡ bản chạy đó bằng các nút trên trang của doanh nghiệp.
+
+Chạy trên server thật qua Coolify là phần B của lát 0b, chưa có.
 
 Mọi lệnh dưới đây chạy từ thư mục gốc của kho.
 
@@ -15,7 +17,10 @@ uv sync
 pnpm -C web/studio install
 docker compose -f dev/compose.yaml up -d --wait
 docker compose -f dev/compose.yaml exec -T postgres createdb -U dev control
+bundle/build.sh 0.1.0
 ```
+
+Lệnh cuối đóng gói phần mềm của bản chạy, phiên bản 0.1.0. Phải có gói này thì Phát hành mới chạy được.
 
 Sinh khóa ký và token quản trị vào `.env.control` (git đã bỏ qua file này). Đổi email thành email của bạn:
 
@@ -40,6 +45,7 @@ chmod 600 .env.control
 | `DATABASE_URL` | Database của trung tâm |
 | `CONTROL_ADMIN_TOKEN` | Mật khẩu để vào Studio. Để trống thì api không khởi động |
 | `BOOTSTRAP_ADMIN_EMAIL` | Tên người thao tác ghi trong nhật ký |
+| `BUNDLE_VERSION` | Phiên bản phần mềm dùng cho bản chạy mới và cho nút Nâng cấp. Không đặt thì là `0.1.0` |
 | `SIGNING_PRIVATE_KEY` | Khóa ký bản phát hành. Ai có khóa này thì gửi được cấu hình vào mọi bản chạy |
 | `SIGNING_PUBLIC_KEYS` | Các khóa công khai bản chạy tin, cách nhau bằng dấu phẩy |
 
@@ -59,48 +65,77 @@ Mở http://localhost:5173 và nhập `CONTROL_ADMIN_TOKEN`. Tiến trình dựn
 
 Tắt cả ba cửa sổ thì các bản chạy vẫn hoạt động bình thường.
 
+## Các nút trên trang doanh nghiệp
+
+| Nút | Hiện khi | Việc xảy ra |
+|---|---|---|
+| Nâng cấp | Đang chạy, có bản mới | Sao lưu, đổi phần mềm, kiểm tra. Hỏng thì tự lùi về bản cũ |
+| Tạm dừng | Đang chạy | Sao lưu rồi tắt. Khách không vào được cho tới khi bấm Chạy lại |
+| Chạy lại | Tạm dừng | Bật lại với dữ liệu cũ. Địa chỉ có thể đổi nếu port cũ đã bị chương trình khác lấy |
+| Khôi phục | Đang chạy, Lỗi | Chọn một bản sao lưu. Hệ thống sao lưu hiện tại trước, rồi mới thay dữ liệu |
+| Gỡ | Nháp, Đang chạy, Tạm dừng, Lỗi | Sao lưu rồi gỡ phần mềm. Dữ liệu được giữ 30 ngày |
+| Dựng lại | Đã gỡ | Chạy lại với dữ liệu cũ và bản phát hành cuối |
+| Xóa hẳn | Đã gỡ, quá 30 ngày | Xóa cả dữ liệu lẫn bản sao lưu, **không lấy lại được** |
+
+- Khôi phục, Gỡ và Xóa hẳn đều phải gõ lại tên doanh nghiệp.
+- Mỗi bản chạy chỉ làm một việc một lúc. Trong lúc đó các nút đều tắt.
+- Sao lưu hỏng thì việc dừng lại, bản chạy giữ nguyên, lý do hiện trên trang.
+- Hết 30 ngày hệ thống không tự xóa. Phải có người bấm Xóa hẳn.
+- Tên miền con của doanh nghiệp đã gỡ không cấp cho ai khác.
+
+## Đưa một phiên bản mới lên
+
+1. Đóng gói: `bundle/build.sh 0.2.0`. Một số phiên bản đã dùng thì không đóng gói lại; sửa thêm thì tăng số.
+2. Ghi `BUNDLE_VERSION=0.2.0` vào `.env.control`, nạp lại biến môi trường rồi khởi động lại trung tâm.
+3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
+
+Nâng cấp tất cả làm lần lượt từng bản. Bản đầu danh sách là bản thử trước. Bản nào không nâng được thì cả đợt dừng ở đó, các bản sau giữ nguyên.
+
+Lùi bản chỉ lùi phần mềm, không lùi dữ liệu, nên dữ liệu khách nhập trong lúc nâng cấp không mất. Đổi lại, thay đổi database trong một phiên bản phải để phiên bản liền trước còn chạy được.
+
+Giữ image của phiên bản đang chạy và phiên bản liền trước. Xóa mất thì không lùi được.
+
 ## Khi có lỗi
 
 | Thấy gì | Làm gì |
 |---|---|
-| Trạng thái "Lỗi", lý do có `Cannot connect to the Docker daemon` | Mở Docker Desktop, bấm Thử lại |
-| Trạng thái "Lỗi", lý do có `Ports are not available` | Bấm Thử lại, hệ thống cấp port khác |
-| "Đang tạo" mãi không xong | Kiểm worker còn chạy không, và Temporal ở port 7233. Bật lại là tự chạy tiếp, trong khoảng hai phút |
+| "Lỗi", lý do có `Chưa có image` | Chạy lệnh `bundle/build.sh` ghi trong lý do, bấm Thử lại |
+| "Lỗi", lý do có `Cannot connect to the Docker daemon` | Mở Docker Desktop, bấm Thử lại |
+| "Lỗi", lý do có `Ports are not available` | Bấm Thử lại, hệ thống cấp port khác |
+| "Đang chạy", kèm lý do "đã lùi về…" | Bản chạy vẫn dùng được ở bản cũ. Sửa lỗi ghi trong lý do, đóng gói số phiên bản mới, nâng cấp lại |
+| "Lỗi" sau khi nâng cấp, lý do có "lùi về… cũng không được" | Bấm Thử lại: hệ thống dựng lại bản cũ, dữ liệu còn nguyên. Vẫn lỗi thì bấm Khôi phục và chọn bản sao lưu ghi trong lý do |
+| "Lỗi" sau khi khôi phục | Bấm Thử lại. Vẫn lỗi thì khôi phục về bản sao lưu ghi trong lý do |
+| "Đang…" mãi không xong | Kiểm worker còn chạy không, và Temporal ở port 7233. Bật lại là tự chạy tiếp, trong khoảng hai phút |
 | Trang bản chạy không mở được | `docker logs biz-<tên miền con>-live-api-1` |
 
 ## Sao lưu
 
-Mỗi bản chạy tự sao lưu mỗi ngày, giữ 7 bản mới nhất. Lần sao lưu hỏng thì ghi "sao lưu thất bại" vào log và không đụng tới bản cũ. Sao lưu ngay:
+Mỗi bản chạy tự sao lưu mỗi ngày và giữ 7 bản mới nhất. Bản sao lưu trước khi nâng cấp, tạm dừng, gỡ, khôi phục được đếm riêng: mỗi loại giữ 3 bản. Lần sao lưu hỏng thì ghi "sao lưu thất bại" vào log và không đụng tới bản cũ. Xem danh sách bằng nút Khôi phục. Sao lưu ngay:
 
 ```bash
 docker exec biz-<tên miền con>-live-backup-1 backup.sh now
 ```
 
-Bản sao lưu nằm cùng máy với database. Máy hỏng là mất cả hai, nên chưa dùng cho dữ liệu thật.
-
-## Dọn một bản chạy
-
-Thay `di-thu` bằng tên miền con cần dọn.
-
-```bash
-uv run python -c "
-from pathlib import Path
-from control.drivers.local_compose import LocalComposeDriver
-LocalComposeDriver(Path('bundle'), Path('.runtime/instances')).destroy('biz-di-thu-live', remove_data=False)"
-```
-
-- `remove_data=False`: gỡ container, giữ dữ liệu.
-- `remove_data=True`: **xóa hẳn cả database lẫn bản sao lưu**, không lấy lại được.
-
-Studio chưa biết việc này nên vẫn hiện "Đang chạy".
+**Bản sao lưu nằm cùng máy với database. Máy hỏng là mất cả hai, nên chưa dùng cho dữ liệu thật.** Phải có bản sao ở nơi khác tại Việt Nam trước lát 2a.
 
 **Đừng xóa `.runtime/instances/<dự án>/.env`.** Mật khẩu database chỉ có ở đó. Mất file này thì dữ liệu còn cũng không mở được.
+
+## Server
+
+Bản chạy đặt ở server nào do bảng `registry.server` quyết định. Mặc định có sẵn "Máy này". Xem và thêm server:
+
+```bash
+uv run python -m control.servers list
+uv run python -m control.servers add <khóa> --name "<tên>" --driver local --country VN
+```
+
+Server đặt ngoài Việt Nam thì không phát hành được, vì dữ liệu cá nhân của khách phải ở trong nước.
 
 ## Đổi khóa ký
 
 1. Sinh cặp khóa mới. Thêm khóa công khai mới vào `SIGNING_PUBLIC_KEYS`, giữ khóa cũ.
 2. Đổi `SIGNING_PRIVATE_KEY` sang khóa mới, khởi động lại trung tâm và worker.
-3. Chỉ bỏ khóa công khai cũ khi mọi bản chạy đã nhận danh sách khóa mới. Bản chạy chỉ nhận danh sách này lúc được dựng, nên ở lát 0a cứ giữ khóa cũ.
+3. Chỉ bỏ khóa công khai cũ khi mọi bản chạy đã nhận danh sách khóa mới. Bản chạy chỉ nhận danh sách này lúc được dựng, nên cứ giữ khóa cũ.
 
 ## RAM của một bản chạy
 
@@ -119,8 +154,7 @@ Studio chưa biết việc này nên vẫn hiện "Đang chạy".
 ## Chạy test
 
 ```bash
-uv run pytest -q                       # nhanh, cần dev/compose.yaml đang chạy
-uv run pytest -m "docker or slow" -q   # dựng Docker thật, khoảng 4 phút
-uv run pytest tests/e2e -m e2e -q      # cả đường, khoảng 2 phút
+uv run pytest -q -n 6                                                  # nhanh, cần dev/compose.yaml đang chạy
+uv run pytest -q -n 5 --dist loadgroup -m "docker or slow or e2e"      # dựng Docker thật, khoảng 3 phút
 pnpm -C web/studio test --run
 ```

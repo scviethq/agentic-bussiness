@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type BusinessOut } from "../api";
+import { InstanceActions } from "./InstanceActions";
 import { StatusBadge } from "./StatusBadge";
 
 const POLL_MS = 2000;
@@ -15,20 +16,22 @@ export function BusinessDetail({ slug, onBack }: { slug: string; onBack?: () => 
 
   useEffect(load, [load]);
 
-  const status = b?.instance.status;
+  const working = !!b?.instance.operation;
   useEffect(() => {
-    if (status !== "provisioning") return;
+    if (!working) return;
     const id = setInterval(load, POLL_MS);
     return () => clearInterval(id);
-  }, [status, load]);
+  }, [working, load]);
 
-  async function act(fn: (slug: string) => Promise<BusinessOut>) {
+  async function act(call: () => Promise<BusinessOut>): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      setB(await fn(slug));
+      setB(await call());
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -43,24 +46,20 @@ export function BusinessDetail({ slug, onBack }: { slug: string; onBack?: () => 
           <h1>{b.name}</h1>
           <dl className="facts">
             <dt>Tên miền con</dt><dd className="mono">{b.slug}</dd>
-            <dt>Trạng thái</dt><dd><StatusBadge status={b.instance.status} /></dd>
+            <dt>Trạng thái</dt><dd><StatusBadge instance={b.instance} /></dd>
             <dt>Bản phát hành</dt><dd>{b.release_version || "chưa có"}</dd>
+            <dt>Phiên bản phần mềm</dt>
+            <dd>
+              {b.instance.bundle_version === b.instance.latest_version
+                ? b.instance.bundle_version
+                : `${b.instance.bundle_version}, có bản mới ${b.instance.latest_version}`}
+            </dd>
           </dl>
-          {b.instance.status === "error" && b.instance.status_reason && (
-            <pre className="reason">{b.instance.status_reason}</pre>
+          {b.instance.status_reason && (
+            <pre className={b.instance.status === "error" ? "reason" : "reason note"}>{b.instance.status_reason}</pre>
           )}
-          {b.instance.status === "provisioning" && <p className="muted">Đang dựng bản chạy, trang tự cập nhật.</p>}
-          <div className="row">
-            {b.instance.status === "draft" && (
-              <button className="primary" disabled={busy} onClick={() => act(api.publish)}>Phát hành</button>
-            )}
-            {b.instance.status === "error" && (
-              <button className="primary" disabled={busy} onClick={() => act(api.retry)}>Thử lại</button>
-            )}
-            {b.instance.status === "running" && b.instance.url && (
-              <a className="button primary" href={b.instance.url} target="_blank" rel="noreferrer">Mở bản chạy</a>
-            )}
-          </div>
+          {working && <p className="muted">Trang tự cập nhật, có thể đóng lại trong lúc chờ.</p>}
+          <InstanceActions business={b} busy={busy} act={act} />
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}

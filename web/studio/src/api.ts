@@ -1,4 +1,15 @@
-export type InstanceOut = { status: string; status_reason: string | null; url: string | null };
+export type InstanceOut = {
+  status: string;
+  status_reason: string | null;
+  url: string | null;
+  operation: string | null;
+  server: string;
+  bundle_version: string;
+  latest_version: string;
+  removed_at: string | null;
+  purge_after: string | null;
+  purged_at: string | null;
+};
 
 export type BusinessOut = {
   slug: string;
@@ -18,7 +29,11 @@ export type BusinessIn = {
   admin_email?: string;
   business_types: string[];
   modules: string[];
+  server?: string;
 };
+
+export type Server = { key: string; name: string; country: string; is_default: boolean };
+export type Backup = { name: string; size: number; taken_at: string; label: string | null };
 
 const TOKEN_KEY = "controlToken";
 export const UNAUTHORIZED_EVENT = "control-unauthorized";
@@ -61,11 +76,24 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+const at = (slug: string, action = "") => `/api/businesses/${encodeURIComponent(slug)}${action && `/${action}`}`;
+
 export const api = {
   catalog: () => request<Catalog>("GET", "/api/catalog"),
   listBusinesses: () => request<BusinessOut[]>("GET", "/api/businesses"),
-  getBusiness: (slug: string) => request<BusinessOut>("GET", `/api/businesses/${encodeURIComponent(slug)}`),
+  getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),
   createBusiness: (body: BusinessIn) => request<BusinessOut>("POST", "/api/businesses", body),
-  publish: (slug: string) => request<BusinessOut>("POST", `/api/businesses/${encodeURIComponent(slug)}/publish`),
-  retry: (slug: string) => request<BusinessOut>("POST", `/api/businesses/${encodeURIComponent(slug)}/retry`),
+  publish: (slug: string) => request<BusinessOut>("POST", at(slug, "publish")),
+  retry: (slug: string) => request<BusinessOut>("POST", at(slug, "retry")),
+  servers: () => request<Server[]>("GET", "/api/servers"),
+  pause: (slug: string) => request<BusinessOut>("POST", at(slug, "pause")),
+  resume: (slug: string) => request<BusinessOut>("POST", at(slug, "resume")),
+  upgrade: (slug: string) => request<BusinessOut>("POST", at(slug, "upgrade")),
+  upgradeAll: () => request<{ target: string; slugs: string[] }>("POST", "/api/upgrades"),
+  remove: (slug: string, confirm_name: string) => request<BusinessOut>("POST", at(slug, "remove"), { confirm_name }),
+  rebuild: (slug: string) => request<BusinessOut>("POST", at(slug, "rebuild")),
+  purge: (slug: string, confirm_name: string) => request<BusinessOut>("POST", at(slug, "purge"), { confirm_name }),
+  backups: (slug: string) => request<Backup[]>("GET", at(slug, "backups")),
+  restore: (slug: string, backup: string, confirm_name: string) =>
+    request<BusinessOut>("POST", at(slug, "restore"), { backup, confirm_name }),
 };

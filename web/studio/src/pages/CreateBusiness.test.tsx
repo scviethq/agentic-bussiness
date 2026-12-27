@@ -50,3 +50,34 @@ test("successful create calls onCreated with the slug", async () => {
   await user.click(screen.getByRole("button", { name: "Tạo doanh nghiệp" }));
   await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith("duc-anh"));
 });
+
+const LOCAL = { key: "local", name: "Máy này", country: "VN", is_default: true };
+
+test("chỉ có một server thì form tạo không hỏi server", async () => {
+  mockFetch([{ path: "/api/catalog", body: CATALOG }, { path: "/api/servers", body: [LOCAL] }]);
+  render(<CreateBusiness onCreated={() => {}} />);
+  await screen.findByLabelText("Bán buôn");
+  expect(screen.queryByLabelText("Server")).toBeNull();
+});
+
+test("nhiều server: chọn sẵn mặc định, server ngoài Việt Nam không chọn được, gửi server đã chọn", async () => {
+  const { calls } = mockFetch([
+    { path: "/api/catalog", body: CATALOG },
+    { path: "/api/servers", body: [
+      { key: "hn-1", name: "Hà Nội 1", country: "VN", is_default: false }, LOCAL,
+      { key: "sg", name: "Singapore", country: "SG", is_default: false },
+    ] },
+    { method: "POST", path: "/api/businesses", status: 201, body: business({ status: "draft" }) },
+  ]);
+  render(<CreateBusiness onCreated={() => {}} />);
+  const user = userEvent.setup();
+  const select = await screen.findByLabelText("Server");
+  expect(select).toHaveValue("local");
+  expect(screen.getByRole("option", { name: /Singapore/ })).toBeDisabled();
+  await user.selectOptions(select, "hn-1");
+  await user.type(screen.getByLabelText("Tên doanh nghiệp"), "Công ty Đức Anh");
+  await user.click(await screen.findByLabelText("Bán buôn"));
+  await user.click(screen.getByLabelText("Bán hàng"));
+  await user.click(screen.getByRole("button", { name: "Tạo doanh nghiệp" }));
+  expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ server: "hn-1" });
+});

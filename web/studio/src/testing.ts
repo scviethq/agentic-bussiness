@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { BusinessOut, InstanceOut } from "./api";
 
 export type Route = { method?: string; path: string; status?: number; body?: unknown };
 
@@ -32,13 +33,17 @@ export const CATALOG = {
   ],
 };
 
-export function business(instance: { status: string; status_reason?: string | null; url?: string | null }) {
+export function business(instance: Partial<InstanceOut> & { status: string }): BusinessOut {
   return {
     slug: "duc-anh",
     name: "Công ty Đức Anh",
     business_types: ["wholesale"],
     modules: ["sales"],
     release_version: instance.status === "draft" ? 0 : 1,
-    instance: { status_reason: null, url: null, ...instance },
+    instance: {
+      status_reason: null, url: null, operation: instance.status === "provisioning" ? "provision" : null,
+      server: "local", bundle_version: "0.1.0", latest_version: "0.1.0",
+      removed_at: null, purge_after: null, purged_at: null, ...instance,
+    },
   };
 }

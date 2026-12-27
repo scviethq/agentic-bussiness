@@ -72,7 +72,7 @@ async def test_lost_worker_detected_by_heartbeat():
     acts = Fakes().all()
 
     @activity.defn(name="create_instance")
-    def create_instance(instance_id: str) -> None:
+    def create_instance(instance_id: str, bundle_version: str | None = None) -> None:
         info = activity.info()
         starts.append((info.attempt, time.monotonic()))
         activity.heartbeat()  # gọi được từ luồng của activity đồng bộ

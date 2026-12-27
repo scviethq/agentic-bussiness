@@ -1,5 +1,6 @@
-import { statusLabel } from "../status";
+import type { InstanceOut } from "../api";
+import { instanceLabel } from "../status";
 
-export function StatusBadge({ status }: { status: string }) {
-  return <span className={`badge badge-${status}`}>{statusLabel(status)}</span>;
+export function StatusBadge({ instance }: { instance: InstanceOut }) {
+  return <span className={`badge badge-${instance.operation ? "busy" : instance.status}`}>{instanceLabel(instance)}</span>;
 }

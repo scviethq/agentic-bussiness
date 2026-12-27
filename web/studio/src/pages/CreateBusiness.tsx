@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Catalog } from "../api";
+import { api, type Catalog, type Server } from "../api";
 import { slugify } from "../slugify";
 
 function toggle(list: string[], key: string): string[] {
@@ -14,11 +14,18 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
   const [email, setEmail] = useState("");
   const [types, setTypes] = useState<string[]>([]);
   const [modules, setModules] = useState<string[]>([]);
+  const [servers, setServers] = useState<Server[]>([]);
+  const [server, setServer] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.catalog().then(setCatalog).catch((e: Error) => setError(e.message));
+    // Không đọc được thì thôi: máy chủ tự dùng server mặc định.
+    api.servers().then((all) => {
+      setServers(all);
+      setServer(all.find((s) => s.is_default)?.key ?? "");
+    }).catch(() => {});
   }, []);
 
   async function submit(e: React.FormEvent) {
@@ -32,6 +39,7 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
         ...(email.trim() ? { admin_email: email.trim() } : {}),
         business_types: types,
         modules,
+        ...(servers.length > 1 && server ? { server } : {}),
       });
       onCreated(created.slug);
     } catch (err) {
@@ -75,6 +83,18 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
           <span>Email quản trị</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
+        {servers.length > 1 && (
+          <label className="field">
+            <span>Server</span>
+            <select value={server} onChange={(e) => setServer(e.target.value)}>
+              {servers.map((s) => (
+                <option key={s.key} value={s.key} disabled={s.country !== "VN"}>
+                  {s.name}{s.country !== "VN" && " (ngoài Việt Nam, không phát hành được)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <fieldset>
           <legend>Loại hình kinh doanh</legend>
           {catalog?.business_types.map((t) => (
