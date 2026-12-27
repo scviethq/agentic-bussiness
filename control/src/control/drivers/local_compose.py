@@ -14,6 +14,7 @@ from control.drivers.base import DriverError, InstanceSpec, Status
 
 REASON_CHARS = 500
 ONE_SHOT_SERVICES = {"migrate"}
+INSTANCE_IMAGES = ("api", "web", "backup")
 
 
 def env_quote(value: str) -> str:
@@ -74,6 +75,7 @@ class LocalComposeDriver:
             "BUSINESS_NAME": spec.business_name,
             "DB_PASSWORD": password,
             "RELEASE_PUBLIC_KEYS": ",".join(spec.release_public_keys),
+            "IMAGE_PREFIX": spec.image_prefix,
             "BUNDLE_VERSION": spec.bundle_version,
             "WEB_PORT": str(spec.port),
         }
@@ -127,11 +129,22 @@ class LocalComposeDriver:
         return cmd
 
     def _up_command(self, spec: InstanceSpec, env_path: Path) -> list[str]:
-        return [*self._compose(spec.project, env_path), "up", "-d", "--build", "--wait", "--wait-timeout", "180"]
+        return [*self._compose(spec.project, env_path), "up", "-d", "--no-build", "--pull", "missing", "--wait", "--wait-timeout", "180"]
+
+    def _check_images(self, spec: InstanceSpec) -> None:
+        """Phải kiểm trước khi gọi up: thiếu image thì compose báo lỗi nhưng vẫn dừng bản đang chạy."""
+        for name in INSTANCE_IMAGES:
+            image = f"{spec.image_prefix}/instance-{name}:{spec.bundle_version}"
+            r = subprocess.run(["docker", "image", "inspect", image], capture_output=True, text=True)
+            if r.returncode != 0:
+                if "no such image" in r.stderr.lower():
+                    raise DriverError(f"Chưa có image {image}. Chạy: bundle/build.sh {spec.bundle_version}")
+                raise DriverError(_tail(r.stderr) or f"Không kiểm được image {image}")
 
     # ---- DeployDriver ----
 
     def create(self, spec: InstanceSpec, beat: Callable[[], None] = lambda: None) -> None:
+        self._check_images(spec)
         lock_fd = self._acquire_lock(spec.project, beat)
         try:
             env_path = self._write_env(spec)

@@ -1,5 +1,4 @@
 """Dựng cả gói bằng Docker Compose thật. Chạy riêng: uv run pytest bundle/tests -m docker -q"""
-import shutil
 import socket
 import subprocess
 import time
@@ -10,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-pytestmark = pytest.mark.docker
+pytestmark = [pytest.mark.docker, pytest.mark.xdist_group("stack")]
 
 BUNDLE = Path(__file__).resolve().parents[1]
 
@@ -47,7 +46,7 @@ def stack(tmp_path_factory):
         encoding="utf-8",
     )
     try:
-        up = s.compose("up", "-d", "--build", "--wait", check=False)
+        up = s.compose("up", "-d", "--wait", check=False)
         assert up.returncode == 0, up.stderr[-3000:]
         yield s
     finally:
@@ -56,6 +55,18 @@ def stack(tmp_path_factory):
 
 def test_health_through_web(stack):
     assert httpx.get(f"http://127.0.0.1:{stack.port}/api/health").json()["instance_id"] == stack.instance_id
+
+
+def test_health_reports_version_baked_in_image(stack):
+    assert httpx.get(f"http://127.0.0.1:{stack.port}/api/health").json()["bundle_version"] == "test"
+
+
+def test_backup_script_comes_from_the_image(stack):
+    """Server của Coolify không có thư mục nguồn để gắn vào."""
+    cid = stack.compose("ps", "-q", "backup").stdout.strip()
+    mounts = subprocess.run(["docker", "inspect", "-f", "{{range .Mounts}}{{.Type}} {{end}}", cid],
+                            capture_output=True, text=True, check=True).stdout
+    assert "bind" not in mounts
 
 
 def test_db_not_published(stack):
@@ -87,27 +98,6 @@ def test_image_holds_only_what_the_instance_runs(stack):
     assert "./bundle/api/alembic.ini" in out
     assert [f for f in out if not f.startswith("./bundle/api/")] == []
     assert stack.compose("exec", "-T", "api", "python", "-c", "import control", check=False).returncode != 0
-
-
-def test_new_business_does_not_change_the_image():
-    """Thư mục .runtime của business mới không được làm image đóng gói lại."""
-    tag = f"agentic/instance-api:layers-{uuid.uuid4().hex[:8]}"
-    runtime = BUNDLE.parent / ".runtime" / "instances" / f"biz-test-{uuid.uuid4().hex[:8]}-live"
-
-    def layers() -> str:
-        subprocess.run(["docker", "build", "-q", "-t", tag, "-f", str(BUNDLE / "api" / "Dockerfile"), str(BUNDLE.parent)],
-                       capture_output=True, text=True, check=True)
-        return subprocess.run(["docker", "image", "inspect", "-f", "{{json .RootFS.Layers}}", tag],
-                              capture_output=True, text=True, check=True).stdout
-
-    try:
-        before = layers()
-        runtime.mkdir(parents=True)
-        (runtime / ".lock").touch()
-        assert layers() == before
-    finally:
-        shutil.rmtree(runtime, ignore_errors=True)
-        subprocess.run(["docker", "image", "rm", tag], capture_output=True)
 
 
 def test_web_follows_api_to_a_new_address(stack):

@@ -1,4 +1,4 @@
-# Build từ gốc kho: docker build -f bundle/api/Dockerfile .
+# Build bằng bundle/build.sh.
 # Image này giao cho khách: tầng cuối chỉ có venv của instance-api và migration, không có mã nguồn khác trong kho.
 FROM python:3.12-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
@@ -16,3 +16,6 @@ COPY bundle/api/alembic.ini bundle/api/alembic.ini
 COPY bundle/api/migrations bundle/api/migrations
 USER app
 EXPOSE 8000
+# Số phiên bản nằm sẵn trong image, nên /api/health luôn nói đúng phần mềm đang chạy.
+ARG BUNDLE_VERSION
+ENV BUNDLE_VERSION=$BUNDLE_VERSION ALEMBIC_CONFIG=/app/bundle/api/alembic.ini

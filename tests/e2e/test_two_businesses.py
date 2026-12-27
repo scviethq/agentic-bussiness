@@ -21,7 +21,7 @@ from release_signing import generate_keypair
 from control.db import run_migrations
 from control.drivers.local_compose import LocalComposeDriver
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.xdist_group("e2e")]
 
 REPO = Path(__file__).resolve().parents[2]
 ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@localhost:55433/postgres")

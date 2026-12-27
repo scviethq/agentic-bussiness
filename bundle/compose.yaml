@@ -1,4 +1,5 @@
 # Gói một bản chạy cho một doanh nghiệp. Điểm vào duy nhất: dịch vụ web, port 80.
+# Image đóng gói trước bằng bundle/build.sh; gói này không tự đóng gói.
 # db không bao giờ có ports: chỉ nằm trong mạng riêng của dự án.
 name: ${COMPOSE_PROJECT_NAME:-biz}
 
@@ -22,11 +23,8 @@ services:
     restart: unless-stopped
 
   migrate:
-    image: agentic/instance-api:${BUNDLE_VERSION:?}
-    build:
-      context: ..
-      dockerfile: bundle/api/Dockerfile
-    command: ["alembic", "-c", "bundle/api/alembic.ini", "upgrade", "head"]
+    image: ${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}
+    command: ["python", "-m", "instance_api.migrate"]
     environment: *db-env
     depends_on:
       db: {condition: service_healthy}
@@ -34,7 +32,7 @@ services:
     restart: "no"
 
   api:
-    image: agentic/instance-api:${BUNDLE_VERSION:?}
+    image: ${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}
     command: ["uvicorn", "--factory", "instance_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       <<: *db-env
@@ -52,9 +50,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: agentic/instance-web:${BUNDLE_VERSION:?}
-    build:
-      context: web
+    image: ${IMAGE_PREFIX:-agentic}/instance-web:${BUNDLE_VERSION:?}
     environment:
       BUSINESS_NAME: ${BUSINESS_NAME:?}
     depends_on:
@@ -68,8 +64,7 @@ services:
     restart: unless-stopped
 
   backup:
-    image: postgres:17-alpine
-    entrypoint: ["backup.sh"]
+    image: ${IMAGE_PREFIX:-agentic}/instance-backup:${BUNDLE_VERSION:?}
     environment:
       PGHOST: db
       PGUSER: app
@@ -78,7 +73,6 @@ services:
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
     volumes:
       - backups:/backups
-      - ./backup/backup.sh:/usr/local/bin/backup.sh:ro
     # Image postgres tự khai volume ở đây; dịch vụ này không cần, nên che đi để không sinh volume không tên.
     tmpfs: [/var/lib/postgresql/data]
     depends_on:

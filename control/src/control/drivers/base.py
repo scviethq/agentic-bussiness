@@ -13,6 +13,8 @@ class InstanceSpec:
     port: int | None
     bundle_version: str
     release_public_keys: tuple[str, ...]
+    image_prefix: str = "agentic"
+    url: str | None = None
 
 
 class DriverError(Exception):

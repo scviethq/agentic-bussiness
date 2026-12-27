@@ -80,6 +80,9 @@ class SlowDriver(LocalComposeDriver):
         super().__init__(*a, **kw)
         self.seconds, self.log = seconds, log
 
+    def _check_images(self, spec):
+        pass
+
     def _up_command(self, spec, env_path):
         return ["sh", "-c", f'echo "start $$" >> {self.log}; sleep {self.seconds}; echo "end $$" >> {self.log}']
 
@@ -99,8 +102,8 @@ def test_env_file_written_with_private_mode_and_all_vars(driver_with_slow_comman
     env_path = d.runtime_dir / spec.project / ".env"
     assert stat.S_IMODE(env_path.stat().st_mode) == 0o600
     env = read_env(d, spec)
-    assert set(env) == {"INSTANCE_ID", "BUSINESS_NAME", "DB_PASSWORD", "RELEASE_PUBLIC_KEYS", "BUNDLE_VERSION",
-                        "WEB_PORT"}
+    assert set(env) == {"INSTANCE_ID", "BUSINESS_NAME", "DB_PASSWORD", "RELEASE_PUBLIC_KEYS", "IMAGE_PREFIX",
+                        "BUNDLE_VERSION", "WEB_PORT"}
     assert env["INSTANCE_ID"] == env_quote(spec.instance_id) and env["WEB_PORT"] == env_quote(str(spec.port))
     assert len(env["DB_PASSWORD"]) >= 40
 
@@ -151,6 +154,9 @@ from control.drivers.base import InstanceSpec
 from control.drivers.local_compose import LocalComposeDriver
 
 class Orphan(LocalComposeDriver):
+    def _check_images(self, spec):
+        pass
+
     def _up_command(self, spec, env_path):
         return ["sh", "-c", "echo orphan-start >> {d.log}; sleep 3; echo orphan-end >> {d.log}"]
 
@@ -173,6 +179,9 @@ Orphan(bundle_dir=Path({str(BUNDLE)!r}), runtime_dir=Path({str(d.runtime_dir)!r}
 
 def test_failed_command_raises_driver_error_with_stderr_tail(tmp_path):
     class Failing(LocalComposeDriver):
+        def _check_images(self, spec):
+            pass
+
         def _up_command(self, spec, env_path):
             return ["sh", "-c", "echo bat-dau >&2; printf 'x%.0s' $(seq 1 600) >&2; echo ' LOI-CUOI' >&2; exit 3"]
 
@@ -181,7 +190,31 @@ def test_failed_command_raises_driver_error_with_stderr_tail(tmp_path):
     assert e.value.reason.endswith("LOI-CUOI") and len(e.value.reason) <= 500 and "bat-dau" not in e.value.reason
 
 
+def test_docker_down_is_not_reported_as_missing_image(driver, monkeypatch):
+    monkeypatch.setenv("DOCKER_HOST", "unix:///khong/co/docker.sock")
+    with pytest.raises(DriverError) as e:
+        driver.create(make_spec())
+    assert "daemon" in e.value.reason and "build.sh" not in e.value.reason
+
+
 # ---- cần Docker ----
+
+def started_at(project: str, service: str) -> str:
+    (cid,) = containers(project, service)
+    return subprocess.run(["docker", "inspect", "-f", "{{.State.Status}} {{.State.StartedAt}}", cid],
+                          capture_output=True, text=True, check=True).stdout
+
+
+@pytest.mark.docker
+def test_missing_image_leaves_running_instance_alone(driver, spec):  # Điểm soát 2 (lát 0b)
+    driver.create(spec)
+    before = started_at(spec.project, "api")
+    env_before = read_env(driver, spec)
+    with pytest.raises(DriverError, match="bundle/build.sh khong-co"):
+        driver.create(replace(spec, bundle_version="khong-co"))
+    assert started_at(spec.project, "api") == before and before.startswith("running")
+    assert read_env(driver, spec) == env_before
+
 
 @pytest.mark.docker
 def test_env_quote_roundtrips_through_compose(tmp_path):

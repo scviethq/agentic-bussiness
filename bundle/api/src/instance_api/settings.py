@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     database_url: str
     instance_id: str
     business_name: str
+    bundle_version: str = "dev"
     release_public_keys: Annotated[list[str], NoDecode] = []
 
     @field_validator("release_public_keys", mode="before")
