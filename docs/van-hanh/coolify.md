@@ -34,7 +34,7 @@ ssh -N -L 8000:127.0.0.1:8000 <server>
 
 Để cửa sổ đó mở, vào http://localhost:8000 rồi làm lần lượt:
 
-1. Tạo tài khoản quản trị. Ai vào trang này đầu tiên sẽ là quản trị, nên làm ngay sau khi cài.
+1. Tạo tài khoản quản trị. Ai vào trang này đầu tiên sẽ là quản trị, nên làm ngay sau khi cài. Coolify chỉ cho tạo trong 10 phút sau khi khởi động; quá giờ thì chạy `docker restart coolify` trên server rồi vào lại.
 2. Settings → Advanced: đặt **API access** thành Enabled.
 3. Projects: tạo một dự án, ví dụ `agentic`. Môi trường `production` có sẵn.
 4. Keys & Tokens → API Tokens: tạo token với đúng bốn quyền `read`, `write`, `deploy`, `delete`. **Không chọn `root` hay `read:sensitive`**: hai quyền này đọc được mật khẩu database của khách.
