@@ -258,6 +258,20 @@ def test_check_running_needs_every_service(acts, published, driver, state):
     assert acts.instance_state(published) == state
 
 
+def test_check_running_asks_the_page_when_the_server_cannot_be_asked(acts, published, driver, remote):
+    """Đường tới Coolify đứt không có nghĩa là bản chạy của khách hỏng."""
+    acts.reserve_endpoint(published)
+
+    def unreachable(project):
+        raise DriverError("Không gọi được Coolify")
+
+    driver.status = unreachable
+    acts.check_running(published)
+    remote.instance_id = "ban-khac"
+    with pytest.raises(RuntimeError):
+        acts.check_running(published)
+
+
 def test_mark_adds_to_the_current_operation_only(acts, published, session):
     set_columns(session, operation="restore")
     session.execute(sa.text("""UPDATE registry.instance SET operation_args = '{"backup": "x"}'"""))

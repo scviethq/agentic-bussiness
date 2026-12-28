@@ -6,6 +6,7 @@ import yaml
 from control.drivers.coolify_compose import Route, render
 
 BUNDLE = yaml.safe_load((Path(__file__).resolve().parents[2] / "bundle/compose.yaml").read_text(encoding="utf-8"))
+WEB = "biz-duc-anh-live"  # tên dịch vụ thành tên miền trên mạng dùng chung, nên không được là "web"
 OWN = Route(network="traefik_web", entrypoint="websecure", cert_resolver="le")
 
 
@@ -26,9 +27,9 @@ def test_render_has_no_build_ports_or_password_value():
 
 def test_render_matches_bundle_services():
     _, out = rendered()
-    assert out["services"].keys() == BUNDLE["services"].keys() and out["volumes"].keys() == BUNDLE["volumes"].keys()
+    assert out["services"].keys() == BUNDLE["services"].keys() - {"web"} | {WEB} and out["volumes"].keys() == BUNDLE["volumes"].keys()
     for name, original in BUNDLE["services"].items():
-        copy = out["services"][name]
+        copy = out["services"][WEB if name == "web" else name]
         for key in original.keys() - {"environment", "ports"}:
             assert copy[key] == original[key], (name, key)
         assert copy.get("environment", {}).keys() == original.get("environment", {}).keys()
@@ -43,8 +44,8 @@ def test_input_is_not_changed():
 def test_only_web_is_reachable_from_outside():
     _, out = rendered(OWN)
     assert out["networks"] == {"traefik_web": {"external": True}}
-    assert {n for n, s in out["services"].items() if "networks" in s or "labels" in s} == {"web"}
-    labels = dict(x.split("=", 1) for x in out["services"]["web"]["labels"])
+    assert {n for n, s in out["services"].items() if "networks" in s or "labels" in s} == {WEB}
+    labels = dict(x.split("=", 1) for x in out["services"][WEB]["labels"])
     r = "traefik.http.routers.biz-duc-anh-live"
     assert labels == {
         "traefik.enable": "true", "traefik.docker.network": "traefik_web",
@@ -54,8 +55,8 @@ def test_only_web_is_reachable_from_outside():
 
 def test_defaults_fit_the_proxy_of_coolify_itself():
     _, out = rendered()
-    assert "networks" not in out and "networks" not in out["services"]["web"]
-    labels = out["services"]["web"]["labels"]
+    assert "networks" not in out and "networks" not in out["services"][WEB]
+    labels = out["services"][WEB]["labels"]
     assert "traefik.http.routers.biz-duc-anh-live.entrypoints=https" in labels
     assert "traefik.http.routers.biz-duc-anh-live.tls.certresolver=letsencrypt" in labels
     assert not [x for x in labels if x.startswith("traefik.docker.network")]

@@ -10,18 +10,19 @@ import os
 import threading
 import time
 import uuid
+from dataclasses import replace
 
 import httpx
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from control.drivers.base import InstanceSpec
+from control.drivers.base import DriverError, InstanceSpec, Untouched
 from control.drivers.coolify import CoolifyDriver
 from control.drivers.coolify_compose import Route
 from control.models import Server
 
-from .harness import PREFIX, REPO, create_and_publish, health, press, project, wait_idle
+from .harness import PREFIX, REPO, create_and_publish, health, press, project, wait_idle, wait_until
 
 pytestmark = pytest.mark.coolify
 _file = importlib.util.spec_from_file_location("driver_contract", REPO / "control/tests/driver_contract.py")
@@ -95,6 +96,22 @@ class TestContract(_contract.DriverContract):
         driver.create(spec)
         assert probe.health()["business_name"] == spec.business_name
         assert "Xưởng #1 &quot;A&quot; $5" in httpx.get(spec.url, timeout=10).text
+
+
+    def test_backups_can_be_restored_while_the_api_is_broken(self, driver, spec, probe):
+        """Đây là lúc người dùng cần nút Khôi phục nhất."""
+        driver.create(spec)
+        probe.sql("CREATE TABLE t AS SELECT 'còn'::text v")
+        good = driver.backup(spec.project, "go")
+        probe.sql("DROP TABLE t")
+        with pytest.raises(DriverError) as e:
+            driver.create(replace(spec, bundle_version="next-broken"))
+        assert not isinstance(e.value, Untouched)
+        assert httpx.get(f"{spec.url}/api/health", timeout=10).status_code == 502
+        assert good in [b.name for b in driver.list_backups(spec.project)]
+        driver.restore(spec.project, good)
+        driver.create(spec)
+        assert probe.sql("SELECT v FROM t") == "còn" and probe.health()["bundle_version"] == "test"
 
 
 @pytest.fixture(scope="module")
@@ -171,6 +188,33 @@ def test_two_businesses_on_the_server(control, worker, coolify):
     control.kill()
     worker.kill()
     assert health(inst_a["url"])["status"] == health(inst_b["url"])["status"] == "ok"
+
+
+@pytest.mark.xdist_group("coolify-worker")
+def test_missing_image_then_worker_killed_mid_upgrade(control, worker, coolify):
+    slug = create_and_publish(control, "k")
+    inst = wait_idle(control, slug, 600)
+    assert inst["status"] == "running", inst["status_reason"]
+    probe = CoolifyProbe(coolify, project(slug), inst["url"])
+    first = probe.health()["deploy_id"]
+
+    # Điểm soát 2: image chưa đẩy lên kho thì bản đang chạy còn nguyên, không bị dựng lại.
+    control.ship("chua-day-len")
+    press(control, slug, "upgrade")
+    inst = wait_idle(control, slug, 600)
+    assert (inst["status"], inst["bundle_version"]) == ("running", "test")
+    assert inst["status_reason"].startswith("Chưa nâng lên chua-day-len được, bản chạy vẫn ở test.")
+    assert probe.health()["deploy_id"] == first
+
+    # Điểm soát 5: worker chết đúng lúc container đang được thay.
+    control.ship("next")
+    press(control, slug, "upgrade")
+    wait_until(lambda: httpx.get(inst["url"], timeout=10).status_code != 200, timeout=200, every=0.2)
+    worker.kill()
+    worker.restart()
+    inst = wait_idle(control, slug, 1500)
+    assert (inst["status"], inst["bundle_version"]) in (("running", "next"), ("running", "test")), inst["status_reason"]
+    assert probe.health()["bundle_version"] == inst["bundle_version"]
 
 
 @pytest.mark.xdist_group("coolify-pause")

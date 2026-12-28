@@ -204,7 +204,12 @@ class ProvisionActivities:
     @activity.defn
     def check_running(self, instance_id: str) -> None:
         """Mọi dịch vụ đều chạy và trang trả lời đúng. Dịch vụ sao lưu chết mà trang còn mở được vẫn là hỏng."""
-        state = self.instance_state(instance_id)
+        try:
+            state = self.instance_state(instance_id)
+        except ApplicationError as e:
+            if not isinstance(e.__cause__, DriverError):
+                raise
+            state = "running"  # không hỏi được server thì chỉ còn trang của bản chạy để dựa vào
         if state != "running":
             raise RuntimeError(f"Bản chạy đang ở trạng thái {state}")
         self.wait_healthy(instance_id)

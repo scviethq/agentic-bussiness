@@ -22,7 +22,7 @@ Cũng ở trang đó, đặt "Cleanup trigger" là "Only above disk threshold" v
 
 Trong Server → Proxy, chọn None, để Coolify không chiếm port 80 và 443 của Traefik đang chạy.
 
-Bản chạy sẽ dùng Traefik có sẵn. Ghi lại ba tên trong cấu hình Traefik đó: mạng Docker, entrypoint của port 443, và cert resolver.
+Bản chạy sẽ dùng Traefik có sẵn. Ghi lại ba tên trong cấu hình Traefik đó: mạng Docker, entrypoint của port 443, và cert resolver. Traefik đó phải tự chuyển `http` sang `https` cho mọi tên miền, vì bản chạy chỉ khai đường `https`.
 
 ## Chuẩn bị Coolify
 
@@ -39,7 +39,7 @@ ssh -N -L 8000:127.0.0.1:8000 <server>
 3. Projects: tạo một dự án, ví dụ `agentic`. Môi trường `production` có sẵn.
 4. Keys & Tokens → API Tokens: tạo token với đúng bốn quyền `read`, `write`, `deploy`, `delete`. **Không chọn `root` hay `read:sensitive`**: hai quyền này đọc được mật khẩu database của khách.
 
-Lấy mã của server và dự án. Lệnh hỏi token rồi mới gọi, để token không nằm trong lịch sử terminal:
+Lấy mã của server và dự án. Dán token rồi Enter (màn hình không hiện gì), để token không nằm trong lịch sử terminal:
 
 ```bash
 read -rs TOKEN
@@ -81,9 +81,21 @@ uv run python -m control.servers add <khóa> --name "<tên hiển thị>" --driv
 ```
 
 - Bỏ ba tham số `--proxy-*` nếu server dùng proxy của chính Coolify.
-- Địa chỉ `http://127.0.0.1:8000` cần đường hầm SSH ở trên luôn mở ở máy chạy worker. Mất đường hầm thì thao tác báo lỗi, bản chạy của khách không bị gì. Địa chỉ không phải 127.0.0.1 thì bắt buộc là `https`.
+- Địa chỉ `http://127.0.0.1:8000` cần đường hầm SSH ở trên luôn mở ở máy chạy worker. Mất dưới hai phút thì phần mềm tự chờ. Lâu hơn thì thao tác báo lỗi, bản chạy của khách không bị gì. Địa chỉ không phải 127.0.0.1 thì bắt buộc là `https`.
 
-Lệnh in ra tên biến chứa token, ví dụ khóa `vn-1` là `COOLIFY_TOKEN_VN_1`. Thêm biến đó vào `.env.control` rồi khởi động lại worker. Token chỉ nằm ở đó, không vào database, nhật ký hay thông báo lỗi.
+Lệnh in ra tên biến chứa token, ví dụ khóa `vn-1` là `COOLIFY_TOKEN_VN_1`. Thêm biến đó vào `.env.control`, **giá trị phải nằm trong dấu nháy đơn**:
+
+```bash
+COOLIFY_TOKEN_VN_1='3|abc…'
+```
+
+Token của Coolify có dấu `|`. Thiếu dấu nháy thì terminal hiểu nhầm thành lệnh, biến bị trống và một phần token hiện ra màn hình.
+
+Cũng trong file đó, thêm `DEFAULT_SERVER=vn-1` để doanh nghiệp tạo sau này đặt ở server mới. Không thêm thì vẫn đặt ở "Máy này". Nạp lại biến môi trường rồi khởi động lại trung tâm và worker.
+
+Phần mềm không ghi token vào database, nhật ký hay thông báo lỗi. **Giữ token như giữ mật khẩu database của mọi khách:** token không đọc thẳng được mật khẩu, nhưng ai có nó thì chạy được lệnh trong container của bản chạy, tức là vẫn lấy được dữ liệu. Lộ thì xóa ngay trên Coolify và tạo cái mới.
+
+Mỗi trung tâm dùng một Coolify riêng. Hai trung tâm dùng chung một Coolify mà có doanh nghiệp trùng tên miền con thì sẽ ghi đè lên nhau.
 
 ## Nâng cấp
 
@@ -91,7 +103,9 @@ Lệnh in ra tên biến chứa token, ví dụ khóa `vn-1` là `COOLIFY_TOKEN_
 2. Sửa `BUNDLE_VERSION` trong `.env.control`, khởi động lại trung tâm và worker.
 3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
 
-Coolify luôn trả lời "đã nhận lệnh", kể cả khi việc sau đó hỏng. Vì vậy phần mềm không tin câu trả lời đó: nó hỏi thẳng bản chạy xem đã lên đúng phiên bản chưa, chờ tối đa 9 phút. Gõ sai số phiên bản thì bản đang chạy không bị đụng tới.
+Coolify luôn trả lời "đã nhận lệnh", kể cả khi việc sau đó hỏng. Vì vậy phần mềm không tin câu trả lời đó: nó hỏi thẳng bản chạy xem đã lên đúng phiên bản chưa, chờ tối đa 9 phút. Gõ sai số phiên bản, hoặc quên đẩy image, thì bản đang chạy không bị đụng tới và lý do ghi "Chưa nâng lên…".
+
+Coolify chỉ kéo image chưa có trên server. Vì vậy kho image hỏng cũng không cản việc lùi bản hay chạy lại, miễn là image cũ còn trên server.
 
 ## Chứng chỉ https
 
@@ -106,7 +120,15 @@ docker ps -a --format '{{.Label "coolify.resourceName"}}  {{.Names}}  {{.Status}
 docker logs --tail 100 <tên container>
 ```
 
-Tên container là tên dịch vụ con kèm mã của Coolify, ví dụ `api-w4k0…`.
+Tên container là tên dịch vụ con kèm mã của Coolify, ví dụ `api-w4k0…`. Riêng container web mang tên doanh nghiệp, ví dụ `biz-duc-anh-live-w4k0…`, để không trùng tên với ứng dụng khác trên mạng chung của Traefik.
+
+## RAM
+
+Đo ngày 28/12/2026 bằng `docker stats` trên Coolify thử trong máy, ngay sau khi dựng: mỗi bản chạy dùng **110 đến 130 MB**, trong đó api 72 MB, db 29 đến 45 MB, web 9 MB, backup 1 MB. Số này gần bằng lúc chạy không qua Coolify.
+
+Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có bản chạy nào.
+
+**Chưa dùng số này để báo giá.** Database còn trống, chưa có khách dùng, và chưa đo trên server thật.
 
 ## Không làm bằng tay trên Coolify
 
@@ -140,14 +162,15 @@ Kiểm ngày 28/12/2026 trên một Coolify thật dựng trong máy (`dev/cooli
 | 5 | Tên có `#`, `"`, `$`, `'`, `\n` gửi bằng `is_literal: true` | Tới bản chạy nguyên vẹn |
 | 6 | `migrate` chạy xong rồi thoát | Không làm trạng thái thành lỗi |
 | 7 | Đường vào | Tên miền tới đúng `web`, database không mở port, hai doanh nghiệp không nối được database của nhau |
-| 8 | Image không tồn tại | Coolify vẫn trả 200 và không báo gì. Bản đang chạy không bị đụng |
+| 8 | `restart` khi image không tồn tại | Coolify vẫn trả 200 và không báo gì. Bản đang chạy không bị đụng. Không kèm `latest=true` thì chỉ kéo image còn thiếu |
 | 9 | Chạy lệnh trong container qua `scheduled-tasks` | **Khác dự kiến:** không có `read:sensitive` thì chỉ biết thành công hay hỏng, không đọc được kết quả |
 | 10 | `stop?docker_cleanup=false` rồi `start` | Dữ liệu còn nguyên |
 | 11 | `DELETE` kèm `delete_volumes=true` | Volume mất sau khoảng 2 giây. API không báo lúc nào xong |
 | 12 | Gọi quá 200 lần mỗi phút | Trả 429. Phần mềm tự chờ rồi gọi tiếp |
 | 13 | Lệnh trong `scheduled-tasks` dài quá 255 ký tự | Trả 500, không nói lý do. Phần mềm chặn trước khi gửi |
+| 14 | Trạng thái dịch vụ | **Có thể cũ tới một phút.** Coolify từng báo "đã dừng" khi trang vẫn mở được. Phần mềm kiểm thêm bằng cách mở chính trang đó |
 
-Vì dòng 9, kết quả lệnh được ghi vào một file tên ngẫu nhiên 64 ký tự, đọc qua `https://<bản chạy>/internal/results/<tên>`, và tự xóa sau một giờ. Nhờ vậy token không cần quyền đọc mật khẩu.
+Vì dòng 9, kết quả lệnh được ghi vào một file tên ngẫu nhiên 64 ký tự, đọc qua `https://<bản chạy>/internal/results/<tên>`. File chỉ có tên và dung lượng bản sao lưu hoặc mã lỗi, không có dữ liệu khách. File cũ hơn một giờ bị xóa ở lần chạy lệnh kế tiếp.
 
 Coolify đưa mọi biến môi trường của một dịch vụ vào tất cả container của dịch vụ đó. Vì vậy container `web` cũng có mật khẩu database của chính doanh nghiệp ấy. Mật khẩu này không ra khỏi server và không dùng được cho doanh nghiệp khác.
 

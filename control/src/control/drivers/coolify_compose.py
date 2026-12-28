@@ -38,7 +38,9 @@ def render(compose: dict, project: str, host: str, route: Route) -> str:
     for service in out["services"].values():
         for key in ("build", "ports"):
             service.pop(key, None)
-    web = out["services"]["web"]
+    # Tên dịch vụ thành tên miền trên mọi mạng nó vào. Để nguyên "web" thì app khác trên mạng của Traefik gọi "web" của
+    # nó có thể trúng bản chạy này, nên đặt theo tên dự án.
+    web = out["services"][project] = out["services"].pop("web")
     web["labels"] = _labels(project, host, route)
     if route.network:
         web["networks"] = [route.network]

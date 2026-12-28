@@ -56,6 +56,8 @@ case "${1:-}" in
         } > "$STATE/env.sh"
         ;;
     images)
+        # Coolify chỉ kéo image còn thiếu, nên image cũ cùng số trên "server" phải xóa đi.
+        compose exec -T host sh -c 'docker images -q "lab-registry:5000/*" | sort -u | xargs -r docker rmi -f' >/dev/null
         for tag in test next next-broken; do
             for name in api web backup; do
                 docker tag "agentic/instance-$name:$tag" "127.0.0.1:15000/instance-$name:$tag"

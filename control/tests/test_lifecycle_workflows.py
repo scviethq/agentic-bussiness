@@ -123,6 +123,14 @@ async def test_broken_version_is_not_tried_again(env):
     assert fakes.calls.count("create:new") == 1
 
 
+async def test_untouched_instance_is_not_deployed_again(env):
+    """Image chưa có trên kho: bản đang chạy còn nguyên thì để yên, không dựng lại nó."""
+    fakes, result = await upgrade(env, fail={"create": ApplicationError("chưa có image", type="Untouched")})
+    assert fakes.calls == ["backup:nang-cap", "create:new", "finish:running"] and result == "skipped"
+    assert fakes.finished == ("running", "Chưa nâng lên new được, bản chạy vẫn ở old. chưa có image")
+    assert fakes.changes == {}
+
+
 async def test_rollback_failure_names_backup(env):
     fakes, result = await upgrade(env, fail={"create": broken("x" * 900)})
     status, reason = fakes.finished

@@ -57,8 +57,7 @@ services:
       API_HOST: ${API_HOST:-api}
     volumes:
       - results:/results:ro
-    depends_on:
-      api: {condition: service_healthy}
+    # Không chờ api: kết quả sao lưu và khôi phục đọc qua web, nên api hỏng thì web vẫn phải lên.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 3s

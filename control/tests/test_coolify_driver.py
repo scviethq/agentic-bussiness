@@ -11,7 +11,7 @@ import httpx
 import pytest
 import yaml
 
-from control.drivers.base import DriverError, InstanceSpec, RestoreRefused
+from control.drivers.base import DriverError, InstanceSpec, RestoreRefused, Untouched
 from control.drivers.coolify import CoolifyDriver
 from control.drivers.coolify_compose import Route
 
@@ -31,7 +31,10 @@ class FakeCoolify:
         self.version = "4.7.13"
         self.services: dict[str, dict] = {}
         self.calls: list[tuple[str, str]] = []
-        self.images = {"0.1.0", "0.2.0", "0.3.0"}
+        self.images = {"0.1.0", "0.2.0", "0.3.0"}  # trên kho
+        self.on_server: set[str] = set()
+        self.registry_up = True
+        self.down_until, self.lose_next_restart = 0.0, False
         self.now = 0.0
         self.jobs: list[tuple[float, callable]] = []
         self.results: dict[str, str] = {}
@@ -64,6 +67,8 @@ class FakeCoolify:
         if self.now < self.busy_until:
             self.refused += 1
             return httpx.Response(429, headers={"Retry-After": self.retry_after}, json={"message": "Too Many Attempts."})
+        if self.now < self.down_until:
+            raise httpx.ConnectError("đường hầm đã đóng", request=request)
         self.calls.append((method, path))
         body = json.loads(request.content) if request.content else {}
         if path == "/version":
@@ -109,6 +114,9 @@ class FakeCoolify:
         if rest == "restart":
             s["restart_params"] = params
             self.after(2, lambda: self.begin(s))
+            if self.lose_next_restart:
+                self.lose_next_restart = False
+                raise httpx.ReadTimeout("mất câu trả lời")
             return httpx.Response(200, json={"message": "Service restarting request queued."})
         if rest == "stop":
             s["stop_params"] = params
@@ -132,15 +140,18 @@ class FakeCoolify:
 
     def begin(self, s) -> None:
         env = {k: e["value"] for k, e in s["env"].items()}
-        if env["BUNDLE_VERSION"] not in self.images:
-            return  # kéo image hỏng: không đổi gì, và API không cho biết
+        version = env["BUNDLE_VERSION"]
+        if version not in self.on_server or s["restart_params"].get("latest") == "true":
+            if not self.registry_up or version not in self.images:
+                return  # kéo image hỏng: không đổi gì, và API không cho biết
+            self.on_server.add(version)
         s["status"], s["live"] = "starting:unhealthy", None
         self.after(self.boot_seconds, lambda: s.update(status="running:unknown", live=env))
 
     def execute(self, s) -> None:
         run = {"status": "skipped", "finished_at": "2026-12-28T05:53:26.000000Z"}
         s["tasks"]["t1"]["runs"].append(run)
-        if s["live"] is None:
+        if s["live"] is None or s["status"] == "exited":  # Coolify xét theo trạng thái nó đang lưu
             return
         script, name, *argv = shlex.split(s["tasks"]["t1"]["command"])
         assert script == "result.sh" and re.fullmatch("[0-9a-f]{64}", name)
@@ -152,6 +163,8 @@ class FakeCoolify:
         s = next((s for s in self.services.values() if s["description"] == url.host), None)
         if s is None or s["live"] is None:
             return httpx.Response(502, text="Bad Gateway")
+        if url.path == "/":
+            return httpx.Response(200, text="<title>x</title>")
         if url.path == "/api/health":
             return httpx.Response(200, json={"status": "ok", "instance_id": s["live"]["INSTANCE_ID"],
                                              "bundle_version": s["live"]["BUNDLE_VERSION"],
@@ -186,11 +199,10 @@ def test_create_deploys_the_bundle(driver, coolify):
     assert (s["body"]["server_uuid"], s["body"]["project_uuid"], s["body"]["environment_name"]) == ("s1", "p1", "production")
     assert s["body"]["instant_deploy"] is False
     compose = yaml.safe_load(base64.b64decode(s["compose"]))
-    assert "traefik.http.routers.biz-duc-anh-live.rule=Host(`duc-anh.chay.example.vn`)" in compose["services"]["web"]["labels"]
+    assert "traefik.http.routers.biz-duc-anh-live.rule=Host(`duc-anh.chay.example.vn`)" in compose["services"][PROJECT]["labels"]
     (uuid,) = coolify.services
     assert s["live"]["API_HOST"] == f"api-{uuid}"  # tên "api" có thể trùng app khác trên cùng mạng của Traefik
     assert s["live"]["IMAGE_PREFIX"] == "ghcr.io/example" and s["live"]["RELEASE_PUBLIC_KEYS"] == "k1,k2"
-    assert s["restart_params"] == {"latest": "true"}
 
 
 def test_business_name_sent_as_literal(driver, coolify):  # Điểm soát 12
@@ -254,6 +266,13 @@ def test_too_many_calls_waits_as_told(driver, coolify):
     assert max(b - a for a, b in zip(beats, beats[1:])) <= 5
 
 
+def test_token_cut_in_half_by_the_length_limit_does_not_leak(driver, coolify):
+    driver.http = httpx.Client(transport=httpx.MockTransport(lambda q: httpx.Response(400, text="x" * 290 + TOKEN)))
+    with pytest.raises(DriverError) as e:
+        driver.stop(PROJECT)
+    assert TOKEN[:8] not in e.value.reason
+
+
 def test_too_many_calls_for_too_long_is_an_error(driver, coolify):
     coolify.busy_until, coolify.retry_after = 10_000, "unknown"
     with pytest.raises(DriverError, match="429"):
@@ -265,7 +284,103 @@ def test_never_ready_ends_in_error(driver, coolify):
     coolify.boot_seconds = 10_000
     with pytest.raises(DriverError):
         driver.create(SPEC)
-    assert coolify.now < 600  # activity chỉ có 10 phút
+    assert coolify.now < 800  # activity có 15 phút
+
+
+def test_all_waiting_in_create_shares_one_deadline(driver, coolify):
+    driver.create(SPEC)
+    coolify.only["status"] = "starting:unhealthy"
+    begin, coolify.boot_seconds = coolify.now, 10_000
+    coolify.after(280, lambda: coolify.only.update(status="running:unknown"))
+    with pytest.raises(DriverError):
+        driver.create(replace(SPEC, bundle_version="0.3.0"))
+    assert coolify.now - begin < 600
+
+
+def test_short_outage_does_not_fail_a_deploy(driver, coolify):
+    driver.create(SPEC)
+    coolify.after(5, lambda: setattr(coolify, "down_until", coolify.now + 60))
+    beats = []
+    driver.create(replace(SPEC, bundle_version="0.3.0"), beat=lambda: beats.append(coolify.now))
+    assert coolify.only["live"]["BUNDLE_VERSION"] == "0.3.0" and coolify.now > 60
+    assert max(b - a for a, b in zip(beats, beats[1:])) <= 5
+
+
+def test_server_errors_are_waited_out_but_refusals_are_not(driver, coolify):
+    driver.create(SPEC)
+    answers = [502, 503]
+    real = driver.http
+    driver.http = httpx.Client(transport=httpx.MockTransport(
+        lambda q: httpx.Response(answers.pop(0)) if answers and q.method == "GET" else coolify(q)))
+    driver.stop(PROJECT, beat=lambda: None)
+    assert answers == []
+    driver.http = httpx.Client(transport=httpx.MockTransport(lambda q: httpx.Response(401, json={"message": "no"})))
+    begin = coolify.now
+    with pytest.raises(DriverError, match="401"):
+        driver.stop(PROJECT, beat=lambda: None)
+    assert coolify.now == begin
+    driver.http = real
+
+
+def test_long_outage_ends_in_an_error_and_a_short_question_does_not_wait(driver, coolify):
+    driver.create(SPEC)
+    coolify.down_until = coolify.now + 10_000
+    begin = coolify.now
+    with pytest.raises(DriverError, match="Không gọi được"):
+        driver.status(PROJECT)
+    assert coolify.now == begin  # người dùng đang chờ câu trả lời
+    with pytest.raises(DriverError, match="Không gọi được"):
+        driver.stop(PROJECT, beat=lambda: None)
+    assert 60 < coolify.now - begin < 200
+
+
+def test_lost_answer_to_restart_is_judged_by_the_instance(driver, coolify):
+    coolify.lose_next_restart = True
+    driver.create(SPEC)
+    assert coolify.only["live"]["BUNDLE_VERSION"] == "0.2.0"
+
+
+def test_missing_image_says_the_running_instance_was_not_touched(driver, coolify):  # Điểm soát 2
+    driver.create(SPEC)
+    before = coolify.only["live"]["DEPLOY_ID"]
+    with pytest.raises(Untouched):
+        driver.create(replace(SPEC, bundle_version="0.9.9"))
+    assert coolify.only["live"]["DEPLOY_ID"] == before
+
+
+def test_a_replaced_instance_is_never_called_untouched(driver, coolify):
+    driver.create(SPEC)
+    coolify.boot_seconds = 10_000
+    with pytest.raises(DriverError) as e:
+        driver.create(replace(SPEC, bundle_version="0.3.0"))
+    assert not isinstance(e.value, Untouched)
+
+
+def test_registry_down_does_not_stop_a_version_already_on_the_server(driver, coolify):
+    driver.create(SPEC)
+    driver.stop(PROJECT)
+    coolify.registry_up = False
+    driver.create(SPEC)
+    assert coolify.only["live"]["BUNDLE_VERSION"] == "0.2.0"
+
+
+def test_stop_does_not_believe_a_stale_status(driver, coolify):
+    """Coolify cập nhật trạng thái mỗi phút: nó có thể nói "đã dừng rồi" trong khi trang của khách vẫn mở được."""
+    driver.create(SPEC)
+    s = coolify.only
+    s["status"] = "exited"
+    coolify.after(50, lambda: s.update(status="running:unknown"))
+    driver.stop(PROJECT, beat=lambda: None)
+    assert s["live"] is None and s["status"] == "exited"
+
+
+def test_command_does_not_believe_a_stale_status(driver, coolify):
+    driver.create(SPEC)
+    s = coolify.only
+    s["status"] = "exited"
+    coolify.after(50, lambda: s.update(status="running:unknown"))
+    coolify.shell = lambda argv: (0, "/backups/a.sql.gz\n", "")
+    assert driver.backup(PROJECT, "go", beat=lambda: None) == "a.sql.gz"
 
 
 def test_waits_for_running_start_before_a_new_one(driver, coolify):

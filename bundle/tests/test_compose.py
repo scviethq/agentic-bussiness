@@ -124,6 +124,17 @@ def test_web_follows_api_to_a_new_address(stack):
         subprocess.run(["docker", "rm", "-fv", squatter], capture_output=True)
 
 
+def test_page_opens_without_the_api(stack):
+    """Kết quả sao lưu và khôi phục đọc qua web: api hỏng thì web vẫn phải lên, nếu không sẽ không khôi phục được."""
+    try:
+        stack.compose("rm", "-sf", "api", "migrate", "web")
+        assert stack.compose("up", "-d", "--wait", "web", check=False).returncode == 0
+        assert stack.compose("ps", "-q", "api").stdout.strip() == ""
+        assert httpx.get(f"http://127.0.0.1:{stack.port}/").status_code == 200
+    finally:
+        stack.compose("up", "-d", "--wait")
+
+
 def test_only_named_volumes(stack):
     """Volume không tên bị bỏ lại mỗi lần gỡ bản chạy mà giữ dữ liệu."""
     mounted = set()

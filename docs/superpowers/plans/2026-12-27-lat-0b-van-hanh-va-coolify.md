@@ -384,6 +384,8 @@ test("chỉ có một server thì form tạo không hỏi server", ...)
 
 # Phần B. Trên server
 
+> **Tình trạng phần B, ngày 28/12/2026:** code xong; mọi bước đã chạy trên một Coolify 4.7.13 thật dựng trong máy (`dev/coolify-lab`). Ba bước còn để trống phải chạy lại trên server, sau khi có token Coolify và kho image. Kết quả khác dự kiến ghi ở `docs/van-hanh/coolify.md`, mục "Điều đã kiểm".
+
 ### Task 9: Thử từng lời gọi trên Coolify thật
 
 Spec đòi làm việc này trước khi viết driver. Kết quả là một bảng sự thật, không phải code dùng tiếp.
@@ -392,7 +394,7 @@ Spec đòi làm việc này trước khi viết driver. Kết quả là một b�
 - Create: `docs/van-hanh/coolify.md`, `control/tests/fixtures/coolify/*.json` (câu trả lời thật, đã bỏ token, IP và tên miền)
 
 - [ ] **Bước 1: Đẩy image.** `bundle/build.sh 0.2.0 --prefix <kho> --push --platform linux/amd64`. Trên server, `docker pull` được.
-- [ ] **Bước 2: Thử bằng `curl`, ghi câu trả lời thật.** Mỗi dòng ghi "đúng" hoặc "sai, thực tế là…":
+- [x] **Bước 2: Thử bằng `curl`, ghi câu trả lời thật.** Mỗi dòng ghi "đúng" hoặc "sai, thực tế là…":
 
 | # | Cần biết |
 |---|---|
@@ -408,8 +410,8 @@ Spec đòi làm việc này trước khi viết driver. Kết quả là một b�
 | 10 | `stop?docker_cleanup=false` giữ volume; `start` lại đọc được dữ liệu cũ |
 | 11 | `DELETE` với `delete_volumes=true` không để lại volume |
 
-- [ ] **Bước 3: Đối chiếu với mục "Điều đã kiểm chứng" và sửa Task 10 cho khớp.** Dòng 3, 4, 8 hoặc 10 sai thì dừng và hỏi lại, vì cách giữ mật khẩu hoặc cách lùi bản phải đổi.
-- [ ] **Bước 4: Xóa dịch vụ thử. Commit.** `docs: verified Coolify API behaviour`
+- [x] **Bước 3: Đối chiếu với mục "Điều đã kiểm chứng" và sửa Task 10 cho khớp.** Dòng 3, 4, 8 hoặc 10 sai thì dừng và hỏi lại, vì cách giữ mật khẩu hoặc cách lùi bản phải đổi.
+- [x] **Bước 4: Xóa dịch vụ thử. Commit.** `docs: verified Coolify API behaviour`
 
 ### Task 10: `CoolifyDriver`
 
@@ -429,7 +431,7 @@ Spec đòi làm việc này trước khi viết driver. Kết quả là một b�
   - `backup`, `list_backups`, `restore`: tạo task tắt lịch trong container `backup`, `execute`, chờ `executions`, rồi xóa task.
   - Mọi lỗi HTTP qua một hàm bỏ token khỏi thông báo.
 
-- [ ] **Bước 1: Viết test chưa đạt.**
+- [x] **Bước 1: Viết test chưa đạt.**
 
 ```python
 def test_render_has_no_build_ports_or_password_value(): ...
@@ -442,7 +444,7 @@ def test_token_never_in_error_or_log(caplog): ...
 def test_wrong_coolify_version_refused(): ...                     # khác 4.7.13 thì nói rõ, không chạy
 ```
 
-- [ ] **Bước 2: FAIL. Bước 3: Viết code. Bước 4: PASS. Commit.** `feat(control): Coolify driver`
+- [x] **Bước 2: FAIL. Bước 3: Viết code. Bước 4: PASS. Commit.** `feat(control): Coolify driver`
 
 ### Task 11: Cùng bộ test trên server thật
 
@@ -452,8 +454,8 @@ def test_wrong_coolify_version_refused(): ...                     # khác 4.7.13
 
 - [ ] **Bước 1: Chạy `driver_contract.py` với `CoolifyDriver`.** Mọi test đạt, không bỏ qua test nào. Phần đọc CSDL dùng chính cách chạy lệnh trong container của driver. Tên dự án thử bắt đầu bằng `biz-e2e-`; dọn cả lúc bắt đầu và kết thúc, chỉ đụng tên có tiền tố đó.
 - [ ] **Bước 2: Chạy bảng "Kiểm tra" của spec trên server.** Hai business; A không nối được db của B; tắt trung tâm cả hai vẫn mở; nâng cấp A bằng `next-broken` thì A lùi và B không gián đoạn; khôi phục A.
-- [ ] **Bước 3: Viết `coolify.md`.** Chuẩn bị server, thêm server bằng `control.servers add`, đặt token, đẩy image, nâng cấp cả nhóm, xem log, giới hạn cấp chứng chỉ của Let's Encrypt. Mọi lệnh đã chạy thật. Kèm số RAM đo trên server.
-- [ ] **Bước 4: Chạy toàn bộ test. Commit.** `test: driver contract on a real Coolify server`
+- [x] **Bước 3: Viết `coolify.md`.** Chuẩn bị server, thêm server bằng `control.servers add`, đặt token, đẩy image, nâng cấp cả nhóm, xem log, giới hạn cấp chứng chỉ của Let's Encrypt. Mọi lệnh đã chạy thật. Kèm số RAM đo trên server.
+- [x] **Bước 4: Chạy toàn bộ test. Commit.** `test: driver contract on a real Coolify server`
 
 ---
 

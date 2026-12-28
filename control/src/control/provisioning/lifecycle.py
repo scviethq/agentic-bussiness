@@ -32,8 +32,9 @@ async def status_after_failure(instance_id: str) -> str:
     """Chỉ ghi "đang chạy" khi mọi dịch vụ còn chạy thật. Ghi nhầm thì trang không có nút Thử lại để cứu."""
     try:
         await workflow.execute_activity_method(
-            ProvisionActivities.check_running, instance_id, schedule_to_close_timeout=timedelta(seconds=30),
-            retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2)))
+            ProvisionActivities.check_running, instance_id,
+            schedule_to_close_timeout=timedelta(seconds=90),  # trạng thái từ Coolify có thể cũ tới một phút
+            retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_interval=timedelta(seconds=10)))
     except ActivityError:
         return "error"
     return "running"
@@ -151,6 +152,10 @@ class UpgradeInstance:
             await bring_up(instance_id, new)
         except ActivityError as e:
             problem = root_message(e)
+            if getattr(e.cause, "type", None) == "Untouched":
+                await finish(instance_id, operation, "running",
+                             f"Chưa nâng lên {new} được, bản chạy vẫn ở {old}. {problem}")
+                return "skipped"
         else:
             await finish(instance_id, operation, "running", bundle_version=new)
             return "upgraded"
