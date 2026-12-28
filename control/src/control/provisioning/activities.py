@@ -56,7 +56,8 @@ class ProvisionActivities:
 
     def _driver(self, session: Session, inst: Instance) -> tuple[DeployDriver, Server]:
         server = session.get(Server, inst.server_key)
-        return self.driver_for(server), server
+        with driver_errors():
+            return self.driver_for(server), server
 
     def _health(self, url: str) -> dict:
         r = self.http.get(f"{url}/api/health", timeout=5)
@@ -77,7 +78,12 @@ class ProvisionActivities:
         with self.session_factory() as s:
             inst, business = self._load(s, instance_id)
             project = project_name(business.slug, inst.environment)
-            driver, _ = self._driver(s, inst)
+            driver, server = self._driver(s, inst)
+            if server.driver == "coolify":
+                name = business.slug if inst.environment == "live" else f"{business.slug}-{inst.environment}"
+                inst.url = f"https://{name}.{server.base_domain}"
+                s.commit()
+                return inst.url
             own_running = inst.port is not None and driver.holds_port(project, inst.port)
             port = allocate_port(s, inst.id, self.settings.port_range, own_running=own_running)
             inst.url = f"http://127.0.0.1:{port}"
@@ -98,6 +104,7 @@ class ProvisionActivities:
                 bundle_version=bundle_version or inst.bundle_version,
                 release_public_keys=tuple(self.settings.signing_public_keys),
                 image_prefix=server.image_prefix,
+                url=inst.url,
             )
         with driver_errors():
             driver.create(spec, beat=activity.heartbeat)
@@ -197,7 +204,12 @@ class ProvisionActivities:
     @activity.defn
     def check_running(self, instance_id: str) -> None:
         """Mọi dịch vụ đều chạy và trang trả lời đúng. Dịch vụ sao lưu chết mà trang còn mở được vẫn là hỏng."""
-        state = self.instance_state(instance_id)
+        try:
+            state = self.instance_state(instance_id)
+        except ApplicationError as e:
+            if not isinstance(e.__cause__, DriverError):
+                raise
+            state = "running"  # không hỏi được server thì chỉ còn trang của bản chạy để dựa vào
         if state != "running":
             raise RuntimeError(f"Bản chạy đang ở trạng thái {state}")
         self.wait_healthy(instance_id)

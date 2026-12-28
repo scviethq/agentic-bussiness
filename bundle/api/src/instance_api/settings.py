@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     instance_id: str
     business_name: str
     bundle_version: str = "dev"
+    deploy_id: str = ""  # mỗi lần triển khai một mã
     release_public_keys: Annotated[list[str], NoDecode] = []
 
     @field_validator("release_public_keys", mode="before")

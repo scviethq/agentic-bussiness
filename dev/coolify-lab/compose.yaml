@@ -1,0 +1,51 @@
+# Coolify thật cùng một "server" giả trong Docker, để thử CoolifyDriver mà không cần server. Dựng bằng lab.sh.
+name: agb-coolify-lab
+services:
+  coolify:
+    image: coollabsio/coolify:4.7.13
+    env_file: ["${STATE:?}/coolify.env"]
+    environment: {DB_HOST: postgres, REDIS_HOST: redis}
+    volumes:
+      - ${STATE}/coolify.env:/var/www/html/.env:ro
+      - sshkeys:/var/www/html/storage/app/ssh
+    ports: ["127.0.0.1:18000:8080"]
+    mem_limit: 1500m
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      keys: {condition: service_completed_successfully}
+      host: {condition: service_started}
+  keys:
+    image: postgres:15-alpine
+    entrypoint: sh -c "mkdir -p /k/keys /k/mux && cp /state/key /k/keys/id.root@host.docker.internal && chown -R 9999:0 /k && chmod -R 700 /k"
+    volumes: ["sshkeys:/k", "${STATE}:/state:ro"]
+    tmpfs: [/var/lib/postgresql/data]
+  postgres:
+    image: postgres:15-alpine
+    environment: {POSTGRES_USER: coolify, POSTGRES_DB: coolify, POSTGRES_PASSWORD: "${DB_PASSWORD}"}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "coolify"], interval: 2s, retries: 30}
+    mem_limit: 512m
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass ${REDIS_PASSWORD} --save ""
+    tmpfs: [/data]
+  host:
+    build: ./host
+    privileged: true  # chạy được Docker bên trong
+    environment: {DOCKER_TLS_CERTDIR: ""}
+    volumes: ["hostdocker:/var/lib/docker", "${STATE}:/state:ro"]
+    networks: {default: {aliases: [host.docker.internal]}}
+    mem_limit: 3g
+  registry:
+    image: registry:2
+    container_name: lab-registry
+    ports: ["127.0.0.1:15000:5000"]
+    volumes: [registry:/var/lib/registry]
+  # Đưa https://*.lab.test vào Traefik trong "server" giả: đặt HTTPS_PROXY=http://127.0.0.1:18081.
+  proxy:
+    image: python:3.12-slim
+    command: ["python", "/proxy.py"]
+    volumes: ["./proxy.py:/proxy.py:ro"]
+    ports: ["127.0.0.1:18081:18081"]
+volumes: {sshkeys: {}, hostdocker: {}, pgdata: {}, registry: {}}

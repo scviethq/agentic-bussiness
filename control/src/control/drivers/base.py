@@ -30,6 +30,10 @@ class RestoreRefused(DriverError):
     """Không khôi phục được và CSDL hiện tại chưa bị đụng."""
 
 
+class Untouched(DriverError):
+    """Không đưa được phiên bản mới lên, và bản đang chạy còn nguyên."""
+
+
 @dataclass(frozen=True)
 class BackupInfo:
     """Tên file mang luôn thời điểm và nhãn: <yyyymmddTHHMMSSZ>[-<nhãn>].sql.gz"""

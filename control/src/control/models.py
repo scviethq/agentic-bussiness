@@ -24,6 +24,9 @@ class Server(Base):
     coolify_server_uuid: Mapped[str | None] = mapped_column(Text)
     coolify_project_uuid: Mapped[str | None] = mapped_column(Text)
     coolify_environment: Mapped[str | None] = mapped_column(Text)
+    proxy_network: Mapped[str | None] = mapped_column(Text)
+    proxy_entrypoint: Mapped[str | None] = mapped_column(Text)
+    proxy_cert_resolver: Mapped[str | None] = mapped_column(Text)
 
 
 class Business(Base):

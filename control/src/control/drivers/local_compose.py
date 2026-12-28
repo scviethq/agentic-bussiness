@@ -17,7 +17,7 @@ ONE_SHOT_SERVICES = {"migrate"}
 INSTANCE_IMAGES = ("api", "web", "backup")
 # Mọi biến compose.yaml và compose.local.yaml đọc.
 COMPOSE_VARIABLES = {"INSTANCE_ID", "BUSINESS_NAME", "DB_PASSWORD", "RELEASE_PUBLIC_KEYS", "IMAGE_PREFIX",
-                     "BUNDLE_VERSION", "WEB_PORT", "BACKUP_INTERVAL_SECONDS"}
+                     "BUNDLE_VERSION", "WEB_PORT", "BACKUP_INTERVAL_SECONDS", "API_HOST", "DEPLOY_ID"}
 
 
 def command_env() -> dict[str, str]:

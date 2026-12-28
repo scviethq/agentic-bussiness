@@ -12,6 +12,7 @@ from temporalio.testing import ActivityEnvironment
 
 from control.drivers.base import BackupInfo, DriverError, RestoreRefused
 from control.provisioning.activities import ProvisionActivities
+from control.servers import make_driver
 
 
 class FakeDriver:
@@ -257,6 +258,20 @@ def test_check_running_needs_every_service(acts, published, driver, state):
     assert acts.instance_state(published) == state
 
 
+def test_check_running_asks_the_page_when_the_server_cannot_be_asked(acts, published, driver, remote):
+    """Đường tới Coolify đứt không có nghĩa là bản chạy của khách hỏng."""
+    acts.reserve_endpoint(published)
+
+    def unreachable(project):
+        raise DriverError("Không gọi được Coolify")
+
+    driver.status = unreachable
+    acts.check_running(published)
+    remote.instance_id = "ban-khac"
+    with pytest.raises(RuntimeError):
+        acts.check_running(published)
+
+
 def test_mark_adds_to_the_current_operation_only(acts, published, session):
     set_columns(session, operation="restore")
     session.execute(sa.text("""UPDATE registry.instance SET operation_args = '{"backup": "x"}'"""))
@@ -353,3 +368,28 @@ def test_unknown_instance_is_non_retryable(acts):
     with pytest.raises(ApplicationError) as e:
         acts.reserve_endpoint(str(uuid.uuid4()))
     assert e.value.non_retryable
+
+
+@pytest.fixture
+def on_coolify(session, published):
+    session.execute(sa.text("INSERT INTO registry.server (key, name, driver, country, image_prefix, base_domain) "
+                            "VALUES ('vn-1', 'Hà Nội 1', 'coolify', 'VN', 'ghcr.io/example', 'chay.example.vn')"))
+    session.execute(sa.text("UPDATE registry.instance SET server_key = 'vn-1'"))
+    session.commit()
+    return published
+
+
+def test_coolify_instance_gets_domain_not_port(acts, on_coolify, driver, session):
+    url = acts.reserve_endpoint(on_coolify)
+    assert url == "https://duc-anh.chay.example.vn"
+    row = instance_row(session, on_coolify)
+    assert (row.port, row.url) == (None, url)
+    ActivityEnvironment().run(acts.create_instance, on_coolify)
+    assert (driver.specs[0].url, driver.specs[0].port, driver.specs[0].image_prefix) == (url, None, "ghcr.io/example")
+
+
+def test_missing_token_is_a_clear_error(session_factory, settings, on_coolify, monkeypatch):
+    monkeypatch.delenv("COOLIFY_TOKEN_VN_1", raising=False)
+    acts = ProvisionActivities(session_factory, lambda server: make_driver(server, settings), settings)
+    with pytest.raises(ApplicationError, match="COOLIFY_TOKEN_VN_1"):
+        ActivityEnvironment().run(acts.create_instance, on_coolify)

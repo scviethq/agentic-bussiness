@@ -51,9 +51,9 @@ async def create(instance_id: str, bundle_version: str | None = None, *, give_up
     """give_up_early: driver báo hỏng thì thôi ngay, chỉ thử lại khi mất worker."""
     await docker_step(
         ProvisionActivities.create_instance, [instance_id, bundle_version],
-        start_to_close_timeout=timedelta(minutes=10),
+        start_to_close_timeout=timedelta(minutes=15),
         retry_policy=RetryPolicy(maximum_attempts=3,
-                                 non_retryable_error_types=["DriverError"] if give_up_early else None),
+                                 non_retryable_error_types=["DriverError", "Untouched"] if give_up_early else None),
     )
 
 

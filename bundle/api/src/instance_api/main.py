@@ -37,6 +37,7 @@ def create_app(settings: Settings) -> FastAPI:
             "instance_id": settings.instance_id,
             "business_name": settings.business_name,
             "bundle_version": settings.bundle_version,
+            "deploy_id": settings.deploy_id,
             "database_known": request.app.state.database_known,
             "release_version": version,
             "blueprint_versions": READABLE_VERSIONS,

@@ -38,6 +38,7 @@ services:
       <<: *db-env
       INSTANCE_ID: ${INSTANCE_ID:?}
       BUSINESS_NAME: ${BUSINESS_NAME:?}
+      DEPLOY_ID: ${DEPLOY_ID:-}
       RELEASE_PUBLIC_KEYS: ${RELEASE_PUBLIC_KEYS:-}
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -53,8 +54,10 @@ services:
     image: ${IMAGE_PREFIX:-agentic}/instance-web:${BUNDLE_VERSION:?}
     environment:
       BUSINESS_NAME: ${BUSINESS_NAME:?}
-    depends_on:
-      api: {condition: service_healthy}
+      API_HOST: ${API_HOST:-api}
+    volumes:
+      - results:/results:ro
+    # Không chờ api: kết quả sao lưu và khôi phục đọc qua web, nên api hỏng thì web vẫn phải lên.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 3s
@@ -74,6 +77,7 @@ services:
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
     volumes:
       - backups:/backups
+      - results:/results
     # Image postgres tự khai volume ở đây; dịch vụ này không cần, nên che đi để không sinh volume không tên.
     tmpfs: [/var/lib/postgresql/data]
     depends_on:
@@ -84,3 +88,4 @@ services:
 volumes:
   pgdata:
   backups:
+  results:

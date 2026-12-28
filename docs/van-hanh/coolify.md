@@ -1,0 +1,190 @@
+# Chạy bản của khách trên server qua Coolify
+
+Phần mềm trung tâm gọi API của Coolify để dựng, nâng cấp, sao lưu và gỡ bản chạy trên server. Người dùng vẫn bấm đúng các nút đã mô tả ở [lat-0.md](lat-0.md).
+
+Mọi lệnh chạy từ thư mục gốc của kho, trừ khi ghi "trên server". Các chỗ `<…>` thay bằng giá trị của bạn.
+
+## Server cần gì
+
+- Đặt tại Việt Nam. Server ở nước khác thì không phát hành được.
+- Linux, Docker, và Coolify **đúng phiên bản 4.7.13**, tắt tự cập nhật. Phiên bản khác thì phần mềm từ chối chạy, vì cách Coolify trả lời có thể đã đổi. Muốn lên bản Coolify mới thì chạy lại bộ test ở cuối trang trước.
+- Tên miền wildcard, ví dụ `*.chay.example.vn`, trỏ về server.
+- Khoảng 900 MB RAM là mức trần cho một bản chạy. Lúc rảnh dùng ít hơn nhiều, xem mục "RAM".
+- Mỗi bản chạy dùng một mạng Docker. Docker cài mặc định chỉ tạo được khoảng 30 mạng, nên một server chứa **khoảng 20 doanh nghiệp**. Muốn nhiều hơn thì khai thêm `default-address-pools` trong `/etc/docker/daemon.json` và khởi động lại Docker, tức là mọi ứng dụng trên server bị ngắt trong lúc đó.
+
+### Dọn dẹp tự động phải tắt
+
+**Trong Server → Docker Cleanup → Advanced cleanup, "Unused volumes" phải luôn tắt.** Khách đang tạm dừng hoặc đã gỡ không có container nào chạy, nên Coolify coi dữ liệu của họ là không ai dùng và sẽ xóa.
+
+Cũng ở trang đó, đặt "Cleanup trigger" là "Only above disk threshold" và "Disk threshold" là 99. Dọn tự động xóa container đã dừng và image, kể cả của ứng dụng khác trên server và image của phiên bản liền trước cần để lùi bản.
+
+### Server đã có Traefik riêng
+
+Trong Server → Proxy, chọn None, để Coolify không chiếm port 80 và 443 của Traefik đang chạy.
+
+Bản chạy sẽ dùng Traefik có sẵn. Ghi lại ba tên trong cấu hình Traefik đó: mạng Docker, entrypoint của port 443, và cert resolver. Traefik đó phải tự chuyển `http` sang `https` cho mọi tên miền, vì bản chạy chỉ khai đường `https`.
+
+## Chuẩn bị Coolify
+
+Trang quản trị Coolify chỉ mở trong nội bộ server, nên vào bằng đường hầm SSH:
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 <server>
+```
+
+Để cửa sổ đó mở, vào http://localhost:8000 rồi làm lần lượt:
+
+1. Tạo tài khoản quản trị. Ai vào trang này đầu tiên sẽ là quản trị, nên làm ngay sau khi cài. Coolify chỉ cho tạo trong 10 phút sau khi khởi động; quá giờ thì chạy `docker restart coolify` trên server rồi vào lại.
+2. Settings → Advanced: đặt **API access** thành Enabled.
+3. Projects: tạo một dự án, ví dụ `agentic`. Môi trường `production` có sẵn.
+4. Keys & Tokens → API Tokens: tạo token với đúng bốn quyền `read`, `write`, `deploy`, `delete`. **Không chọn `root` hay `read:sensitive`**: hai quyền này đọc được mật khẩu database của khách.
+
+Lấy mã của server và dự án. Dán token rồi Enter (màn hình không hiện gì), để token không nằm trong lịch sử terminal:
+
+```bash
+read -rs TOKEN
+for x in servers projects; do curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/$x | jq -r '.[] | "\(.uuid)  \(.name)"'; done
+unset TOKEN
+```
+
+## Kho image
+
+Image của bản chạy nằm ở một kho riêng tư. Image chỉ chứa phần mềm, không chứa dữ liệu khách. Cần hai quyền tách nhau:
+
+| Ở đâu | Quyền |
+|---|---|
+| Máy đóng gói | Ghi. Với GHCR là token `write:packages` |
+| Server | Chỉ đọc. Với GHCR là token `read:packages` |
+
+Trên server phải đăng nhập bằng tài khoản mà Coolify dùng để vào server (thường là `root`):
+
+```bash
+docker login ghcr.io -u <tài khoản>     # dán token khi được hỏi
+```
+
+Đóng gói và đẩy lên, một lệnh cho mỗi phiên bản:
+
+```bash
+bundle/build.sh 0.2.0 --prefix ghcr.io/<tài khoản> --platform linux/amd64 --push
+```
+
+Số phiên bản đã có trên kho thì lệnh từ chối. Sửa thêm thì tăng số.
+
+## Thêm server vào phần mềm
+
+```bash
+uv run python -m control.servers add <khóa> --name "<tên hiển thị>" --driver coolify --country VN \
+  --base-domain chay.example.vn --image-prefix ghcr.io/<tài khoản> \
+  --coolify-url http://127.0.0.1:8000 --coolify-server-uuid <mã server> \
+  --coolify-project-uuid <mã dự án> --coolify-environment production \
+  --proxy-network <mạng> --proxy-entrypoint <entrypoint> --proxy-cert-resolver <resolver>
+```
+
+- Bỏ ba tham số `--proxy-*` nếu server dùng proxy của chính Coolify.
+- Địa chỉ `http://127.0.0.1:8000` cần đường hầm SSH ở trên luôn mở ở máy chạy worker. Mất dưới hai phút thì phần mềm tự chờ. Lâu hơn thì thao tác báo lỗi, bản chạy của khách không bị gì. Địa chỉ không phải 127.0.0.1 thì bắt buộc là `https`.
+
+Lệnh in ra tên biến chứa token, ví dụ khóa `vn-1` là `COOLIFY_TOKEN_VN_1`. Thêm biến đó vào `.env.control`, **giá trị phải nằm trong dấu nháy đơn**:
+
+```bash
+COOLIFY_TOKEN_VN_1='3|abc…'
+```
+
+Token của Coolify có dấu `|`. Thiếu dấu nháy thì terminal hiểu nhầm thành lệnh, biến bị trống và một phần token hiện ra màn hình.
+
+Cũng trong file đó, thêm `DEFAULT_SERVER=vn-1` để doanh nghiệp tạo sau này đặt ở server mới. Không thêm thì vẫn đặt ở "Máy này". Nạp lại biến môi trường rồi khởi động lại trung tâm và worker.
+
+Phần mềm không ghi token vào database, nhật ký hay thông báo lỗi. **Giữ token như giữ mật khẩu database của mọi khách:** token không đọc thẳng được mật khẩu, nhưng ai có nó thì chạy được lệnh trong container của bản chạy, tức là vẫn lấy được dữ liệu. Lộ thì xóa ngay trên Coolify và tạo cái mới.
+
+Mỗi trung tâm dùng một Coolify riêng. Hai trung tâm dùng chung một Coolify mà có doanh nghiệp trùng tên miền con thì sẽ ghi đè lên nhau.
+
+## Nâng cấp
+
+1. Đóng gói và đẩy phiên bản mới lên kho.
+2. Sửa `BUNDLE_VERSION` trong `.env.control`, khởi động lại trung tâm và worker.
+3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
+
+Coolify luôn trả lời "đã nhận lệnh", kể cả khi việc sau đó hỏng. Vì vậy phần mềm không tin câu trả lời đó: nó hỏi thẳng bản chạy xem đã lên đúng phiên bản chưa, chờ tối đa 9 phút. Gõ sai số phiên bản, hoặc quên đẩy image, thì bản đang chạy không bị đụng tới và lý do ghi "Chưa nâng lên…".
+
+Coolify chỉ kéo image chưa có trên server. Vì vậy kho image hỏng cũng không cản việc lùi bản hay chạy lại, miễn là image cũ còn trên server.
+
+## Chứng chỉ https
+
+Traefik xin chứng chỉ Let's Encrypt cho từng tên miền con, ngay lần đầu có bản chạy ở đó. Let's Encrypt giới hạn 50 chứng chỉ mới mỗi tuần cho một tên miền chính, và 5 lần xin hỏng mỗi giờ cho một địa chỉ. Đủ cho việc thêm khách bình thường. Khi chạy test nhiều lần thì dễ chạm giới hạn, vì mỗi lần test tạo vài địa chỉ mới.
+
+## Xem log
+
+Trên Coolify: Projects → dự án → dịch vụ `biz-<tên miền con>-live` → Logs. Hoặc trên server:
+
+```bash
+docker ps -a --format '{{.Label "coolify.resourceName"}}  {{.Names}}  {{.Status}}' | grep ^biz-
+docker logs --tail 100 <tên container>
+```
+
+Tên container là tên dịch vụ con kèm mã của Coolify, ví dụ `api-w4k0…`. Riêng container web mang tên doanh nghiệp, ví dụ `biz-duc-anh-live-w4k0…`, để không trùng tên với ứng dụng khác trên mạng chung của Traefik.
+
+## RAM
+
+Đo ngày 28/12/2026 bằng `docker stats` trên Coolify thử trong máy, ngay sau khi dựng: mỗi bản chạy dùng **110 đến 130 MB**, trong đó api 72 MB, db 29 đến 45 MB, web 9 MB, backup 1 MB. Số này gần bằng lúc chạy không qua Coolify.
+
+Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có bản chạy nào.
+
+**Chưa dùng số này để báo giá.** Database còn trống, chưa có khách dùng, và chưa đo trên server thật.
+
+## Không làm bằng tay trên Coolify
+
+| Đừng | Vì |
+|---|---|
+| Bấm Delete ở một dịch vụ `biz-…` | Mất cả dữ liệu lẫn mật khẩu database. Muốn gỡ thì dùng nút Gỡ trên Studio |
+| Đổi tên dịch vụ `biz-…` | Phần mềm tìm dịch vụ theo tên, đổi tên thì nó tưởng chưa có |
+| Sửa Compose hay biến môi trường | Lần nâng cấp sau ghi đè |
+| Bấm Force Cleanup Containers, hoặc bấm Stop mà để chọn ô dọn Docker | Dọn luôn image và container đã dừng của ứng dụng khác trên server |
+
+## Khi có lỗi
+
+| Lý do hiện trên Studio | Làm gì |
+|---|---|
+| `Worker chưa có biến môi trường COOLIFY_TOKEN_…` | Thêm biến vào `.env.control`, khởi động lại worker, bấm Thử lại |
+| `Không gọi được Coolify ở …` | Mở lại đường hầm SSH, kiểm Coolify còn chạy: `docker ps --filter name=coolify` trên server |
+| `Coolify từ chối …` kèm (401) hoặc (403) | Token sai, hết hạn hoặc thiếu quyền. Tạo token mới |
+| `Coolify không đưa được phiên bản … lên` | Mở đường dẫn log ghi trong lý do. Hay gặp: số phiên bản chưa đẩy lên kho, hoặc server chưa đăng nhập kho |
+| Trình duyệt báo chứng chỉ không hợp lệ | Xem log Traefik. Thường do tên miền chưa trỏ về server hoặc đã chạm giới hạn Let's Encrypt |
+
+## Điều đã kiểm trên Coolify 4.7.13
+
+Kiểm ngày 28/12/2026 trên một Coolify thật dựng trong máy (`dev/coolify-lab`).
+
+| # | Điều cần biết | Kết quả |
+|---|---|---|
+| 1 | `GET /version` | Trả `4.7.13`, dạng chữ thường, không phải JSON |
+| 2 | `POST /services` với Compose mã base64, `instant_deploy: false` | 201, có `uuid`. Trường mô tả không nhận dấu `:` |
+| 3 | `${SERVICE_PASSWORD_64_DB}` | Coolify tự sinh, giữ nguyên qua sửa Compose, sửa biến, dừng, chạy lại |
+| 4 | Token không có `read:sensitive` | Không thấy giá trị mật khẩu |
+| 5 | Tên có `#`, `"`, `$`, `'`, `\n` gửi bằng `is_literal: true` | Tới bản chạy nguyên vẹn |
+| 6 | `migrate` chạy xong rồi thoát | Không làm trạng thái thành lỗi |
+| 7 | Đường vào | Tên miền tới đúng `web`, database không mở port, hai doanh nghiệp không nối được database của nhau |
+| 8 | `restart` khi image không tồn tại | Coolify vẫn trả 200 và không báo gì. Bản đang chạy không bị đụng. Không kèm `latest=true` thì chỉ kéo image còn thiếu |
+| 9 | Chạy lệnh trong container qua `scheduled-tasks` | **Khác dự kiến:** không có `read:sensitive` thì chỉ biết thành công hay hỏng, không đọc được kết quả |
+| 10 | `stop?docker_cleanup=false` rồi `start` | Dữ liệu còn nguyên |
+| 11 | `DELETE` kèm `delete_volumes=true` | Volume mất sau khoảng 2 giây. API không báo lúc nào xong |
+| 12 | Gọi quá 200 lần mỗi phút | Trả 429. Phần mềm tự chờ rồi gọi tiếp |
+| 13 | Lệnh trong `scheduled-tasks` dài quá 255 ký tự | Trả 500, không nói lý do. Phần mềm chặn trước khi gửi |
+| 14 | Trạng thái dịch vụ | **Có thể cũ tới một phút.** Coolify từng báo "đã dừng" khi trang vẫn mở được. Phần mềm kiểm thêm bằng cách mở chính trang đó |
+
+Vì dòng 9, kết quả lệnh được ghi vào một file tên ngẫu nhiên 64 ký tự, đọc qua `https://<bản chạy>/internal/results/<tên>`. File chỉ có tên và dung lượng bản sao lưu hoặc mã lỗi, không có dữ liệu khách. File cũ hơn một giờ bị xóa ở lần chạy lệnh kế tiếp.
+
+Coolify đưa mọi biến môi trường của một dịch vụ vào tất cả container của dịch vụ đó. Vì vậy container `web` cũng có mật khẩu database của chính doanh nghiệp ấy. Mật khẩu này không ra khỏi server và không dùng được cho doanh nghiệp khác.
+
+## Chạy test trên Coolify
+
+Trên máy này, không cần server:
+
+```bash
+dev/coolify-lab/lab.sh up
+bundle/build.sh test && uv run python -c 'import runpy; runpy.run_path("bundle/tests/broken_images.py")["build"]()'
+dev/coolify-lab/lab.sh images
+. .runtime/coolify-lab/env.sh
+uv run pytest -q -m coolify -n 3 --dist loadgroup tests/e2e/test_coolify.py
+dev/coolify-lab/lab.sh down
+```
+
+Trên server thật thì đặt các biến `COOLIFY_TEST_*` ghi ở đầu [test_coolify.py](../../tests/e2e/test_coolify.py), và đẩy image `test`, `next`, `next-broken` lên kho trước. Test chỉ tạo và xóa dịch vụ có tên bắt đầu bằng `biz-e2e-`.

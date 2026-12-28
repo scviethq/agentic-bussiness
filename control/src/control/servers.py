@@ -13,18 +13,29 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from control.db import make_engine
-from control.drivers.base import DeployDriver
+from control.drivers.base import DeployDriver, DriverError
+from control.drivers.coolify import CoolifyDriver
+from control.drivers.coolify_compose import HOST_RE, Route
 from control.drivers.local_compose import LocalComposeDriver
 from control.models import Server
 from control.settings import Settings
 
 KEY_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
 COOLIFY_FIELDS = ("base_domain", "coolify_url", "coolify_server_uuid", "coolify_project_uuid", "coolify_environment")
+PROXY_FIELDS = ("proxy_network", "proxy_entrypoint", "proxy_cert_resolver")
+LOCAL_HTTP = re.compile(r"http://(127\.0\.0\.1|localhost)(:\d+)?/?")
 
 
 def make_driver(server: Server, settings: Settings) -> DeployDriver:
     if server.driver == "local":
         return LocalComposeDriver(bundle_dir=settings.bundle_dir, runtime_dir=settings.runtime_dir)
+    if server.driver == "coolify":
+        token = os.environ.get(token_variable(server.key), "").strip()
+        if not token:
+            raise DriverError(f"Worker chưa có biến môi trường {token_variable(server.key)}")
+        route = {f.removeprefix("proxy_"): getattr(server, f) for f in PROXY_FIELDS if getattr(server, f)}
+        return CoolifyDriver(server.coolify_url, token, server.coolify_server_uuid, server.coolify_project_uuid,
+                             server.coolify_environment, settings.bundle_dir, Route(**route))
     raise ValueError(f"Driver chưa hỗ trợ: {server.driver}")
 
 
@@ -41,6 +52,10 @@ def _check(args: argparse.Namespace) -> str | None:
         missing = [f"--{f.replace('_', '-')}" for f in COOLIFY_FIELDS if not getattr(args, f)]
         if missing:
             return f"Server Coolify cần thêm: {', '.join(missing)}"
+        if not HOST_RE.fullmatch(args.base_domain):
+            return "Tên miền chỉ ghi phần tên, ví dụ chay.example.vn"
+        if not args.coolify_url.startswith("https://") and not LOCAL_HTTP.fullmatch(args.coolify_url):
+            return "Địa chỉ Coolify phải là https, vì token đi qua đó. Dùng http chỉ được với 127.0.0.1 (đường hầm SSH)"
     return None
 
 
@@ -49,7 +64,7 @@ def _add(session: Session, args: argparse.Namespace) -> int:
         print(problem, file=sys.stderr)
         return 1
     session.add(Server(key=args.key, name=args.name, driver=args.driver, country=args.country,
-                       image_prefix=args.image_prefix, **{f: getattr(args, f) for f in COOLIFY_FIELDS}))
+                       image_prefix=args.image_prefix, **{f: getattr(args, f) for f in (*COOLIFY_FIELDS, *PROXY_FIELDS)}))
     try:
         session.commit()
     except IntegrityError:
@@ -79,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--driver", required=True, choices=["local", "coolify"])
     add.add_argument("--country", required=True, help="Mã nước nơi đặt server, ví dụ VN")
     add.add_argument("--image-prefix", default="agentic")
-    for field in COOLIFY_FIELDS:
+    for field in (*COOLIFY_FIELDS, *PROXY_FIELDS):
         add.add_argument(f"--{field.replace('_', '-')}")
     args = parser.parse_args(argv)
     engine = make_engine(os.environ["DATABASE_URL"])

@@ -5,6 +5,9 @@ import sqlalchemy as sa
 
 from control import servers
 from control.db import run_migrations
+from control.drivers.base import DriverError
+from control.drivers.coolify import CoolifyDriver
+from control.drivers.coolify_compose import Route
 from control.drivers.local_compose import LocalComposeDriver
 from control.models import Server
 
@@ -56,8 +59,29 @@ def test_publish_uses_current_bundle_version(client, create_business):
 
 def test_make_driver(settings):
     assert isinstance(servers.make_driver(Server(key="local", driver="local"), settings), LocalComposeDriver)
-    with pytest.raises(ValueError, match="coolify"):
-        servers.make_driver(Server(key="vn-1", driver="coolify"), settings)
+
+
+def coolify_server(**kw) -> Server:
+    return Server(key="vn-1", driver="coolify", coolify_url="https://coolify.example.vn", coolify_server_uuid="s1",
+                  coolify_project_uuid="p1", coolify_environment="production", **kw)
+
+
+def test_make_coolify_driver(settings, monkeypatch):
+    monkeypatch.setenv("COOLIFY_TOKEN_VN_1", " 3|bi-mat\n")
+    driver = servers.make_driver(coolify_server(), settings)
+    assert isinstance(driver, CoolifyDriver) and driver.route == Route()
+    own = servers.make_driver(coolify_server(proxy_network="traefik_web", proxy_entrypoint="websecure",
+                                             proxy_cert_resolver="le"), settings)
+    assert own.route == Route("traefik_web", "websecure", "le")
+
+
+@pytest.mark.parametrize("value", [None, "", "  "])
+def test_coolify_driver_needs_token(settings, monkeypatch, value):
+    monkeypatch.delenv("COOLIFY_TOKEN_VN_1", raising=False)
+    if value is not None:
+        monkeypatch.setenv("COOLIFY_TOKEN_VN_1", value)
+    with pytest.raises(DriverError, match="COOLIFY_TOKEN_VN_1"):
+        servers.make_driver(coolify_server(), settings)
 
 
 @pytest.fixture
@@ -75,12 +99,18 @@ def test_add_and_list_servers(cli, session):
     code, out = cli("add", "vn-1", "--name", "Hà Nội 1", "--driver", "coolify", "--country", "VN",
                     "--base-domain", "chay.example.vn", "--image-prefix", "ghcr.io/example",
                     "--coolify-url", "https://coolify.example.vn", "--coolify-server-uuid", "s1",
-                    "--coolify-project-uuid", "p1", "--coolify-environment", "production")
+                    "--coolify-project-uuid", "p1", "--coolify-environment", "production",
+                    "--proxy-network", "traefik_web", "--proxy-entrypoint", "websecure", "--proxy-cert-resolver", "le")
     assert code == 0 and "COOLIFY_TOKEN_VN_1" in out.out
     server = session.get(Server, "vn-1")
     assert (server.driver, server.country, server.base_domain) == ("coolify", "VN", "chay.example.vn")
+    assert (server.proxy_network, server.proxy_entrypoint, server.proxy_cert_resolver) == ("traefik_web", "websecure", "le")
     _, out = cli("list")
     assert "vn-1" in out.out and "local" in out.out
+
+
+COOLIFY = ("vn-1", "--name", "x", "--driver", "coolify", "--country", "VN", "--coolify-url", "http://127.0.0.1:8000",
+           "--coolify-server-uuid", "s1", "--coolify-project-uuid", "p1", "--coolify-environment", "production")
 
 
 @pytest.mark.parametrize("args,message", [
@@ -88,6 +118,8 @@ def test_add_and_list_servers(cli, session):
     (("Vn_1", "--name", "x", "--driver", "local", "--country", "VN"), "Khóa server"),
     (("vn-1", "--name", "x", "--driver", "local", "--country", "Vietnam"), "Mã nước"),
     (("vn-1", "--name", "x", "--driver", "coolify", "--country", "VN"), "--coolify-url"),
+    ((*COOLIFY, "--base-domain", "https://chay.example.vn"), "Tên miền"),
+    ((*COOLIFY, "--base-domain", "chay.example.vn", "--coolify-url", "http://coolify.example.vn"), "https"),
 ])
 def test_bad_server_refused(cli, args, message):
     code, out = cli("add", *args)
