@@ -28,6 +28,7 @@ DEPLOY_SECONDS = 9 * 60  # activity create_instance có 10 phút
 SETTLED_SECONDS = 60  # Coolify không còn khởi động mà bản mới vẫn chưa trả lời lâu chừng này thì coi là hỏng
 STOP_SECONDS = 5 * 60
 COMMAND_SECONDS = 25 * 60  # activity sao lưu và khôi phục có 30 phút
+COMMAND_CHARS = 255  # dài hơn thì Coolify trả 500 mà không nói vì sao
 REASON_CHARS = 500
 TASK_NAME = "agentic"
 
@@ -223,13 +224,16 @@ class CoolifyDriver:
     def run(self, project: str, argv: list[str], beat: Beat = _no_beat) -> str | None:
         """Chạy lệnh trong container sao lưu, trả stdout. None: lệnh đã xong nhưng không đọc được đầu ra."""
         beat()
+        name = secrets.token_hex(32)
+        command = shlex.join(["result.sh", name, *argv])
+        if len(command) > COMMAND_CHARS:
+            raise DriverError(f"Lệnh {argv[0]} dài {len(command)} ký tự, Coolify chỉ nhận {COMMAND_CHARS}")
         service = self._find(project, beat)
         if service is None:
             raise DriverError(f"Chưa có bản chạy {project} trên Coolify")
         tasks = f"/services/{service['uuid']}/scheduled-tasks"
-        name = secrets.token_hex(32)
         task = self._call("POST", tasks, beat=beat, json={
-            "name": TASK_NAME, "container": "backup", "command": shlex.join(["result.sh", name, *argv]),
+            "name": TASK_NAME, "container": "backup", "command": command,
             "frequency": "0 0 1 1 *", "enabled": False, "timeout": COMMAND_SECONDS}).json()["uuid"]
         try:
             self._call("POST", f"{tasks}/{task}/execute", beat=beat)

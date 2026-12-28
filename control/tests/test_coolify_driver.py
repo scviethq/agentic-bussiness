@@ -362,6 +362,13 @@ def test_command_on_stopped_or_missing_instance(driver, coolify):
         driver.backup(PROJECT, "go")
 
 
+def test_command_longer_than_coolify_stores_is_refused_before_sending(driver, coolify):
+    driver.create(SPEC)
+    with pytest.raises(DriverError, match="255"):
+        driver.run(PROJECT, ["sh", "-c", "x" * 200])
+    assert coolify.only["tasks"] == {}
+
+
 def test_token_never_in_error_or_log(coolify, driver, caplog):
     caplog.set_level(logging.DEBUG)
 

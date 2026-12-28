@@ -4,6 +4,7 @@ Cần các biến COOLIFY_TEST_{URL,TOKEN,SERVER,PROJECT,ENVIRONMENT,DOMAIN,IMAG
 ENTRYPOINT,CERT_RESOLVER} khi server có Traefik riêng. Kho phải có sẵn các image test, next và next-broken.
 Chỉ tạo và xóa những dịch vụ có tên bắt đầu bằng biz-e2e-.
 """
+import base64
 import importlib.util
 import os
 import threading
@@ -57,6 +58,12 @@ class CoolifyProbe:
         self.driver, self.project, self.url = driver, project, url
 
     def backup_sh(self, script: str) -> str:
+        if len(script) > 120:  # Coolify chỉ nhận lệnh ngắn: gửi script theo từng khúc rồi mới chạy
+            packed = base64.b64encode(script.encode()).decode()
+            self.driver.run(self.project, ["sh", "-c", ": >/tmp/s"])
+            for i in range(0, len(packed), 130):
+                self.driver.run(self.project, ["sh", "-c", f"printf %s {packed[i:i + 130]} >>/tmp/s"])
+            script = "base64 -d /tmp/s | sh"
         return self.driver.run(self.project, ["sh", "-c", script])
 
     def sql(self, query: str) -> str:

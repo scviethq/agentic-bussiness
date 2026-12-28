@@ -2,7 +2,7 @@
 
 Tạo doanh nghiệp trên Studio, bấm Phát hành, và có một bản chạy riêng (web, api, database, sao lưu) trên chính máy này. Sau đó nâng cấp, tạm dừng, khôi phục và gỡ bản chạy đó bằng các nút trên trang của doanh nghiệp.
 
-Chạy trên server thật qua Coolify là phần B của lát 0b, chưa có.
+Chạy trên server thật thì xem [coolify.md](coolify.md).
 
 Mọi lệnh dưới đây chạy từ thư mục gốc của kho.
 
