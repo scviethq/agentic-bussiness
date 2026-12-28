@@ -259,7 +259,7 @@
           "items": { "$ref": "#/$defs/id_org_unit" },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "Bản phân hệ này phục vụ những đơn vị nào, gồm cả đơn vị con. Trống là mọi đơn vị. Hai công ty có hai sổ kế toán thì khai hai bản phân hệ, mỗi bản một công ty."
+          "description": "Không bắt buộc. Bản phân hệ này phục vụ những đơn vị nào trong cây tổ chức của business, gồm cả đơn vị con; một bản phục vụ được nhiều đơn vị, bỏ trống là cả doanh nghiệp. Đây không phải cấu trúc subsidiary hay department bên trong nền tảng (NetSuite, Odoo, EBS, SAP…): phần đó nền tảng tự quản. Chỉ khai khi cần biết ai giữ bản gốc dữ liệu giao dịch, ví dụ hai công ty có hai sổ kế toán thì khai hai bản phân hệ, mỗi bản một công ty."
         },
         "data": {
           "description": "Dữ liệu lấy từ bản phân hệ này. Khóa là loại dữ liệu trong danh mục: customer, order, stock, receivable…",
