@@ -22,7 +22,8 @@ from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreR
 from control.drivers.coolify_compose import HOST_RE, Route, render
 
 SUPPORTED_VERSION = "4.7.13"
-POLL_SECONDS = 2
+POLL_SECONDS = 3
+BUSY_SECONDS = 150  # Coolify nhận 200 lời gọi mỗi phút cho mỗi tài khoản; quá thì trả 429 và bảo chờ
 DEPLOY_SECONDS = 9 * 60  # activity create_instance có 10 phút
 SETTLED_SECONDS = 60  # Coolify không còn khởi động mà bản mới vẫn chưa trả lời lâu chừng này thì coi là hỏng
 STOP_SECONDS = 5 * 60
@@ -55,27 +56,42 @@ class CoolifyDriver:
     def _clean(self, text: str) -> str:
         return text.replace(self._token, "***").strip()[-REASON_CHARS:]
 
-    def _request(self, method: str, path: str, *, ok: tuple[int, ...] = (), **kw) -> httpx.Response:
+    def _request(self, method: str, path: str, *, beat: Beat = _no_beat, **kw) -> httpx.Response:
+        deadline = self.clock() + BUSY_SECONDS
+        while True:
+            r = self._send(method, path, **kw)
+            told = r.headers.get("Retry-After", "")
+            pause = int(told) + 1 if told.isascii() and told.isdigit() else 10
+            if r.status_code != 429 or self.clock() + pause > deadline:
+                return r
+            for _ in range(pause):
+                beat()
+                self.sleep(1)
+
+    def _send(self, method: str, path: str, **kw) -> httpx.Response:
         try:
-            r = self.http.request(method, f"{self.base_url}/api/v1{path}",
-                                  headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json"}, **kw)
+            return self.http.request(method, f"{self.base_url}/api/v1{path}",
+                                     headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json"}, **kw)
         except httpx.HTTPError as e:
             # Không nối lỗi gốc vào: đối tượng request trong đó mang token.
             raise DriverError(self._clean(f"Không gọi được Coolify ở {self.base_url}: {type(e).__name__} {e}")) from None
+
+    def _checked(self, method: str, path: str, *, ok: tuple[int, ...] = (), **kw) -> httpx.Response:
+        r = self._request(method, path, **kw)
         if r.is_success or r.status_code in ok:
             return r
         raise DriverError(self._clean(f"Coolify từ chối {method} {path} ({r.status_code}): {r.text[:300]}"))
 
     def _call(self, method: str, path: str, **kw) -> httpx.Response:
         if not self._version_checked:
-            version = self._request("GET", "/version").text.strip().strip('"')
+            version = self._checked("GET", "/version", beat=kw.get("beat", _no_beat)).text.strip().strip('"')
             if version != SUPPORTED_VERSION:
                 raise DriverError(f"Chỉ dùng được với Coolify {SUPPORTED_VERSION}, server đang chạy {version[:40]}")
             self._version_checked = True
-        return self._request(method, path, **kw)
+        return self._checked(method, path, **kw)
 
-    def _find(self, project: str) -> dict | None:
-        found = [s for s in self._call("GET", "/services").json() if s["name"] == project]
+    def _find(self, project: str, beat: Beat = _no_beat) -> dict | None:
+        found = [s for s in self._call("GET", "/services", beat=beat).json() if s["name"] == project]
         if len(found) > 1:
             raise DriverError(f"Coolify có hai dịch vụ cùng tên {project}. Hãy xem lại trên Coolify và xóa bản thừa")
         return found[0] if found else None
@@ -93,12 +109,12 @@ class CoolifyDriver:
                 return False
             self.sleep(POLL_SECONDS)
 
-    def _word(self, uuid: str) -> str:
-        return self._call("GET", f"/services/{uuid}").json().get("status") or ""
+    def _word(self, uuid: str, beat: Beat) -> str:
+        return self._call("GET", f"/services/{uuid}", beat=beat).json().get("status") or ""
 
     def _settle(self, uuid: str, beat: Beat) -> None:
         """Lần khởi động trước còn dở thì chờ nó xong: hai lệnh compose chạy chồng nhau trên một dự án sẽ phá nhau."""
-        if not self._wait(lambda: not self._word(uuid).startswith("starting"), STOP_SECONDS, beat):
+        if not self._wait(lambda: not self._word(uuid, beat).startswith("starting"), STOP_SECONDS, beat):
             raise DriverError(f"Coolify vẫn đang khởi động bản chạy từ lần trước. {self._panel()}")
 
     # ---- dựng ----
@@ -110,17 +126,17 @@ class CoolifyDriver:
         compose = yaml.safe_load((self.bundle_dir / "compose.yaml").read_text(encoding="utf-8"))
         raw = base64.b64encode(render(compose, spec.project, host, self.route).encode()).decode()
         beat()
-        service = self._find(spec.project)
+        service = self._find(spec.project, beat)
         # Tên miền nằm ở ô mô tả: sao lưu và khôi phục chỉ biết tên dự án mà vẫn cần địa chỉ của bản chạy.
         if service is None:
-            uuid = self._call("POST", "/services", json={
+            uuid = self._call("POST", "/services", beat=beat, json={
                 "name": spec.project, "description": host, "server_uuid": self.server_uuid,
                 "project_uuid": self.project_uuid, "environment_name": self.environment, "instant_deploy": False,
                 "docker_compose_raw": raw}).json()["uuid"]
         else:
             uuid = service["uuid"]
             self._settle(uuid, beat)
-            self._call("PATCH", f"/services/{uuid}", json={"description": host, "docker_compose_raw": raw})
+            self._call("PATCH", f"/services/{uuid}", beat=beat, json={"description": host, "docker_compose_raw": raw})
         beat()
         deploy_id = secrets.token_hex(8)
         values = {
@@ -133,11 +149,11 @@ class CoolifyDriver:
             "API_HOST": f"api-{uuid}",
         }
         self._call("PATCH", f"/services/{uuid}/envs/bulk",
-                   json={"data": [{"key": k, "value": v, "is_literal": True} for k, v in values.items()]})
+                   beat=beat, json={"data": [{"key": k, "value": v, "is_literal": True} for k, v in values.items()]})
         beat()
         # restart?latest=true: kéo image trước rồi mới thay container, kéo hỏng thì bản đang chạy không bị đụng.
         # "start" không dùng được: bản đang chạy thì Coolify từ chối.
-        self._call("POST", f"/services/{uuid}/restart", params={"latest": "true"})
+        self._call("POST", f"/services/{uuid}/restart", params={"latest": "true"}, beat=beat)
         self._wait_deployed(uuid, spec, deploy_id, beat)
 
     def _answers(self, spec: InstanceSpec, deploy_id: str) -> bool:
@@ -154,7 +170,7 @@ class CoolifyDriver:
 
         def done() -> bool:
             nonlocal busy_until, gave_up
-            word = self._word(uuid)
+            word = self._word(uuid, beat)
             if word.startswith("starting"):
                 busy_until = self.clock() + SETTLED_SECONDS
                 return False
@@ -179,26 +195,27 @@ class CoolifyDriver:
 
     def stop(self, project: str, beat: Beat = _no_beat) -> None:
         beat()
-        service = self._find(project)
+        service = self._find(project, beat)
         if service is None:
             return
         uuid = service["uuid"]
         self._settle(uuid, beat)
         # docker_cleanup=false: nếu không, Coolify có thể xóa image không dùng của mọi app khác trên server.
-        self._call("POST", f"/services/{uuid}/stop", params={"docker_cleanup": "false"}, ok=(400,))
-        if not self._wait(lambda: _status(self._word(uuid)) == "stopped", STOP_SECONDS, beat):
+        self._call("POST", f"/services/{uuid}/stop", params={"docker_cleanup": "false"}, ok=(400,), beat=beat)
+        if not self._wait(lambda: _status(self._word(uuid, beat)) == "stopped", STOP_SECONDS, beat):
             raise DriverError(f"Coolify chưa dừng được bản chạy. {self._panel()}")
 
     def destroy(self, project: str, *, remove_data: bool, beat: Beat = _no_beat) -> None:
         if not remove_data:
             return self.stop(project, beat)
         beat()
-        service = self._find(project)
+        service = self._find(project, beat)
         if service is None:
             return
         self._settle(service["uuid"], beat)
-        self._call("DELETE", f"/services/{service['uuid']}", params={"delete_volumes": "true", "docker_cleanup": "false"})
-        if not self._wait(lambda: self._find(project) is None, STOP_SECONDS, beat):
+        self._call("DELETE", f"/services/{service['uuid']}", params={"delete_volumes": "true", "docker_cleanup": "false"},
+                   beat=beat)
+        if not self._wait(lambda: self._find(project, beat) is None, STOP_SECONDS, beat):
             raise DriverError(f"Coolify chưa xóa được bản chạy. {self._panel()}")
 
     # ---- lệnh trong container ----
@@ -206,26 +223,26 @@ class CoolifyDriver:
     def run(self, project: str, argv: list[str], beat: Beat = _no_beat) -> str | None:
         """Chạy lệnh trong container sao lưu, trả stdout. None: lệnh đã xong nhưng không đọc được đầu ra."""
         beat()
-        service = self._find(project)
+        service = self._find(project, beat)
         if service is None:
             raise DriverError(f"Chưa có bản chạy {project} trên Coolify")
         tasks = f"/services/{service['uuid']}/scheduled-tasks"
         name = secrets.token_hex(32)
-        task = self._call("POST", tasks, json={
+        task = self._call("POST", tasks, beat=beat, json={
             "name": TASK_NAME, "container": "backup", "command": shlex.join(["result.sh", name, *argv]),
             "frequency": "0 0 1 1 *", "enabled": False, "timeout": COMMAND_SECONDS}).json()["uuid"]
         try:
-            self._call("POST", f"{tasks}/{task}/execute")
+            self._call("POST", f"{tasks}/{task}/execute", beat=beat)
             runs: list[dict] = []
 
             def finished() -> bool:
-                runs[:] = self._call("GET", f"{tasks}/{task}/executions").json()
+                runs[:] = self._call("GET", f"{tasks}/{task}/executions", beat=beat).json()
                 return bool(runs) and runs[0].get("finished_at") is not None
 
             if not self._wait(finished, COMMAND_SECONDS, beat):
                 raise DriverError(f"Lệnh {argv[0]} chạy quá lâu chưa xong. {self._panel()}")
         finally:
-            self._forget(f"{tasks}/{task}")
+            self._forget(f"{tasks}/{task}", beat)
         if runs[0]["status"] == "skipped":
             raise DriverError("Bản chạy đang không chạy nên không làm được")
         result = self._result(service["description"], name, beat)
@@ -238,9 +255,9 @@ class CoolifyDriver:
             raise DriverError(err.strip()[-REASON_CHARS:] or f"Lệnh thoát với mã {code}", code)
         return out
 
-    def _forget(self, path: str) -> None:
+    def _forget(self, path: str, beat: Beat) -> None:
         try:
-            self._call("DELETE", path, ok=(404,))
+            self._call("DELETE", path, ok=(404,), beat=beat)
         except DriverError:
             pass  # việc chính đã xong; tác vụ sót lại luôn tắt lịch nên không tự chạy
 

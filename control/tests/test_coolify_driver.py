@@ -39,6 +39,7 @@ class FakeCoolify:
         self.lose_next_create = False
         self.serve_results = True
         self.boot_seconds = 20
+        self.busy_until, self.retry_after, self.refused = 0.0, "50", 0
 
     # ---- thời gian ----
 
@@ -60,6 +61,9 @@ class FakeCoolify:
             return self.instance(url)
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
         path = url.path.removeprefix("/api/v1")
+        if self.now < self.busy_until:
+            self.refused += 1
+            return httpx.Response(429, headers={"Retry-After": self.retry_after}, json={"message": "Too Many Attempts."})
         self.calls.append((method, path))
         body = json.loads(request.content) if request.content else {}
         if path == "/version":
@@ -238,6 +242,23 @@ def test_slow_pull_is_waited_for_and_heartbeats_go_on(driver, coolify):
     beats = []
     driver.create(SPEC, beat=lambda: beats.append(coolify.now))
     assert coolify.only["live"] and max(b - a for a, b in zip(beats, beats[1:])) <= 5
+
+
+def test_too_many_calls_waits_as_told(driver, coolify):
+    """Coolify chỉ nhận 200 lời gọi mỗi phút cho mỗi tài khoản; nâng cả nhóm dễ chạm mức này."""
+    driver.create(SPEC)
+    coolify.busy_until = coolify.now + 45
+    beats = []
+    driver.stop(PROJECT, beat=lambda: beats.append(coolify.now))
+    assert coolify.refused == 1 and driver.status(PROJECT) == "stopped"
+    assert max(b - a for a, b in zip(beats, beats[1:])) <= 5
+
+
+def test_too_many_calls_for_too_long_is_an_error(driver, coolify):
+    coolify.busy_until, coolify.retry_after = 10_000, "unknown"
+    with pytest.raises(DriverError, match="429"):
+        driver.stop(PROJECT)
+    assert coolify.now <= 200
 
 
 def test_never_ready_ends_in_error(driver, coolify):
