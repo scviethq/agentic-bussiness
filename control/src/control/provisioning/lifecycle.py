@@ -245,7 +245,7 @@ class ListBackups:
     async def run(self, instance_id: str) -> dict:
         try:
             found = await workflow.execute_activity_method(
-                ProvisionActivities.list_backups, instance_id, start_to_close_timeout=timedelta(seconds=15),
+                ProvisionActivities.list_backups, instance_id, start_to_close_timeout=timedelta(seconds=25),
                 retry_policy=RetryPolicy(maximum_attempts=2))
         except ActivityError as e:
             return {"backups": [], "problem": root_message(e)}

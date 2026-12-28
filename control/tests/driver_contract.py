@@ -69,7 +69,7 @@ class DriverContract:
         driver.create(spec)
         probe.sql("CREATE TABLE t AS SELECT 'còn'::text v")
         driver.destroy(spec.project, remove_data=False)
-        assert driver.status(spec.project) == "missing"
+        assert driver.status(spec.project) in ("stopped", "missing")  # Coolify giữ lại dịch vụ, chỉ dừng
         driver.create(spec)
         assert probe.sql("SELECT v FROM t") == "còn"  # mật khẩu cũ vẫn mở được
         driver.destroy(spec.project, remove_data=True)

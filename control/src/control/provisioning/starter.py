@@ -56,7 +56,7 @@ class TemporalStarter:
     """Gọi đồng bộ từ luồng khác (endpoint sync, bộ quét qua to_thread); chạy lời gọi trên event loop của client."""
 
     START_TIMEOUT_SECONDS = 10
-    LIST_TIMEOUT_SECONDS = 30
+    LIST_TIMEOUT_SECONDS = 55  # qua Coolify mỗi lần hỏi mất vài giây
 
     def __init__(self, client: Client, loop: asyncio.AbstractEventLoop | None = None,
                  fleet_id: str = "fleet-upgrade", task_queue: str = TASK_QUEUE):
