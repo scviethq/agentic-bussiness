@@ -356,3 +356,17 @@ def test_destroy_then_status_missing(driver, spec):
 @pytest.mark.docker
 def test_status_missing_for_unknown_project(driver):
     assert driver.status(f"biz-khong-co-{uuid.uuid4().hex[:6]}-test") == "missing"
+
+
+@pytest.mark.docker
+def test_web_serves_command_result_by_its_secret_name(driver, spec, probe):
+    driver.create(spec)
+    name = "0123456789abcdef" * 4
+    probe.backup_sh(f"result.sh {name} backup.sh list")
+    base = f"http://127.0.0.1:{spec.port}/internal/results/"
+    found = httpx.get(base + name)
+    assert found.status_code == 200 and found.text.splitlines()[0] == "0"
+    assert httpx.get(base + "f" * 64).status_code == 404
+    for path in ("", ".", name[:-1], "../etc/passwd", "."+name):
+        assert httpx.get(base + path).text.splitlines()[:1] != ["0"]
+    assert httpx.get(base).status_code != 200 or name not in httpx.get(base).text
