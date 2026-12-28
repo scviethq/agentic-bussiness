@@ -132,4 +132,4 @@ def test_only_named_volumes(stack):
         mounted |= set(subprocess.run(
             ["docker", "inspect", "-f", '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', cid],
             capture_output=True, text=True, check=True).stdout.split())
-    assert mounted == {f"{stack.project}_pgdata", f"{stack.project}_backups"}
+    assert mounted == {f"{stack.project}_{v}" for v in ("pgdata", "backups", "results")}
