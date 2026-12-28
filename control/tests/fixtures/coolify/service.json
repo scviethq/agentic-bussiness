@@ -1,0 +1,62 @@
+{
+ "uuid": "wbo9uawvn0nlzeabtcxuqesm",
+ "name": "biz-a-live",
+ "applications": [
+  {
+   "uuid": "lxuvxevzn5v5rwglpk1jnp2r",
+   "name": "migrate",
+   "status": "exited",
+   "exclude_from_status": true,
+   "image": "${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}"
+  },
+  {
+   "uuid": "pxw19ugt0op5kcy1uzidk6i0",
+   "name": "web",
+   "status": "running:healthy",
+   "exclude_from_status": false,
+   "image": "${IMAGE_PREFIX:-agentic}/instance-web:${BUNDLE_VERSION:?}"
+  },
+  {
+   "uuid": "cdbo617j72rhpyc463sgdlay",
+   "name": "api",
+   "status": "running:healthy",
+   "exclude_from_status": false,
+   "image": "${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}"
+  },
+  {
+   "uuid": "ec3hzvgwhqb6f4mm1fcpdvjd",
+   "name": "backup",
+   "status": "running:unknown",
+   "exclude_from_status": false,
+   "image": "${IMAGE_PREFIX:-agentic}/instance-backup:${BUNDLE_VERSION:?}"
+  }
+ ],
+ "compose_parsing_version": "5",
+ "config_hash": "5c935755a990248923a23623a0128d66d1dc6d2fa7edb1f4425a7257f83c60d1",
+ "connect_to_docker_network": false,
+ "databases": [
+  {
+   "uuid": "ylvzbx9wgb8yvveujcpjqpdd",
+   "name": "db",
+   "status": "running:healthy",
+   "exclude_from_status": false,
+   "image": "postgres:17-alpine"
+  }
+ ],
+ "deleted_at": null,
+ "description": null,
+ "destination_id": 0,
+ "destination_type": "App\\Models\\StandaloneDocker",
+ "environment_id": 1,
+ "include_coolify_default_variables": true,
+ "is_container_label_escape_enabled": true,
+ "is_maintenance_enabled": false,
+ "maintenance_page": null,
+ "redact_all_env_values_in_logs": true,
+ "server_id": 0,
+ "server_status": true,
+ "service_type": null,
+ "status": "running:unknown",
+ "created_at": "2026-12-28T05:52:40.000000Z",
+ "updated_at": "2026-12-28T05:55:07.000000Z"
+}
