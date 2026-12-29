@@ -7,6 +7,7 @@ Chỉ tạo và xóa những dịch vụ có tên bắt đầu bằng biz-e2e-.
 import base64
 import importlib.util
 import os
+import shlex
 import threading
 import time
 import uuid
@@ -68,7 +69,7 @@ class CoolifyProbe:
         return self.driver.run(self.project, ["sh", "-c", script])
 
     def sql(self, query: str) -> str:
-        return self.driver.run(self.project, ["psql", "-v", "ON_ERROR_STOP=1", "-tAc", query]).strip()
+        return self.backup_sh(shlex.join(["psql", "-v", "ON_ERROR_STOP=1", "-tAc", query])).strip()
 
     def health(self) -> dict:
         return httpx.get(f"{self.url}/api/health", timeout=10).json()
