@@ -144,3 +144,41 @@ def test_only_named_volumes(stack):
             ["docker", "inspect", "-f", '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', cid],
             capture_output=True, text=True, check=True).stdout.split())
     assert mounted == {f"{stack.project}_{v}" for v in ("pgdata", "backups", "results")}
+
+
+def health(stack) -> dict:
+    return httpx.get(f"http://127.0.0.1:{stack.port}/api/health", timeout=8).json()
+
+
+def wait_engine(stack, want: str, seconds: float = 60) -> None:
+    deadline = time.monotonic() + seconds
+    while (got := health(stack)["engine"]) != want:
+        assert time.monotonic() < deadline, f"bộ máy vẫn {got}: {stack.compose('logs', '--tail', '15', 'worker', 'temporal').stdout[-2500:]}"
+        time.sleep(1)
+
+
+def test_engine_comes_up(stack):
+    wait_engine(stack, "ok")
+
+
+def test_temporal_lives_in_the_app_database(stack):
+    """Một bản sao lưu phải chứa cả hồ sơ lẫn luồng của nó."""
+    ask = lambda q: stack.compose("exec", "-T", "db", "psql", "-U", "app", "-d", "app", "-tAc", q).stdout.split()
+    assert set(ask("SELECT datname FROM pg_database WHERE NOT datistemplate")) == {"app", "postgres"}
+    assert set(ask("SELECT schemaname FROM pg_tables WHERE tablename IN ('executions', 'executions_visibility')")) == {"temporal", "temporal_visibility"}
+
+
+def test_only_the_web_is_published(stack):
+    rows = stack.compose("ps", "-a", "--format", "{{.Service}} {{.Ports}}").stdout.splitlines()
+    assert len(rows) >= 8 and [r.split()[0] for r in rows if "->" in r] == ["web"]
+
+
+def test_broken_engine_does_not_take_the_page_down(stack):
+    wait_engine(stack, "ok")
+    try:
+        stack.compose("stop", "-t", "2", "temporal")
+        wait_engine(stack, "down")
+        assert health(stack)["status"] == "ok"
+    finally:
+        stack.compose("up", "-d", "--wait")
+    wait_engine(stack, "ok")

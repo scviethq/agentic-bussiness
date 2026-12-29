@@ -1,4 +1,4 @@
-"""Đưa CSDL lên migration mới nhất của image này. Chạy: python -m instance_api.migrate"""
+"""Đưa CSDL lên migration mới nhất của image này, rồi dọn chỗ cho Temporal. Chạy: python -m instance_api.migrate"""
 import os
 import sys
 
@@ -28,8 +28,42 @@ def database_known(engine: sa.Engine, url: str) -> bool:
     return not unknown_revisions(engine, _config(url))
 
 
+TEMPORAL_ROLES = ("temporal", "temporal_visibility")
+
+
+def prepare_temporal(url: str, password: str) -> None:
+    """Hai phần dữ liệu của Temporal nằm ở hai schema trong chính CSDL này, mỗi phần một role: Temporal không cho khai
+    schema, nhưng nó theo search_path của role. Chung CSDL thì một bản sao lưu chứa hồ sơ và luồng ở cùng một thời điểm.
+
+    Lần nào cũng làm lại: sau khi khôi phục, mọi bảng thuộc về `app` nên phải trả chúng về đúng role.
+    """
+    engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
+    with engine.begin() as c:
+        c.execute(sa.text("CREATE EXTENSION IF NOT EXISTS btree_gin"))
+        for role in TEMPORAL_ROLES:
+            if not c.execute(sa.text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).first():
+                c.execute(sa.text(f"CREATE ROLE {role} LOGIN"))
+            secret = c.execute(sa.text("SELECT quote_literal(CAST(:p AS text))"), {"p": password}).scalar_one()
+            c.exec_driver_sql(f"ALTER ROLE {role} PASSWORD {secret.replace('%', '%%')}")
+            c.exec_driver_sql(f"ALTER ROLE {role} SET search_path = {role}, public")
+            c.exec_driver_sql(f"CREATE SCHEMA IF NOT EXISTS {role}")
+            c.exec_driver_sql(f"ALTER SCHEMA {role} OWNER TO {role}")
+            owned = c.execute(sa.text(
+                "SELECT 'TABLE ' || CAST(c.oid::regclass AS text) FROM pg_class c WHERE c.relnamespace = CAST(:r AS regnamespace) AND c.relkind = 'r' "
+                "UNION ALL SELECT 'FUNCTION ' || CAST(p.oid::regprocedure AS text) FROM pg_proc p WHERE p.pronamespace = CAST(:r AS regnamespace)"),
+                {"r": role}).scalars().all()
+            for thing in owned:
+                c.exec_driver_sql(f"ALTER {thing} OWNER TO {role}")
+
+
 def main() -> None:
     url = os.environ["DATABASE_URL"]
+    _to_head(url)
+    if password := os.environ.get("TEMPORAL_DB_PASSWORD"):
+        prepare_temporal(url, password)
+
+
+def _to_head(url: str) -> None:
     cfg = _config(url)
     if unknown := unknown_revisions(sa.create_engine(url, poolclass=sa.pool.NullPool), cfg):
         # Vừa lùi image: bản mới đã đổi CSDL. Quy định của migration là bản liền trước vẫn chạy được trên đó.

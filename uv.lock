@@ -469,6 +469,7 @@ name = "instance-api"
 version = "0.1.0"
 source = { editable = "bundle/api" }
 dependencies = [
+    { name = "agentic-engine" },
     { name = "alembic" },
     { name = "blueprint" },
     { name = "fastapi" },
@@ -481,6 +482,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agentic-engine", editable = "services/engine" },
     { name = "alembic", specifier = ">=1.13" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "fastapi", specifier = ">=0.115" },

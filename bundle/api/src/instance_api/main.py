@@ -11,6 +11,20 @@ from instance_api.release import router as release_router
 from instance_api.settings import Settings
 
 
+BEAT_SECONDS = 45  # worker ghi nhịp mỗi 10 giây
+
+
+def engine_state(engine: sa.Engine, bundle_version: str) -> str:
+    """ok: worker đúng phiên bản này còn sống và còn nối được Temporal."""
+    try:
+        with engine.connect() as c:
+            alive = c.execute(sa.text("SELECT at > now() - make_interval(secs => :s) FROM runtime.worker_beat WHERE bundle_version = :v"),
+                              {"s": BEAT_SECONDS, "v": bundle_version}).scalar_one_or_none()
+    except sa.exc.ProgrammingError:  # vừa khôi phục bản sao lưu lấy từ trước khi có bộ máy
+        return "down"
+    return "ok" if alive else "down"
+
+
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -41,6 +55,8 @@ def create_app(settings: Settings) -> FastAPI:
             "database_known": request.app.state.database_known,
             "release_version": version,
             "blueprint_versions": READABLE_VERSIONS,
+            "engine": engine_state(request.app.state.engine, settings.bundle_version),
+            "sources": "fake",  # phần mềm nguồn thật vào ở lát 2
         }
 
     app.include_router(release_router)
