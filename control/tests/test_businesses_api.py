@@ -101,14 +101,7 @@ def test_catalog_lists_seeded_keys(client):
     assert cat["module_types"][1] == {"key": "sales", "label": "Bán hàng"}
 
 
-@pytest.mark.parametrize("header", [None, "Bearer sai", "test-admin-token", "Basic test-admin-token"])
-def test_missing_or_wrong_token_401(raw_client, header):
-    headers = {"Authorization": header} if header else {}
-    for method, path in [("get", "/api/catalog"), ("get", "/api/businesses"), ("post", "/api/businesses")]:
-        assert getattr(raw_client, method)(path, headers=headers).status_code == 401
-
-
-def test_creator_is_bootstrap_admin_member(client, create_business, session):
+def test_creator_becomes_a_member(client, create_business, session):
     create_business()
     row = session.execute(sa.text(
         'SELECT u.email, m.can_edit, m.can_publish, m.can_operate FROM identity.business_member m '

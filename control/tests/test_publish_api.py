@@ -78,10 +78,8 @@ def test_publish_unknown_business_404(client):
     assert client.post("/api/businesses/khong-co/publish").status_code == 404
 
 
-def test_publish_needs_token(client, business):
-    # client và raw_client là cùng một đối tượng; ghi đè header để gửi token sai
-    assert client.post(PUBLISH, headers={"Authorization": "Bearer sai"}).status_code == 401
-    assert client.post(RETRY, headers={"Authorization": "Bearer sai"}).status_code == 401
+def test_publish_needs_login(raw_client, business):
+    assert raw_client.post(PUBLISH).status_code == raw_client.post(RETRY).status_code == 401
 
 
 def test_starter_down_then_reconcile_recovers(client, starter, session_factory, age_instance, instance_id):  # Điểm soát 6
@@ -125,12 +123,12 @@ def test_build_app_connects_temporal(monkeypatch, settings, database_url, signin
 
     from control.api import build_app
 
-    for k, v in {"DATABASE_URL": database_url, "CONTROL_ADMIN_TOKEN": "t", "BOOTSTRAP_ADMIN_EMAIL": "a@b.vn",
+    for k, v in {"DATABASE_URL": database_url, "STUDIO_ORIGIN": "https://studio.example.vn",
                  "SIGNING_PRIVATE_KEY": signing_keys[0], "SIGNING_PUBLIC_KEYS": signing_keys[1],
                  "TEMPORAL_ADDRESS": "localhost:7233"}.items():
         monkeypatch.setenv(k, v)
     with TestClient(build_app()) as c:
-        assert c.get("/api/catalog", headers={"Authorization": "Bearer t"}).status_code == 200
+        assert c.get("/api/health").json() == {"status": "ok"}
         assert isinstance(c.app.state.starter, TemporalStarter)
 
 

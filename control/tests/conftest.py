@@ -5,15 +5,19 @@ from contextlib import contextmanager
 
 import pytest
 import sqlalchemy as sa
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from release_signing import generate_keypair
 
+from control import accounts
 from control.api import create_app
 from control.db import make_engine, make_session_factory, run_migrations
+from control.models import User
 from control.settings import Settings
 
 ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@localhost:55433/postgres")
-TOKEN = "test-admin-token"
+ORIGIN = "http://localhost:5173"
+ADMIN = "admin@example.vn"
 
 
 @contextmanager
@@ -70,8 +74,7 @@ def signing_keys():
 def settings(database_url, signing_keys, tmp_path):
     return Settings(
         database_url=database_url,
-        control_admin_token=TOKEN,
-        bootstrap_admin_email="admin@example.vn",
+        studio_origin=ORIGIN,
         signing_private_key=signing_keys[0],
         signing_public_keys=[signing_keys[1]],
         runtime_dir=tmp_path / "instances",
@@ -115,16 +118,37 @@ def starter():
     return FakeStarter()
 
 
+def every_route(app) -> list[tuple[str, str]]:
+    return [(m, r.path) for r in iter_route_contexts(app.routes) for m in sorted(r.methods) if m != "HEAD"]
+
+
 @pytest.fixture
 def raw_client(settings, starter):
-    with TestClient(create_app(settings, starter)) as c:
+    """Trình duyệt đang mở Studio mà chưa đăng nhập."""
+    with TestClient(create_app(settings, starter), headers={"Origin": ORIGIN}) as c:
         yield c
 
 
 @pytest.fixture
-def client(raw_client):
-    raw_client.headers["Authorization"] = f"Bearer {TOKEN}"
-    return raw_client
+def login_as(raw_client):
+    """Trình duyệt của một người đã đăng nhập; chưa có tài khoản thì tạo."""
+    def login(email: str, admin: bool = False) -> TestClient:
+        with raw_client.app.state.session_factory.begin() as s:
+            user = s.scalars(sa.select(User).where(User.email == email)).one_or_none()
+            if user is None:
+                user = User(email=email, name=email.split("@")[0].title(), is_admin=admin)
+                s.add(user)
+                s.flush()
+            token = accounts.open_session(s, user)
+        return TestClient(raw_client.app, headers={"Origin": ORIGIN}, cookies={"studio": token})
+
+    return login
+
+
+@pytest.fixture
+def client(login_as):
+    """Quản trị đã đăng nhập."""
+    return login_as(ADMIN, admin=True)
 
 
 @pytest.fixture

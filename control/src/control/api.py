@@ -16,19 +16,20 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import audit, catalog, lifecycle_api
+from control import audit, auth_api, catalog, lifecycle_api
 from control.api_common import (
     Actor,
     BusinessOut,
+    CurrentUser,
     SessionDep,
     business_out,
     live_instance,
     load_business,
-    require_admin,
+    require_user,
     start_after_commit,
 )
 from control.db import make_engine, make_session_factory
-from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server, User
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server
 from control.operations import begin_operation, lock_idle
 from control.provisioning import reconcile
 from control.provisioning.starter import ProvisionStarter, TemporalStarter
@@ -89,16 +90,7 @@ class BusinessIn(BaseModel):
         return v
 
 
-def ensure_bootstrap_admin(session: Session, email: str) -> User:
-    user = session.scalars(sa.select(User).where(User.email == email)).one_or_none()
-    if user is None:
-        session.execute(sa.text('INSERT INTO identity."user" (email) VALUES (:e) ON CONFLICT (email) DO NOTHING'),
-                        {"e": email})
-        user = session.scalars(sa.select(User).where(User.email == email)).one()
-    return user
-
-
-router = APIRouter(prefix="/api", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
 
 @router.get("/catalog")
@@ -114,7 +106,7 @@ def list_servers(session: SessionDep, request: Request) -> list[dict]:
 
 
 @router.post("/businesses", status_code=201)
-def create_business(body: BusinessIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+def create_business(body: BusinessIn, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
     settings: Settings = request.app.state.settings
     known_types = {x["key"] for x in catalog.business_types(session)}
     prefixes = catalog.module_prefixes(session)
@@ -143,10 +135,9 @@ def create_business(body: BusinessIn, session: SessionDep, actor: Actor, request
     session.add(Draft(business_id=business.id, doc=doc, schema_version=doc["schema_version"], revision=1, removed=[]))
     session.add(Instance(business_id=business.id, environment="live", status="draft", server_key=server_key,
                          bundle_version=settings.bundle_version))
-    user = ensure_bootstrap_admin(session, actor)
     session.add(BusinessMember(user_id=user.id, business_id=business.id, can_edit=True, can_publish=True,
                                can_operate=True))
-    audit.record(session, actor, "business.created", business.id,
+    audit.record(session, user.email, "business.created", business.id,
                  {"slug": body.slug, "name": body.name, "business_types": body.business_types,
                   "modules": body.modules, "server": server_key})
     session.commit()
@@ -241,9 +232,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
         app.state.session_factory = make_session_factory(engine)
         app.state.settings = settings
         app.state.starter = starter
-        with app.state.session_factory() as s:
-            ensure_bootstrap_admin(s, settings.bootstrap_admin_email)
-            s.commit()
+        app.state.attempts = auth_api.Attempts()
         try:
             if lifespan_hook is None:
                 yield
@@ -253,8 +242,9 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
         finally:
             engine.dispose()
 
-    app = FastAPI(title="Control plane", lifespan=lifespan)
+    app = FastAPI(title="Control plane", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_exception_handler(RequestValidationError, invalid_input)
+    app.include_router(auth_api.router)
     app.include_router(router)
     app.include_router(lifecycle_api.router)
     return app

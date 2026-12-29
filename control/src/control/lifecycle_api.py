@@ -18,7 +18,7 @@ from control.api_common import (
     live_instance,
     load_business,
     purge_after,
-    require_admin,
+    require_user,
     start_after_commit,
 )
 from control.models import Business, Deployment, Instance
@@ -27,7 +27,7 @@ from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
 log = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
 
 def _begin(slug: str, operation: str, session: SessionDep, actor: str, request: Request, *, allowed: set[str],

@@ -1,16 +1,16 @@
 """Phần dùng chung của các đường vào API: xác thực, nạp business, dạng trả về, bắt đầu thao tác."""
 import logging
-import secrets
 import time
 from datetime import datetime, timedelta
 from typing import Annotated
 
 import sqlalchemy as sa
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from control.models import Business, Draft, Instance
+from control import accounts
+from control.models import Business, Draft, Instance, User
 from control.operations import is_newer
 from control.provisioning.starter import AlreadyRunning
 from control.settings import Settings
@@ -80,16 +80,45 @@ def get_session(request: Request):
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
-def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> str:
-    """Lát 0: một token quản trị, ứng với người dùng bootstrap_admin_email. Trả actor cho nhật ký."""
-    settings: Settings = request.app.state.settings
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme != "Bearer" or not secrets.compare_digest(token.encode(), settings.control_admin_token.encode()):
-        raise HTTPException(401, "Thiếu hoặc sai token quản trị", headers={"WWW-Authenticate": "Bearer"})
-    return settings.bootstrap_admin_email
+def check_origin(request: Request) -> None:
+    """Lệnh phải đến từ trang Studio. Trang của các doanh nghiệp cùng tên miền gốc, nên SameSite không chặn được chúng."""
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and \
+            request.headers.get("origin") != request.app.state.settings.studio_origin:
+        raise HTTPException(403, "Lệnh không đến từ trang Studio")
 
 
-Actor = Annotated[str, Depends(require_admin)]
+def cookie_name(request: Request) -> str:
+    """Tiền tố __Host- khiến trình duyệt không cho tên miền con nào khác đặt đè; nó đòi https nên máy lập trình bỏ đi."""
+    return "__Host-studio" if request.app.state.settings.studio_origin.startswith("https://") else "studio"
+
+
+def require_user(request: Request, _: Annotated[None, Depends(check_origin)]) -> User:
+    """Dùng transaction riêng: phần sau được giữ kết nối và rollback tùy ý mà không ảnh hưởng tới phiên."""
+    token = request.cookies.get(cookie_name(request))
+    if token:
+        with request.app.state.session_factory.begin() as s:
+            if user := accounts.session_user(s, token):
+                return user
+    raise HTTPException(401, "Hãy đăng nhập")
+
+
+CurrentUser = Annotated[User, Depends(require_user)]
+
+
+def require_admin(user: CurrentUser) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "Việc này cần quyền quản trị")
+    return user
+
+
+Admin = Annotated[User, Depends(require_admin)]
+
+
+def _actor(user: CurrentUser) -> str:
+    return user.email
+
+
+Actor = Annotated[str, Depends(_actor)]
 
 
 def load_business(session: Session, slug: str) -> Business:

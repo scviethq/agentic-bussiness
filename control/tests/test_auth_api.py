@@ -1,0 +1,161 @@
+import logging
+
+import pytest
+import sqlalchemy as sa
+from fastapi.testclient import TestClient
+
+from control import accounts
+from control.api import create_app
+from control.models import User
+
+from .conftest import ORIGIN, every_route
+
+PASSWORD = "mật khẩu của Lan đây"
+STUDIO = "https://studio.example.vn"
+WRONG = "Email hoặc mật khẩu không đúng"
+
+
+@pytest.fixture
+def lan(session):
+    user = User(email="lan@example.vn", name="Lan", password_hash=accounts.hash_password(PASSWORD))
+    session.add(user)
+    session.commit()
+    return user
+
+
+@pytest.fixture
+def link(session, lan):
+    token = accounts.issue_link(session, lan)
+    session.commit()
+    return token
+
+
+@pytest.fixture
+def https_client(settings, starter):
+    settings.studio_origin = STUDIO
+    with TestClient(create_app(settings, starter), base_url=STUDIO, headers={"Origin": STUDIO}) as c:
+        yield c
+
+
+def login(client, password=PASSWORD, email="lan@example.vn", ip=None):
+    return client.post("/api/login", json={"email": email, "password": password}, headers={"X-Real-IP": ip} if ip else {})
+
+
+def test_login_me_logout(raw_client, lan):
+    assert raw_client.get("/api/me").status_code == 401
+    r = login(raw_client, email=" LAN@example.vn")
+    assert r.status_code == 200 and r.json() == {"email": "lan@example.vn", "name": "Lan", "is_admin": False}
+    assert raw_client.get("/api/me").json() == r.json()
+    kept = dict(raw_client.cookies)
+    assert raw_client.post("/api/logout").status_code == 204
+    assert raw_client.get("/api/me").status_code == 401
+    raw_client.cookies.update(kept)  # ai đó giữ lại cookie cũ
+    assert raw_client.get("/api/me").status_code == 401
+
+
+def test_login_sets_a_locked_down_cookie(https_client, lan):
+    cookie = login(https_client).headers["set-cookie"].lower()
+    assert cookie.startswith("__host-studio=") and "domain=" not in cookie
+    assert all(x in cookie for x in ("httponly", "secure", "samesite=strict", "path=/"))
+    assert https_client.get("/api/me").status_code == 200
+
+
+def test_cookie_on_a_developer_machine(raw_client, lan):
+    cookie = login(raw_client).headers["set-cookie"].lower()
+    assert cookie.startswith("studio=") and "secure" not in cookie and "httponly" in cookie
+
+
+@pytest.mark.parametrize("origin", [None, "https://thu-lan.example.vn", "null", ORIGIN + "/", ORIGIN + ".example.vn"])
+def test_orders_from_another_site_are_refused(client, business, origin, starter):
+    """Trang của một doanh nghiệp cùng tên miền gốc: trình duyệt vẫn gửi kèm cookie của BA."""
+    browser = TestClient(client.app, cookies=client.cookies, headers={"Origin": origin} if origin else {})
+    r = browser.post(f"/api/businesses/{business['slug']}/publish")
+    assert r.status_code == 403 and starter.started == []
+    assert login(browser).status_code == 403
+    assert browser.get("/api/me").status_code == 200  # chỉ xem thì không cần Origin
+
+
+def test_every_route_needs_login_except_the_open_ones(raw_client):
+    routes = every_route(raw_client.app)
+    assert len(routes) > 15 and all(path.startswith("/api/") for _, path in routes)
+    is_open = {("POST", "/api/login"), ("POST", "/api/password"), ("GET", "/api/health")}
+    codes = {(m, p): raw_client.request(m, p.replace("{", "").replace("}", "")).status_code for m, p in routes}
+    assert {k for k, code in codes.items() if code != 401} == is_open
+
+
+def test_old_shared_token_is_gone(raw_client):
+    assert raw_client.get("/api/businesses", headers={"Authorization": "Bearer test-admin-token"}).status_code == 401
+
+
+def test_same_answer_for_unknown_locked_and_unset(raw_client, session, lan):
+    session.add_all([User(email="khoa@example.vn", active=False, password_hash=lan.password_hash),
+                     User(email="moi@example.vn")])
+    session.commit()
+    answers = {(r.status_code, r.json()["detail"]) for r in (
+        login(raw_client, email=e, ip=f"10.0.0.{i}")
+        for i, e in enumerate(["la@example.vn", "khoa@example.vn", "moi@example.vn", "khong phai email", "x\x00@example.vn"]))}
+    answers.add((lambda r: (r.status_code, r.json()["detail"]))(login(raw_client, "sai mật khẩu rồi")))
+    assert answers == {(401, WRONG)}
+
+
+def test_sixth_try_is_refused_even_if_right(raw_client, lan):
+    for _ in range(5):
+        assert login(raw_client, "sai", ip="10.0.0.1").status_code == 401
+    r = login(raw_client, ip="10.0.0.1", email="LAN@example.vn")
+    assert r.status_code == 429 and "phút" in r.json()["detail"] and int(r.headers["retry-after"]) > 0
+    assert login(raw_client, ip="10.0.0.2").status_code == 200  # người thật ở chỗ khác vẫn vào được
+    raw_client.app.state.attempts.clock = lambda now=raw_client.app.state.attempts.clock(): now + 15 * 60 + 1
+    assert login(raw_client, ip="10.0.0.1").status_code == 200
+
+
+def test_success_clears_earlier_mistakes(raw_client, lan):
+    for _ in range(3):
+        for _ in range(4):
+            assert login(raw_client, "sai").status_code == 401
+        assert login(raw_client).status_code == 200
+
+
+def test_one_address_trying_many_emails_is_stopped(raw_client, monkeypatch):
+    monkeypatch.setattr(accounts, "verify_password", lambda *a: False)  # khỏi băm 30 lần
+    codes = [login(raw_client, "sai", email=f"nguoi{i}@example.vn", ip="10.0.0.1").status_code for i in range(31)]
+    assert codes == [401] * 30 + [429]
+
+
+def test_set_password_with_the_link(raw_client, link, session):
+    r = raw_client.post("/api/password", json={"token": link, "password": "một câu dài dễ nhớ"})
+    assert r.status_code == 200 and r.json()["email"] == "lan@example.vn"
+    assert raw_client.get("/api/me").status_code == 200
+    again = raw_client.post("/api/password", json={"token": link, "password": "một câu dài dễ nhớ"})
+    assert again.status_code == 410 and "xin quản trị" in again.json()["detail"]
+
+
+def test_opening_the_link_does_not_use_it(raw_client, link):
+    for path in ("/api/password", f"/api/password/{link}", f"/api/password?token={link}", "/api/health"):
+        raw_client.get(path)
+    assert raw_client.post("/api/password", json={"token": link, "password": "một câu dài dễ nhớ"}).status_code == 200
+
+
+def test_weak_password_is_explained_and_link_still_works(raw_client, link):
+    r = raw_client.post("/api/password", json={"token": link, "password": "ngắn"})
+    assert r.status_code == 422 and r.json()["detail"] == "Mật khẩu cần ít nhất 12 ký tự"
+    assert raw_client.post("/api/password", json={"token": link, "password": "một câu dài dễ nhớ"}).status_code == 200
+
+
+def test_secrets_never_in_log_or_audit(raw_client, link, lan, caplog, session):
+    caplog.set_level(logging.DEBUG)
+    login(raw_client, "sai nhưng vẫn là bí mật")
+    login(raw_client)
+    raw_client.post("/api/password", json={"token": link, "password": "một câu dài dễ nhớ"})
+    raw_client.post("/api/password", json={"token": link, "password": ["một câu dài dễ nhớ"]})
+    rows = session.execute(sa.text("SELECT action, actor, data::text FROM audit.entry ORDER BY id")).all()
+    assert [r.action for r in rows] == ["user.login_failed", "user.login", "user.password_set"]
+    everything = caplog.text + str(rows)
+    assert not any(x in everything for x in ("bí mật", PASSWORD, "dễ nhớ", link, raw_client.cookies["studio"], "scrypt"))
+
+
+def test_no_api_docs_pages(raw_client):
+    assert [raw_client.get(p).status_code for p in ("/docs", "/redoc", "/openapi.json")] == [404] * 3
+
+
+def test_health_needs_no_login_and_asks_the_database(raw_client):
+    assert raw_client.get("/api/health").json() == {"status": "ok"}

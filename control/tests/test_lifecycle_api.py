@@ -52,9 +52,9 @@ def test_second_operation_409(client, set_status, starter):
 
 
 @pytest.mark.parametrize("path", ["pause", "resume"])
-def test_needs_token_and_a_known_business(client, path):
+def test_needs_login_and_a_known_business(client, raw_client, path):
     assert client.post(f"/api/businesses/khong-co/{path}").status_code == 404
-    assert client.post(f"{BASE}/{path}", headers={"Authorization": "Bearer sai"}).status_code == 401
+    assert raw_client.post(f"{BASE}/{path}").status_code == 401
 
 
 # ---- nâng cấp ----
