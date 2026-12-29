@@ -4,14 +4,16 @@
 !pyproject.toml
 !uv.lock
 !schemas/blueprint/v1
+!schemas/module/v1
+!schemas/adapter/v1
 !libs
 !bundle/api
+!core
+!modules
+!adapters
+!services/engine
 # uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của control không vào.
 !control/pyproject.toml
-!core/pyproject.toml
-!modules/pyproject.toml
-!adapters/pyproject.toml
-!services/engine/pyproject.toml
 
 **/tests
 **/__pycache__

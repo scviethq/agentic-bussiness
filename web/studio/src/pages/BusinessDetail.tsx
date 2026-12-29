@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type BusinessOut, type Me } from "../api";
+import { Design } from "./Design";
 import { InstanceActions } from "./InstanceActions";
 import { Members } from "./Members";
 import { StatusBadge } from "./StatusBadge";
+import { Trial } from "./Trial";
 
 const POLL_MS = 2000;
 
@@ -48,7 +50,7 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
           <dl className="facts">
             <dt>Tên miền con</dt><dd className="mono">{b.slug}</dd>
             <dt>Trạng thái</dt><dd><StatusBadge instance={b.instance} /></dd>
-            <dt>Bản phát hành</dt><dd>{b.release_version || "chưa có"}</dd>
+            <dt>Bản phát hành</dt><dd>{b.running_version ? `bản ${b.running_version}` : "chưa có"}</dd>
             <dt>Phiên bản phần mềm</dt>
             <dd>
               {b.instance.upgrade_available
@@ -61,6 +63,8 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
           )}
           {working && <p className="muted">Trang tự cập nhật, có thể đóng lại trong lúc chờ.</p>}
           <InstanceActions business={b} busy={busy} act={act} />
+          <Design business={b} busy={busy} act={act} />
+          <Trial business={b} />
           <Members slug={slug} me={me} onLeft={onBack} />
         </>
       )}

@@ -25,6 +25,11 @@ def _schema_dir() -> Path:
     raise FileNotFoundError("Không tìm thấy thư mục schema của bản thiết kế")
 
 
+def load_example(name: str) -> dict:
+    """Bản thiết kế mẫu, ví dụ "minh-phat"."""
+    return json.loads((_schema_dir() / "examples" / f"{name}.json").read_text(encoding="utf-8"))
+
+
 @cache
 def load_schema(version: str) -> dict:
     """Schema của đúng một phiên bản. Phiên bản hiện hành nằm ở blueprint.schema.json."""

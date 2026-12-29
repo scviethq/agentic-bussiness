@@ -24,7 +24,7 @@ export function InstanceActions({ business: b, busy, act }: Props) {
   const remove = button("Gỡ", () => setOpen("remove"));
   const restore = button("Khôi phục", () => setOpen("restore"));
   const buttons: Record<string, React.ReactNode> = {
-    draft: <>{button("Phát hành", () => run(() => api.publish(b.slug)), { primary: true })}{remove}</>,
+    draft: remove,
     running: (
       <>
         {url && <a className="button primary" href={url} target="_blank" rel="noreferrer">Mở bản chạy</a>}

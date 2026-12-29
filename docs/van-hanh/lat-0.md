@@ -1,8 +1,8 @@
 # Chạy lát 0 trên máy
 
-Tạo doanh nghiệp trên Studio, bấm Phát hành, và có một bản chạy riêng (web, api, database, sao lưu) trên chính máy này. Sau đó nâng cấp, tạm dừng, khôi phục và gỡ bản chạy đó bằng các nút trên trang của doanh nghiệp.
+Tạo doanh nghiệp trên Studio, bấm Phát hành, và có một bản chạy riêng (web, api, bộ máy chạy luồng, database, sao lưu) trên chính máy này. Sau đó nâng cấp, tạm dừng, khôi phục và gỡ bản chạy đó bằng các nút trên trang của doanh nghiệp.
 
-Chạy trên server thật thì xem [studio.md](studio.md) cho trung tâm và [coolify.md](coolify.md) cho bản chạy của khách.
+Sửa bản thiết kế, phát hành lại và chạy thử một đơn: xem [lat-1b.md](lat-1b.md). Chạy trên server thật thì xem [studio.md](studio.md) cho trung tâm và [coolify.md](coolify.md) cho bản chạy của khách.
 
 Mọi lệnh dưới đây chạy từ thư mục gốc của kho.
 
@@ -73,10 +73,11 @@ Tắt cả ba cửa sổ thì các bản chạy vẫn hoạt động bình thư�
 
 | Nút | Hiện khi | Việc xảy ra |
 |---|---|---|
+| Phát hành (ở phần Bản thiết kế) | Nháp, Đang chạy, Lỗi | Lần đầu dựng cả bản chạy. Các lần sau chỉ gửi bản thiết kế mới, không ai bị ngắt |
 | Nâng cấp | Đang chạy, có bản mới | Sao lưu, đổi phần mềm, kiểm tra. Hỏng thì tự lùi về bản cũ |
 | Tạm dừng | Đang chạy | Sao lưu rồi tắt. Khách không vào được cho tới khi bấm Chạy lại |
 | Chạy lại | Tạm dừng | Bật lại với dữ liệu cũ. Địa chỉ có thể đổi nếu port cũ đã bị chương trình khác lấy |
-| Khôi phục | Đang chạy, Lỗi | Chọn một bản sao lưu. Hệ thống sao lưu hiện tại trước, rồi mới thay dữ liệu |
+| Khôi phục | Đang chạy, Lỗi | Chọn một bản sao lưu. Hệ thống sao lưu hiện tại trước, rồi mới thay dữ liệu. Đơn nhập sau bản đó thì mất, nhưng chứng từ đã ghi sang phần mềm nguồn vẫn còn: [việc phải làm](lat-1b.md#khôi-phục-khi-có-hồ-sơ-dở) |
 | Gỡ | Nháp, Đang chạy, Tạm dừng, Lỗi | Sao lưu rồi gỡ phần mềm. Dữ liệu được giữ 30 ngày |
 | Dựng lại | Đã gỡ | Chạy lại với dữ liệu cũ và bản phát hành cuối |
 | Xóa hẳn (chỉ quản trị) | Đã gỡ, quá 30 ngày | Xóa cả dữ liệu lẫn bản sao lưu, **không lấy lại được** |
@@ -141,7 +142,8 @@ Server đặt ngoài Việt Nam thì không phát hành được, vì dữ liệ
 
 1. Sinh cặp khóa mới. Thêm khóa công khai mới vào `SIGNING_PUBLIC_KEYS`, giữ khóa cũ.
 2. Đổi `SIGNING_PRIVATE_KEY` sang khóa mới, khởi động lại trung tâm và worker.
-3. Chỉ bỏ khóa công khai cũ khi mọi bản chạy đã nhận danh sách khóa mới. Bản chạy chỉ nhận danh sách này lúc được dựng, nên cứ giữ khóa cũ.
+3. Ở từng doanh nghiệp, bấm Tạm dừng rồi Chạy lại. Bản chạy chỉ nhận danh sách khóa lúc được dựng; chưa làm bước này thì phát hành và chạy thử đều bị từ chối.
+4. Mọi bản chạy đã qua bước 3 thì mới bỏ khóa công khai cũ.
 
 ## RAM của một bản chạy
 
@@ -155,7 +157,9 @@ Server đặt ngoài Việt Nam thì không phát hành được, vì dữ liệ
 | backup | 1 MB | 64 MB |
 | **Tổng** | **khoảng 118 MB** | **896 MB** |
 
-**Không dùng số này để báo giá.** Nó chưa có Temporal và năm tiến trình của lát 1, và database gần như trống. Số để tính giá lấy ở phép thử T.
+Đây là bản 0.3.0. Từ 0.4.0 có thêm bộ máy chạy luồng, tổng khoảng 370 MB: xem [lat-1b.md](lat-1b.md#bản-chạy-có-thêm-gì-từ-040).
+
+**Không dùng số này để báo giá.** Database gần như trống. Số để tính giá lấy ở phép thử T.
 
 ## Chạy test
 

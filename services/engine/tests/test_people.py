@@ -25,8 +25,8 @@ def test_company_director_is_found_from_a_department(conn, program):
 
 def test_group_and_branch(conn, program):
     assert people.holders(conn, program, "role_group_leader", "group", SALES) == ["u_owner"]
-    assert people.place(program, "branch", "ou_trade_bd") == "ou_trade_bd"
-    assert people.place(program, "branch", SALES) == "ou_trade"  # phòng không thuộc chi nhánh nào thì là pháp nhân
+    assert people.place(conn, program, "branch", "ou_trade_bd") == "ou_trade_bd"
+    assert people.place(conn, program, "branch", SALES) == "ou_trade"  # phòng không thuộc chi nhánh nào thì là pháp nhân
 
 
 def test_inactive_user_holds_nothing(conn, program):

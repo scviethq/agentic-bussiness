@@ -3,13 +3,16 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
+from core.checks import Finding
 from temporalio.client import Client
 
+from control import design_api
 from control.provisioning import reconcile
-from control.provisioning.starter import AlreadyRunning, BackupsUnavailable, TemporalStarter
+from control.provisioning.starter import AlreadyRunning, BackupsUnavailable, TemporalStarter, TrialFailed
 
 PUBLISH = "/api/businesses/duc-anh/publish"
 RETRY = "/api/businesses/duc-anh/retry"
+DESIGN = "/api/businesses/duc-anh/design"
 
 
 @pytest.fixture
@@ -62,16 +65,135 @@ def test_retry_only_from_error_409(client, set_status, status, business):
     assert client.post(RETRY).status_code == 409
 
 
-def test_publish_running_409(client, set_status, business):
-    set_status("running")
-    r = client.post(PUBLISH)
-    assert r.status_code == 409 and r.json()["detail"] == "Bản chạy đã được tạo"
+@pytest.fixture
+def accept(engine, set_status):
+    """Bản chạy đã nhận lần gửi gần nhất, thao tác đã xong."""
+    def done(result="accepted v1", status="running"):
+        with engine.begin() as c:
+            c.execute(sa.text("UPDATE design.deployment SET result = :r WHERE seq = (SELECT max(seq) FROM design.deployment)"),
+                      {"r": result})
+        set_status(status)
+
+    return done
 
 
-def test_publish_from_error_409(client, set_status_error, business):
-    set_status_error()
+@pytest.fixture
+def running(client, business, starter, accept):
+    client.post(PUBLISH)
+    accept()
+    starter.started.clear()
+
+
+@pytest.fixture
+def change_draft(client):
+    """Đổi tên hệ thống trong bản nháp: một thay đổi nhỏ mà hợp lệ."""
+    def change(name):
+        doc, d = client.get(f"{DESIGN}/file").json(), client.get(DESIGN).json()
+        doc["systems"]["sys_1"]["name"] = name
+        assert client.put(f"{DESIGN}/file", json={"revision": d["revision"], "doc": doc}).status_code == 200
+
+    return change
+
+
+def sent(engine):
+    with engine.connect() as c:
+        return [tuple(r) for r in c.execute(sa.text(
+            "SELECT d.seq, r.version, d.payload->'blueprint'->'systems'->'sys_1'->>'name' FROM design.deployment d "
+            "JOIN design.release r ON r.id = d.release_id ORDER BY d.seq"))]
+
+
+def test_publish_again_only_sends(client, starter, running, change_draft, instance_id, engine):
+    change_draft("Kho mới")
     r = client.post(PUBLISH)
-    assert r.status_code == 409 and r.json()["detail"] == "Lần tạo trước bị lỗi, hãy bấm Thử lại"
+    assert r.status_code == 202 and starter.started == [(instance_id, "release")]
+    b = r.json()
+    assert (b["instance"]["status"], b["instance"]["operation"]) == ("running", "release")
+    assert (b["release_version"], b["running_version"]) == (2, 1)
+    assert sent(engine) == [(1, 1, "Phần mềm chính"), (2, 2, "Kho mới")]
+
+
+def test_running_version_follows_what_was_accepted(client, running, change_draft, accept):
+    change_draft("Kho mới")
+    client.post(PUBLISH)
+    accept("accepted v2")
+    assert client.get("/api/businesses/duc-anh").json()["running_version"] == 2
+
+
+def test_nothing_changed_is_refused(client, running, starter):
+    r = client.post(PUBLISH)
+    assert r.status_code == 409 and r.json()["detail"] == "Bản nháp giống bản đang chạy, không có gì để phát hành"
+    assert starter.started == []
+
+
+def test_same_draft_after_a_lost_send_is_sent_again(client, running, change_draft, set_status, engine):
+    change_draft("Kho mới")
+    client.post(PUBLISH)
+    set_status("running", "Chưa gửi được bản 2")  # result vẫn trống: không biết bản chạy đã nhận chưa
+    assert client.post(PUBLISH).status_code == 202
+    assert sent(engine) == [(1, 1, "Phần mềm chính"), (2, 2, "Kho mới"), (3, 2, "Kho mới")]
+    assert count(engine, "design.release") == 2
+
+
+def test_blocking_error_cannot_be_published(client, business, starter, engine):
+    client.post(f"{DESIGN}/example", json={"revision": 1})
+    doc = client.get(f"{DESIGN}/file").json()
+    doc["params"]["self_approve_max"]["default"] = 8
+    client.put(f"{DESIGN}/file", json={"revision": 2, "doc": doc})
+    r = client.post(PUBLISH)
+    assert r.status_code == 422 and r.json()["detail"]["message"] == "Bản thiết kế còn 3 lỗi phải sửa"
+    found = r.json()["detail"]["findings"]
+    assert {f["code"] for f in found} == {"K25"} and "Kịch bản “Chiết khấu 8%: Trưởng phòng duyệt”" in found[0]["message"]
+    assert starter.started == [] and count(engine, "design.release") == 0
+    assert client.get("/api/businesses/duc-anh").json()["instance"]["operation"] is None
+
+
+def test_old_version_again(client, running, change_draft, accept, starter, engine):
+    change_draft("Kho mới")
+    client.post(PUBLISH)
+    accept("accepted v2")
+    r = client.post(PUBLISH, json={"version": 1})
+    assert r.status_code == 202 and r.json()["release_version"] == 2 and starter.started[-1][1] == "release"
+    assert sent(engine)[-1] == (3, 1, "Phần mềm chính") and count(engine, "design.release") == 2
+    accept("accepted v1")
+    assert client.get("/api/businesses/duc-anh").json()["running_version"] == 1
+    assert client.get(DESIGN).json()["changes"] == [{"section": "systems", "name": "Kho mới", "kind": "changed"}]
+
+
+def test_old_version_that_is_running_or_unknown(client, running):
+    r = client.post(PUBLISH, json={"version": 1})
+    assert r.status_code == 409 and r.json()["detail"] == "Bản 1 đang chạy"
+    assert client.post(PUBLISH, json={"version": 9}).status_code == 404
+
+
+def test_old_version_that_once_ran_is_not_checked_again(client, running, change_draft, accept, engine, monkeypatch):
+    """Bộ kiểm tra mới chặt hơn không được khóa đường quay về bản đã từng chạy tốt."""
+    change_draft("Kho mới")
+    client.post(PUBLISH)
+    accept("accepted v2")
+    monkeypatch.setattr(design_api, "check", lambda doc, catalog: [Finding("K99", "luật mới", True)])
+    assert client.post(PUBLISH).status_code in (409, 422)
+    assert client.post(PUBLISH, json={"version": 1}).status_code == 202
+    with engine.connect() as c:
+        flags = c.execute(sa.text("SELECT payload->'accepted_before' FROM design.deployment ORDER BY seq")).scalars().all()
+    assert flags == [None, None, True]
+
+
+@pytest.mark.parametrize("status, said", [("paused", "Hãy bấm Chạy lại trước"), ("removed", "Hãy bấm Dựng lại trước")])
+def test_publish_when_nothing_is_up(client, running, change_draft, set_status, status, said):
+    change_draft("Kho mới")
+    set_status(status)
+    r = client.post(PUBLISH)
+    assert r.status_code == 409 and r.json()["detail"] == said
+
+
+def test_publish_from_error_uses_the_new_draft(client, business, change_draft, starter, accept, instance_id, engine):
+    client.post(PUBLISH)
+    accept("rejected 422: hỏng", status="error")
+    change_draft("Kho mới")
+    r = client.post(PUBLISH)
+    assert r.status_code == 202 and starter.started[-1] == (instance_id, "provision")
+    assert r.json()["instance"]["status"] == "provisioning" and r.json()["running_version"] is None
+    assert sent(engine)[-1] == (2, 2, "Kho mới")
 
 
 def test_publish_unknown_business_404(client):
@@ -149,3 +271,56 @@ async def test_temporal_starter_gives_up_listing_when_no_worker_answers():
     starter.LIST_TIMEOUT_SECONDS = 1
     with pytest.raises(BackupsUnavailable):
         await asyncio.to_thread(starter.list_backups, "inst-1")
+
+
+async def test_temporal_starter_gives_up_a_trial_when_no_worker_answers():
+    client = await Client.connect("localhost:7233")
+    starter = TemporalStarter(client, task_queue=f"khong-ai-nghe-{uuid.uuid4()}")
+    starter.LIST_TIMEOUT_SECONDS = 1
+    with pytest.raises(TrialFailed, match="không trả lời"):
+        await asyncio.to_thread(starter.run_trial, "inst-1", "wf_x", {})
+
+
+def test_draft_changed_by_someone_else_is_not_published(client, running, change_draft, starter, engine):
+    """Người bấm đang nhìn bản nháp cũ: không được gửi đi thứ họ chưa thấy."""
+    seen = client.get(DESIGN).json()["revision"]
+    change_draft("Của người khác")
+    r = client.post(PUBLISH, json={"revision": seen})
+    assert r.status_code == 409 and r.json()["detail"] == (
+        "Bản nháp vừa có người sửa. Hãy xem lại các khác biệt rồi bấm Phát hành lần nữa")
+    assert starter.started == [] and count(engine, "design.release") == 1
+    assert client.post(PUBLISH, json={"revision": seen + 1}).status_code == 202
+
+
+@pytest.fixture
+def lost(client, running, change_draft, set_status, starter):
+    """Bản 2 gửi đi mà không có câu trả lời: không biết bản chạy đã nhận chưa."""
+    change_draft("Kho mới")
+    client.post(PUBLISH)
+    set_status("running", "Chưa gửi được bản 2")
+    starter.started.clear()
+
+
+def test_a_lost_send_is_shown_until_something_is_accepted(client, lost, accept):
+    assert client.get(DESIGN).json()["unanswered"] == 2
+    accept("accepted v2")
+    assert client.get(DESIGN).json()["unanswered"] is None
+
+
+def test_a_rejected_send_is_not_unanswered(client, lost, accept):
+    accept("rejected 422: x")
+    assert client.get(DESIGN).json()["unanswered"] is None
+
+
+def test_a_lost_send_can_be_called_off_with_the_running_version(client, lost, accept, engine):
+    assert client.post(PUBLISH, json={"version": 1}).status_code == 202
+    assert [x[:2] for x in sent(engine)] == [(1, 1), (2, 2), (3, 1)]
+    accept("accepted v1")
+    assert client.get(DESIGN).json()["unanswered"] is None
+    assert client.post(PUBLISH, json={"version": 1}).status_code == 409
+
+
+def test_a_lost_send_can_be_called_off_with_the_old_draft(client, lost, change_draft, engine):
+    change_draft("Phần mềm chính")
+    assert client.post(PUBLISH).status_code == 202
+    assert [x[:2] for x in sent(engine)] == [(1, 1), (2, 2), (3, 1)] and count(engine, "design.release") == 2

@@ -105,6 +105,20 @@ class Desk:
         c.execute(sa.text("UPDATE runtime.workflow_run SET cancel_by = coalesce(cancel_by, :u), cancel_reason = coalesce(cancel_reason, :n) WHERE id = :r"),
                   {"r": run_id, "u": user_id, "n": reason})
 
+    async def abandon(self, run_id: str, reason: str) -> None:
+        """Hủy một hồ sơ chạy thử. Không hỏi ai được hủy, nên chỉ nhận hồ sơ do người thử lập."""
+        await asyncio.to_thread(self._abandon, run_id, reason)
+        await self._tell_cancel(run_id)
+
+    def _abandon(self, run_id: str, reason: str) -> None:
+        with self.engine.begin() as c:
+            run = self._run(c, run_id)
+            if not c.execute(sa.text("SELECT trial FROM registry.app_user WHERE id = :u"), {"u": run["requester"]}).scalar_one():
+                raise NotAllowed("Đây không phải hồ sơ chạy thử")
+            self._mark_cancel(c, run_id, run["requester"], reason)
+            trace.add(c, run_id, None, None, "cancel", by=run["requester"], reason=reason)
+            trace.audit(c, run["requester"], "run.cancel", run_id=run_id, reason=reason)
+
     async def explain(self, run_id: str) -> list[TraceLine]:
         return await asyncio.to_thread(explain, self.engine, run_id)
 

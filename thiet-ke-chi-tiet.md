@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Ngày | 21/12/2026, sửa 29/12/2026 |
-| Trạng thái | Đã chốt mô hình mỗi business một bản chạy. Lát 0 đã chạy trên server. Lát 1a, bộ máy chạy luồng, đã chạy trên máy phát triển: [cách chạy thử](docs/van-hanh/lat-1a.md) |
+| Trạng thái | Đã chốt mô hình mỗi business một bản chạy. Lát 0 đã chạy trên server. Lát 1b, sửa bản thiết kế, phát hành nhiều lần và chạy thử một đơn từ Studio, đã xong trên Docker trong máy, chưa lên server: [cách dùng](docs/van-hanh/lat-1b.md) |
 | Thiết kế lát 0 | [docs/superpowers/specs/2026-12-21-quan-ly-business-design.md](docs/superpowers/specs/2026-12-21-quan-ly-business-design.md) |
 | Dữ liệu cá nhân | [docs/superpowers/specs/2026-12-25-bo-chuyen-doi-du-lieu-ca-nhan-design.md](docs/superpowers/specs/2026-12-25-bo-chuyen-doi-du-lieu-ca-nhan-design.md) |
 | Kết nối phần mềm | [docs/superpowers/specs/2026-12-26-ket-noi-he-thong-design.md](docs/superpowers/specs/2026-12-26-ket-noi-he-thong-design.md) |
@@ -163,13 +163,14 @@ Bắt đầu bằng một khối code chia phần rõ ràng. Chưa tách microse
 
 Trung tâm quản lý chạy `control-api`, `control-worker` (workflow cấp phát trên Temporal riêng của trung tâm) và `studio`.
 
-Mỗi bản chạy là một gói Docker Compose gồm các tiến trình sau, cùng PostgreSQL, Temporal và tiến trình sao lưu:
+Mỗi bản chạy là một gói Docker Compose gồm các tiến trình sau, cùng PostgreSQL và tiến trình sao lưu. Tới lát 1b đã có `api`, `worker`, `temporal`, `web`:
 
 | Tiến trình | Việc |
 |---|---|
 | `api` | API cho Workspace, chat, xác thực, nhận bản phát hành đã ký |
 | `gateway` | Cổng tool, nói MCP với agent và HTTP nội bộ với phần còn lại |
-| `worker` | Worker Temporal: bộ thông dịch, activity, phát sự kiện |
+| `worker` | Worker Temporal: bộ thông dịch, activity, phát sự kiện. Lát 1 gồm cả cổng tool |
+| `temporal` | Nhớ từng hồ sơ đang ở bước nào. Ghi chung database với bản chạy, ở schema riêng, nên một bản sao lưu giữ cả hai ở cùng một thời điểm |
 | `privacy` | Giữ từ điển dữ liệu cá nhân, đổi giá trị thật sang mã và ngược lại. Không có đường mạng ra ngoài |
 | `ai-gateway` | Đường duy nhất tới model AI. Quét lần cuối và ghi lại nội dung đã gửi. Không có khóa dịch lại |
 | `web` | Workspace React. Studio nằm ở trung tâm quản lý, dùng chung thư viện giao diện |
@@ -257,9 +258,9 @@ Các phần tử lưu theo khóa định danh, không theo thứ tự mảng. Nh
 |---|---|---|
 | Nháp | Sửa tự do, có số lần sửa để phát hiện xung đột | |
 | Biên dịch | Gộp ba tầng thành một bản đầy đủ, tính mã băm | Không còn lỗi chặn ở mục 5.4 |
-| Thử | Gắn vào môi trường thử | Kịch bản mẫu (mục 5.6) và đánh giá agent (mục 9.3) đạt |
+| Thử | Gắn vào môi trường thử. Tới lát 1b chưa có môi trường thử riêng: kịch bản mẫu chạy lúc kiểm bản nháp, còn nút Chạy thử chạy một đơn giả trên bản đang chạy | Kịch bản mẫu (mục 5.6) và đánh giá agent (mục 9.3) đạt |
 | Chạy thật | Đổi con trỏ của môi trường | Người có quyền phát hành bấm, không trùng người soạn nếu doanh nghiệp yêu cầu |
-| Lùi | Gửi lại bản cũ như một lần gửi mới, có số thứ tự lớn hơn | Có lý do, ghi nhật ký |
+| Lùi | Gửi lại bản cũ như một lần gửi mới, có số thứ tự lớn hơn. Bản đã từng chạy thì không kiểm lại, để bộ kiểm tra chặt hơn không khóa đường quay về | Ghi nhật ký. Studio chưa hỏi lý do |
 
 **Khi schema có phiên bản mới:**
 
@@ -303,7 +304,7 @@ Các phần tử lưu theo khóa định danh, không theo thứ tự mảng. Nh
 | K27 | Quy tắc động mà không luồng nào hỏi | Cảnh báo |
 | K28 | Quy tắc dùng số liệu đồng bộ theo chu kỳ phải ghi số đó được cũ tối đa bao lâu (`max_age`) | Chặn |
 
-Thư viện `core` và lệnh `agb blueprint validate` chạy các mã chỉ cần đọc bản thiết kế là biết. K06, K07, K09, K11, K14, K22 cần người dùng hoặc bản chạy thật nên làm ở lát 1b.
+Thư viện `core` và lệnh `agb blueprint validate` chạy các mã chỉ cần đọc bản thiết kế là biết. K14 do trung tâm kiểm khi phát hành, có từ lát 0b. K06, K07, K09, K11, K22 cần danh sách người dùng thật và kết nối thật nên làm ở lát 2a.
 
 ### 5.5. Bản cấu hình
 
@@ -694,6 +695,7 @@ Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.h
 | `privacy` | `subject`, `entry` (từ điển, giá trị đã mã hóa), `reveal_log`, `ai_call` |
 | `agent` | `spec`, `skill`, `eval_run` |
 | `runtime` | `event`, `event_wait`, `workflow_run`, `task` (việc giao cho người, việc hoàn tác, hồ sơ bị kẹt), `approval` (gồm cả hồ sơ do quy tắc cứng đòi duyệt), `tool_call`, `notice`, `trace_step`, `conversation`, checkpoint của LangGraph |
+| `temporal`, `temporal_visibility` | Dữ liệu riêng của Temporal, mỗi schema một role. Không đọc hay sửa trực tiếp |
 | `mirror` | Bản sao chỉ đọc của dữ liệu đồng bộ, dùng cho báo cáo và biểu đồ |
 | `audit` | `entry` |
 
@@ -791,7 +793,7 @@ Chưa dùng plugin LangGraph của Temporal: bài công bố tháng 7/2026 ghi l
 | **T. Bốn phép thử, song song lát 0** | Đọc dữ liệu thật từ Odoo và NetSuite của khách đầu tiên; viết tay bản thiết kế cho khách đó và bấm giờ; 30 câu tiếng Việt với model trên dữ liệu giả đã chuyển mã; đo RAM một bản chạy có đủ PostgreSQL, Temporal và các tiến trình rỗng | Có số đo cho cả bốn. Kết quả kiểm chứng bản khai của adapter, không quyết định cấu trúc |
 | **1. Lõi** | Gói phân hệ, biên dịch, kiểm tra K01 đến K28, cổng tool, quy tắc động và cứng kể cả đường chờ duyệt, bộ thông dịch, adapter `fake` và bảng tính, `agb` | Luồng đơn bán buôn chạy từ dữ liệu qua ba phân hệ. Đổi quy tắc không khởi động lại. Tắt worker giữa chừng rồi bật lại, không ghi trùng |
 | 1a, đã làm | Bộ máy, chạy trên máy phát triển với phần mềm nguồn giả. [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-1a-bo-may-chay-luong.md) | Ba điều ở hàng trên |
-| 1b | Đưa bộ máy vào bản chạy trên server, phát hành được nhiều lần, Studio báo lỗi thiết kế trước khi phát hành, nâng cấp khi còn hồ sơ dở, đo RAM | Một doanh nghiệp trên server chạy trọn một đơn, đổi quy tắc bằng cách phát hành bản mới |
+| 1b, đã xong trong máy, chờ lên server | [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-1b-bo-may-len-server.md). Đưa bộ máy vào bản chạy trên server, phát hành được nhiều lần, Studio báo lỗi thiết kế trước khi phát hành, nâng cấp khi còn hồ sơ dở, đo RAM | Một doanh nghiệp trên server chạy trọn một đơn, đổi quy tắc bằng cách phát hành bản mới |
 | 1c | Đổi con số trên bản chạy, nạp Excel, luồng chạy theo lịch, phần còn lại của `agb` | Đổi mức tự duyệt có người thứ hai xác nhận; quy tắc nợ dùng công nợ từ file Excel |
 | **2a. Màn hình chỉ đọc** | Đăng nhập và kho bí mật bản tối thiểu, menu theo vai trò, các loại khối, màn hình nhân viên kinh doanh **chỉ xem** từ Odoo: lịch thăm, đơn, KPI. Chưa có AI, chưa ghi | Nhân viên kinh doanh của khách đầu tiên mở hằng ngày trong một tuần. Số trên màn hình khớp với Odoo. Người thiếu quyền bị chặn |
 | **2b. Ghi, duyệt và agent** | `privacy`, `ai-gateway`, hộp duyệt, ủy quyền, lên đơn nhanh qua luồng, chat, nhật ký agent, bộ đánh giá, adapter NetSuite | Hai vai trò xử lý trọn một hồ sơ, một phần qua chat. Mỗi con số AI nói đều bấm xem được nguồn. Không có giá trị thật của trường đã khai trong nội dung gửi AI. Đơn vượt mức không vào được Odoo khi chưa duyệt |

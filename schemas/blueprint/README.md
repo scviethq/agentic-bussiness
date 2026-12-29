@@ -30,7 +30,10 @@ Schema chỉ kiểm **hình dạng** của tài liệu. Nội dung do các mã K
 
 - **Chặn:** K01 đến K05, K13, K15 đến K20, K23 đến K26, K28.
 - **Cảnh báo:** K08, K10, K12, K19b, K20 (tool mà agent không dùng), K21, K27.
-- **Chưa làm,** vì cần người dùng hoặc bản chạy thật: K06, K07, K09, K11, K14, K22.
+- **Kiểm ở chỗ khác:** K14, trung tâm không phát hành lên server đặt ngoài Việt Nam.
+- **Chưa làm,** vì cần người dùng và kết nối thật, có từ lát 2a: K06, K07, K09, K11, K22.
+
+Studio chạy bộ kiểm tra này mỗi lần mở trang và trước khi phát hành. Bản chạy kiểm lại lần nữa khi nhận.
 
 ## Quy ước
 

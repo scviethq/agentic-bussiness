@@ -51,15 +51,34 @@ def settings(database_url, keypair):
                     release_public_keys=[keypair[1]])
 
 
+def design(**business) -> dict:
+    """Bản thiết kế nhỏ nhất không có lỗi nào."""
+    return {
+        "schema_version": "1.3",
+        "business": {"name": "Công ty Thử", "business_types": ["retail"], "structure": "small_company"} | business,
+        "org_units": {"ou_root": {"kind": "company", "name": "Công ty Thử", "parent_id": None}},
+        "systems": {"sys_1": {"no": 1, "name": "Phần mềm chính"}},
+        "module_instances": {"mi_ban1": {"type": "sales", "code": "BAN-01", "system_id": "sys_1"}},
+        "roles": {},
+    }
+
+
+@pytest.fixture
+def nameless() -> dict:
+    """Hệ thống chưa đặt tên: K16 chặn."""
+    return design() | {"systems": {"sys_1": {"no": 1, "name": ""}}}
+
+
 def _make_signer(private_b64, instance_id):
-    def make(seq=1, version=1, instance_id=instance_id, blueprint=None):
+    def make(seq=1, version=1, instance_id=instance_id, blueprint=None, **more):
         payload = {
             "seq": seq,
             "version": version,
             "instance_id": instance_id,
             "issued_at": "2026-12-26T09:00:00+07:00",
             "slug": "cong-ty-thu",
-            "blueprint": blueprint or {"schema_version": "1.3", "business": {"name": "Công ty Thử"}},
+            "blueprint": blueprint or design(),
+            **more,
         }
         return sign(payload, private_b64).model_dump()
 

@@ -2,7 +2,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -16,16 +16,23 @@ from temporalio.exceptions import ApplicationError
 from control import audit
 from control.drivers.base import DeployDriver, DriverError, InstanceSpec
 from control.models import Business, Deployment, Instance, Release, Server
-from control.operations import begin_operation, is_newer
+from control.operations import begin_operation
 from control.ports import allocate_port
 from control.settings import Settings
+from control.versions import is_newer
 
 SYSTEM_ACTOR = "system:provisioning"
+ENGINE_WAIT = timedelta(minutes=2)  # trang đã trả lời mà bộ máy vẫn chưa lên: thôi chờ để còn lùi bản
+TRIAL_SECONDS = 52  # bản chạy tự bỏ cuộc sau 45 giây; nginx của Studio cắt ở 60 giây
 CHANGEABLE = {"bundle_version", "removed_at", "purged_at"}
 
 
 def project_name(slug: str, environment: str) -> str:
     return f"biz-{slug}-{environment}"
+
+
+class EngineDown(RuntimeError):
+    """Trang của bản chạy trả lời, nhưng Temporal hoặc worker chưa làm việc."""
 
 
 @contextmanager
@@ -34,6 +41,19 @@ def driver_errors():
         yield
     except DriverError as e:
         raise ApplicationError(e.reason, type=type(e).__name__) from e
+
+
+def _said(r: httpx.Response) -> str:
+    """Câu trả lời của bản chạy, viết cho người đọc."""
+    try:
+        detail = r.json()["detail"]
+    except (ValueError, KeyError, TypeError):
+        return f"Bản chạy trả lời mã {r.status_code}"
+    if not isinstance(detail, dict):
+        return str(detail)[:400]
+    found = [f"{f['code']} {f['message']}" for f in detail.get("findings", [])]
+    more = f" ({'; '.join(found[:3])}{'; …' if len(found) > 3 else ''})" if found else ""
+    return f"{detail.get('message', '')}{more}"[:400]
 
 
 class ProvisionActivities:
@@ -157,6 +177,8 @@ class ProvisionActivities:
             raise RuntimeError(f"Bản chạy chưa sẵn sàng: {health.get('status')}")
         if health.get("instance_id") != instance_id:
             raise RuntimeError(f"Địa chỉ {url} trả về bản chạy {health.get('instance_id')}, không phải {instance_id}")
+        if health.get("engine", "ok") != "ok":  # bản 0.3.0 trở về trước chưa có bộ máy nên không có trường này
+            raise EngineDown("Bộ máy chạy luồng của bản chạy chưa lên")
         return health
 
     @staticmethod
@@ -170,10 +192,12 @@ class ProvisionActivities:
 
     @staticmethod
     def _last_deployment(session: Session, inst: Instance, *, lock: bool = False) -> Deployment:
-        query = sa.select(Deployment).where(Deployment.instance_id == inst.id).order_by(Deployment.seq.desc()).limit(1)
+        """Lần gửi mới nhất mà bản chạy chưa từ chối. Gửi lại bản đã bị từ chối thì chỉ bị từ chối lần nữa."""
+        rejected = sa.func.coalesce(Deployment.result, "").startswith("rejected")
+        query = sa.select(Deployment).where(Deployment.instance_id == inst.id, ~rejected).order_by(Deployment.seq.desc()).limit(1)
         dep = session.scalars(query.with_for_update() if lock else query).one_or_none()
         if dep is None:
-            raise ApplicationError("Chưa có lần gửi nào cho bản chạy này", non_retryable=True)
+            raise ApplicationError("Bản chạy chưa nhận bản phát hành nào. Hãy sửa bản thiết kế rồi phát hành lại", non_retryable=True)
         return dep
 
     @activity.defn
@@ -187,7 +211,14 @@ class ProvisionActivities:
             inst, _ = self._load(s, instance_id)
             url = inst.url
             release = s.get(Release, self._last_deployment(s, inst).release_id)
-        health = self._check_health(url, instance_id)
+        try:
+            health = self._check_health(url, instance_id)
+        except EngineDown as e:
+            if activity.in_activity():
+                info = activity.info()
+                if info.started_time - info.scheduled_time > ENGINE_WAIT:
+                    raise ApplicationError(str(e), non_retryable=True) from e
+            raise
         if health.get("bundle_version") != bundle_version:
             raise RuntimeError(f"Bản chạy đang ở phiên bản {health.get('bundle_version')}, chưa phải {bundle_version}")
         self._check_readable(release, health.get("blueprint_versions", []))
@@ -228,7 +259,14 @@ class ProvisionActivities:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
             dep = self._last_deployment(s, inst, lock=True)
-            self._check_readable(s.get(Release, dep.release_id), self._health(inst.url).get("blueprint_versions", []))
+            readable = self._health(inst.url).get("blueprint_versions", [])
+            try:
+                self._check_readable(s.get(Release, dep.release_id), readable)
+            except ApplicationError as e:
+                if readable and dep.result is None:  # lần Chạy lại, Khôi phục tới không được vấp lại ở bản này
+                    dep.result = f"rejected: {e.message}"
+                    s.commit()
+                raise
             # Ký một lần rồi giữ nguyên; chỉ ký lại khi khóa đã ký không còn trong danh sách khóa đang tin.
             if dep.signature is None or dep.key_id not in {key_id_of(k) for k in self.settings.signing_public_keys}:
                 signed = sign(dep.payload, self.settings.signing_private_key)
@@ -236,17 +274,35 @@ class ProvisionActivities:
                 s.commit()
             body = {"payload": dep.payload, "signature": dep.signature, "key_id": dep.key_id}
             r = self.http.post(f"{inst.url}/internal/release", json=body, timeout=30)
+            if r.status_code == 401:  # không phải lỗi của bản thiết kế, nên không ghi là bị từ chối
+                raise ApplicationError("Bản chạy chưa biết khóa ký đang dùng. Hãy bấm Tạm dừng rồi Chạy lại để nó nhận "
+                                       "khóa mới", non_retryable=True)
             if 400 <= r.status_code < 500:
                 if not (dep.result or "").startswith("accepted"):
                     dep.result = f"rejected {r.status_code}: {r.text[:400]}"
                 s.commit()
-                raise ApplicationError(f"Bản chạy từ chối bản phát hành ({r.status_code}): {r.text[:400]}",
-                                       non_retryable=True)
+                raise ApplicationError(f"Bản chạy từ chối: {_said(r)}", non_retryable=True)
             r.raise_for_status()
             version = r.json()["version"]
             dep.result = f"accepted v{version}"
             s.commit()
             return version
+
+    @activity.defn
+    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+        """Ký lệnh chạy thử và chờ bản chạy làm xong. Gọi một lần là một đơn, nên không bao giờ tự gọi lại."""
+        with self.session_factory() as s:
+            url = self._load(s, instance_id)[0].url
+        payload = {"command": "trial", "instance_id": instance_id, "issued_at": datetime.now(UTC).isoformat(),
+                   "args": {"workflow_id": workflow_id, "values": values}}
+        try:
+            r = self.http.post(f"{url}/internal/command", json=sign(payload, self.settings.signing_private_key).model_dump(),
+                               timeout=TRIAL_SECONDS)
+        except httpx.HTTPError as e:
+            raise ApplicationError("Không gọi được bản chạy, hoặc nó trả lời quá lâu", non_retryable=True) from e
+        if r.status_code != 200:
+            raise ApplicationError(_said(r), non_retryable=True)
+        return r.json()
 
     @activity.defn
     def begin_upgrade(self, slug: str, target: str) -> str | None:
@@ -297,4 +353,4 @@ class ProvisionActivities:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
                 self.backup_instance, self.stop_instance, self.destroy_instance, self.wait_version, self.begin_upgrade, self.note,
                 self.restore_instance, self.list_backups, self.instance_state, self.check_running, self.mark,
-                self.finish_operation]
+                self.finish_operation, self.run_trial]

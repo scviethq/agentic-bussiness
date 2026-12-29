@@ -126,14 +126,17 @@ def run_tests(doc: dict) -> list[str]:
     """K25: chạy mọi kịch bản mẫu, trả lời báo cho kịch bản ra khác mong đợi."""
     out = []
     defaults = {k: p["default"] for k, p in doc.get("params", {}).items()}
-    for tid, test in doc.get("tests", {}).items():
+    for test in doc.get("tests", {}).values():
         params = {**defaults, **test.get("params", {})}
         try:
-            diff = _rule_diff(doc, test, params) if "rule_id" in test else _flow_diff(doc, test, params)
+            wrong = _rule_wrong(doc, test, params) if "rule_id" in test else _flow_wrong(doc, test, params)
         except (MissingValue, NoRule) as e:
-            diff = {"lỗi": str(e)}
-        if diff:
-            out.append(f"{tid}: ra {diff}")
+            wrong = [f"không chạy được, {e}"]
+        except (TypeError, ValueError, ArithmeticError, LookupError, AttributeError):
+            # Schema không biết kiểu của từng ô trong kịch bản. Hay gặp nhất: con số nằm trong dấu ngoặc kép.
+            wrong = ["không chạy được, có số liệu viết sai kiểu, ví dụ con số nằm trong dấu ngoặc kép"]
+        if wrong:
+            out.append(f"Kịch bản “{test['name']}”: {'; '.join(wrong)}")
     return out
 
 
@@ -147,22 +150,45 @@ def _run(work: Coroutine) -> Any:
         return pool.submit(asyncio.run, work).result()
 
 
-def _rule_diff(doc: dict, test: dict, params: dict) -> dict:
+_ACTIONS = {"auto": "tự duyệt", "approve": "cần duyệt"}
+
+
+def _rule_wrong(doc: dict, test: dict, params: dict) -> list[str]:
     rule, facts, want = doc["rules"][test["rule_id"]], test.get("facts", {}), test["expect"]
     if rule["kind"] == "hard":
         got = {"triggered": triggered(rule, test["input"], facts, params)}
     else:
         got = decide(rule, test["input"], facts, params)
         got["levels"] = [[a["role_id"] for a in level] for level in got["levels"]]
-    return {k: got.get(k) for k in want if got.get(k) != want[k]}
+        if "action" in want and got["action"] != want["action"]:
+            want = {"action": want["action"]}  # hành động đã khác thì cấp duyệt khác là đương nhiên
+
+    def say(key: str, value: Any) -> str:
+        if key == "triggered":
+            return "quy tắc chặn" if value else "không chặn"
+        if key == "action":
+            return _ACTIONS.get(value, f"“{value}”")
+        if key == "levels":
+            named = [" hoặc ".join(doc["roles"].get(r, {}).get("label", r) for r in level) for level in value]
+            return f"{', rồi '.join(named)} duyệt" if named else "không ai phải duyệt"
+        return str(value)
+
+    return [f"mong đợi {say(k, want[k])}, thực tế {say(k, got.get(k))}" for k in want if got.get(k) != want[k]]
 
 
-def _flow_diff(doc: dict, test: dict, params: dict) -> dict:
+def _flow_wrong(doc: dict, test: dict, params: dict) -> list[str]:
     flow, want = doc["workflows"][test["workflow_id"]], test["expect"]
     fx = _Sample(doc, test, params)
     r = _run(run_flow(flow, test["input"], params, doc["business"].get("working_time"), fx))
     went = {v.step for v in r.visits}
-    diff = {} if r.end == want["end"] else {"end": r.end, **({"lý do": fx.stuck_reasons[0]} if fx.stuck_reasons else {})}
-    diff.update({s: "không đi qua" for s in want.get("visits", []) if s not in went})
-    diff.update({s: "lại đi qua" for s in want.get("skips", []) if s in went})
-    return diff
+
+    def step(key: str) -> str:
+        return f"bước “{flow['steps'].get(key, {}).get('name', key)}”"
+
+    out = []
+    if r.end != want["end"]:
+        why = f", vì {fx.stuck_reasons[0]}" if fx.stuck_reasons else ""
+        out.append(f"mong đợi kết thúc ở “{want['end']}”, thực tế ở “{r.end}”{why}")
+    out += [f"không đi qua {step(s)}" for s in want.get("visits", []) if s not in went]
+    out += [f"vẫn đi qua {step(s)}" for s in want.get("skips", []) if s in went]
+    return out

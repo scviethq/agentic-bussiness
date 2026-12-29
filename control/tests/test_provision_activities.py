@@ -1,7 +1,8 @@
 import json
 import socket
 import uuid
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
@@ -68,9 +69,12 @@ class FakeInstanceHttp:
         self.instance_id = instance_id
         self.readable = ["1.2", "1.3"]
         self.release_status = 200
+        self.detail: str | dict = "bị từ chối"
         self.bundle_version = "0.1.0"
         self.database_known = True
+        self.engine: str | None = None  # bản 0.3.0 trở về trước không có trường này
         self.received: list[dict] = []
+        self.command = lambda request: httpx.Response(200, json={"status": "done", "lines": []})
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/health":
@@ -78,13 +82,17 @@ class FakeInstanceHttp:
                                              "business_name": "x", "release_version": None,
                                              "blueprint_versions": self.readable,
                                              "bundle_version": self.bundle_version,
-                                             "database_known": self.database_known})
+                                             "database_known": self.database_known,
+                                             **({"engine": self.engine} if self.engine else {})})
         if request.url.path == "/internal/release":
             body = json.loads(request.content)
             self.received.append(body)
             if self.release_status != 200:
-                return httpx.Response(self.release_status, json={"detail": "bị từ chối"})
+                return httpx.Response(self.release_status, json={"detail": self.detail})
             return httpx.Response(200, json={"version": body["payload"]["version"]})
+        if request.url.path == "/internal/command":
+            self.received.append(json.loads(request.content))
+            return self.command(request)
         return httpx.Response(404)
 
 
@@ -210,6 +218,29 @@ def test_wait_healthy_checks_instance_id(acts, published, remote):
     remote.instance_id = "khac"
     with pytest.raises(Exception):
         acts.wait_healthy(published)
+
+
+def test_engine_down_is_not_healthy(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.engine = "ok"
+    acts.wait_healthy(published)
+    acts.wait_version(published, "0.1.0")
+    remote.engine = "down"
+    for wait in (lambda: acts.wait_healthy(published), lambda: acts.wait_version(published, "0.1.0")):
+        with pytest.raises(RuntimeError, match="[Bb]ộ máy"):
+            wait()
+
+
+def test_an_engine_that_stays_down_stops_the_wait(acts, published, remote):
+    """Trang lên mà bộ máy không lên thì đơn không chạy: lùi về bản cũ sớm, không chờ hết 5 phút."""
+    acts.reserve_endpoint(published)
+    remote.engine = "down"
+    env = ActivityEnvironment()
+    for waited, given_up in ((60, False), (121, True)):
+        env.info = replace(env.info, scheduled_time=env.info.started_time - timedelta(seconds=waited))
+        with pytest.raises((RuntimeError, ApplicationError), match="[Bb]ộ máy") as e:
+            env.run(acts.wait_version, published, "0.1.0")
+        assert getattr(e.value, "non_retryable", False) is given_up
 
 
 def test_create_instance_at_another_version(acts, published, driver):
@@ -393,3 +424,81 @@ def test_missing_token_is_a_clear_error(session_factory, settings, on_coolify, m
     acts = ProvisionActivities(session_factory, lambda server: make_driver(server, settings), settings)
     with pytest.raises(ApplicationError, match="COOLIFY_TOKEN_VN_1"):
         ActivityEnvironment().run(acts.create_instance, on_coolify)
+
+
+def test_rejected_release_is_never_resent(acts, published, remote, session):  # Điểm soát 5
+    """Bản chạy từ chối bản 2: các lần Chạy lại, Khôi phục sau đó gửi lại bản 1."""
+    acts.reserve_endpoint(published)
+    acts.push_release(published)
+    session.execute(sa.text("INSERT INTO design.deployment (id, instance_id, release_id, seq, payload) SELECT gen_random_uuid(), "
+                            "instance_id, release_id, 2, payload || '{\"seq\": 2, \"version\": 2}' FROM design.deployment"))
+    session.commit()
+    remote.release_status = 422
+    with pytest.raises(ApplicationError, match="từ chối"):
+        acts.push_release(published)
+    remote.release_status = 200
+    assert acts.push_release(published) == 1 and remote.received[-1]["payload"]["seq"] == 1
+
+
+def test_unreadable_release_is_not_sent_again(acts, published, remote, session):
+    acts.reserve_endpoint(published)
+    remote.readable = ["1.2"]
+    with pytest.raises(ApplicationError, match="chỉ đọc được phiên bản schema 1.2"):
+        acts.push_release(published)
+    assert session.execute(sa.text("SELECT result FROM design.deployment")).scalar_one().startswith("rejected")
+
+
+def test_unknown_signing_key_is_not_the_fault_of_the_design(acts, published, remote, session):
+    """Vừa đổi khóa ký: bản chạy chưa biết khóa mới. Dựng lại container thì nó biết, và bản này phải gửi lại được."""
+    acts.reserve_endpoint(published)
+    remote.release_status = 401
+    with pytest.raises(ApplicationError, match="Tạm dừng rồi Chạy lại") as e:
+        acts.push_release(published)
+    assert e.value.non_retryable and session.execute(sa.text("SELECT result FROM design.deployment")).scalar_one() is None
+    remote.release_status = 200
+    assert acts.push_release(published) == 1
+
+
+def test_only_release_was_rejected(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.release_status = 422
+    with pytest.raises(ApplicationError, match="từ chối"):
+        acts.push_release(published)
+    with pytest.raises(ApplicationError, match="sửa bản thiết kế rồi phát hành lại") as e:
+        acts.push_release(published)
+    assert e.value.non_retryable
+
+
+def test_refusal_reads_as_vietnamese(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.release_status = 422
+    remote.detail = {"message": "Bản thiết kế có 5 lỗi", "findings": [{"code": "K16", "message": f"lỗi {i}"} for i in range(5)]}
+    with pytest.raises(ApplicationError) as e:
+        acts.push_release(published)
+    assert e.value.message == "Bản chạy từ chối: Bản thiết kế có 5 lỗi (K16 lỗi 0; K16 lỗi 1; K16 lỗi 2; …)"
+
+
+def test_run_trial_sends_a_signed_command(acts, published, remote, settings):
+    acts.reserve_endpoint(published)
+    assert acts.run_trial(published, "wf_x", {"discount": 6}) == {"status": "done", "lines": []}
+    payload = verify(SignedRelease(**remote.received[0]), settings.signing_public_keys)
+    sent = datetime.fromisoformat(payload.pop("issued_at"))
+    assert payload == {"command": "trial", "instance_id": published, "args": {"workflow_id": "wf_x", "values": {"discount": 6}}}
+    assert abs(datetime.now(sent.tzinfo) - sent) < timedelta(minutes=1)
+
+
+@pytest.mark.parametrize("answer, said", [
+    (httpx.Response(409, json={"detail": "Chưa nhập Chiết khấu"}), "Chưa nhập Chiết khấu"),
+    (httpx.Response(503, json={"detail": "Bộ máy chạy luồng chưa lên"}), "Bộ máy chạy luồng chưa lên"),
+    (httpx.Response(502, text="<html>"), "Bản chạy trả lời mã 502"),
+    (httpx.ReadTimeout("x"), "Không gọi được bản chạy")])
+def test_run_trial_says_why_not(acts, published, remote, answer, said):
+    def reply(request):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    acts.reserve_endpoint(published)
+    remote.command = reply
+    with pytest.raises(ApplicationError, match=said):
+        acts.run_trial(published, "wf_x", {})

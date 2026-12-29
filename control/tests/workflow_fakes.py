@@ -94,6 +94,11 @@ class Fakes:
             fakes._step("push", "push")
             return 1
 
+        @activity.defn(name="run_trial")
+        async def run_trial(instance_id: str, workflow_id: str, values: dict) -> dict:
+            fakes._step("trial", "trial")
+            return {"status": "done", "lines": [], "echo": [workflow_id, values]}
+
         @activity.defn(name="backup_instance")
         async def backup_instance(instance_id: str, label: str, keep: str | None = None) -> str:
             fakes._step("backup", f"backup:{label}" + (f":keep={keep}" if keep else ""), instance_id, label)
@@ -114,4 +119,5 @@ class Fakes:
 
         return [load_operation, reserve_endpoint, create_instance, wait_healthy, push_release,
                 backup_instance, stop_instance, destroy_instance, wait_version, begin_upgrade, note,
-                restore_instance, list_backups, instance_state, check_running, mark, finish_operation]
+                restore_instance, list_backups, instance_state, check_running, mark, finish_operation,
+                run_trial]

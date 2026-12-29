@@ -87,3 +87,24 @@ def test_signed_but_malformed_payload_422(client, keypair, engine, rows):
     body = sign({"version": 1, "instance_id": "inst-test-1"}, keypair[0]).model_dump()
     assert post(client, body).status_code == 422
     assert rows(engine, "design.release") == 0
+
+
+def test_instance_refuses_a_bad_design(client, signer, nameless, engine, rows):
+    """Bản đang dùng giữ nguyên, kể cả khi trung tâm bỏ sót lỗi."""
+    assert post(client, signer(seq=1, version=1)).status_code == 200
+    r = post(client, signer(seq=2, version=2, blueprint=nameless))
+    assert r.status_code == 422 and r.json()["detail"]["message"] == "Bản thiết kế có 1 lỗi"
+    assert [f["code"] for f in r.json()["detail"]["findings"]] == ["K16"]
+    assert rows(engine, "design.release") == 1 and health(client)["release_version"] == 1
+
+
+def test_design_that_once_ran_is_taken_back_unchecked(client, signer, nameless):
+    assert post(client, signer(seq=1, version=1, blueprint=nameless, accepted_before=True)).status_code == 200
+
+
+def test_same_release_is_not_checked_twice(client, signer, monkeypatch):
+    """Nâng cấp phần mềm có bộ kiểm tra chặt hơn không được làm đứng bản đang chạy."""
+    body = signer(seq=1, version=1)
+    assert post(client, body).status_code == 200
+    monkeypatch.setattr("instance_api.release.check", lambda *a: (_ for _ in ()).throw(AssertionError("không được kiểm lại")))
+    assert post(client, body).status_code == 200

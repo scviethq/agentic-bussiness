@@ -26,6 +26,7 @@ test("chọn một bản sao lưu, thấy mốc giờ sẽ mất, gõ tên rồi
   await user.click(within(rows[0]).getByRole("button"));
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText(/Mọi thay đổi sau 17:00 27\/12\/2026 sẽ mất. Hệ thống sao lưu trước khi khôi phục/)).toBeInTheDocument();
+  expect(dialog.getByText(/Chứng từ đã ghi sang phần mềm nguồn thì vẫn còn ở đó/)).toBeInTheDocument();
   await user.type(dialog.getByRole("textbox"), "Công ty Đức Anh");
   await user.click(dialog.getByRole("button", { name: "Khôi phục" }));
   expect(calls.find((c) => c.path === `${URL_}/restore`)?.body).toEqual({

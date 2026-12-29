@@ -41,5 +41,5 @@ def at(engine: sa.Engine, seq: int) -> Release:
     if seq not in kept:
         with engine.connect() as c:
             doc = c.execute(sa.text("SELECT payload -> 'blueprint' FROM design.release WHERE seq = :s"), {"s": seq}).scalar_one()
-        kept[seq] = Release(seq, compile_blueprint(doc, load_catalog()))
+        kept[seq] = Release(seq, compile_blueprint(doc, load_catalog(), accepted=True))
     return kept[seq]

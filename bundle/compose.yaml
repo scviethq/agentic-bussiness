@@ -15,7 +15,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?}
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d app"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -25,7 +25,9 @@ services:
   migrate:
     image: ${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}
     command: ["python", "-m", "instance_api.migrate"]
-    environment: *db-env
+    environment:
+      <<: *db-env
+      TEMPORAL_DB_PASSWORD: ${DB_PASSWORD:?}
     depends_on:
       db: {condition: service_healthy}
     mem_limit: 256m
@@ -40,6 +42,7 @@ services:
       BUSINESS_NAME: ${BUSINESS_NAME:?}
       DEPLOY_ID: ${DEPLOY_ID:-}
       RELEASE_PUBLIC_KEYS: ${RELEASE_PUBLIC_KEYS:-}
+      TEMPORAL_ADDRESS: temporal:7233
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
@@ -47,6 +50,72 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # Temporal ghi vào chính database "app", ở schema riêng: một bản sao lưu chứa cả hồ sơ lẫn luồng của nó.
+  # Role và schema do migrate tạo. Viết thẳng từng lệnh vì Compose và Coolify đều hiểu dấu đô la theo cách riêng.
+  temporal-setup:
+    image: temporalio/admin-tools:1.33.0
+    environment: {SQL_PLUGIN: postgres12, SQL_HOST: db, SQL_PORT: "5432", SQL_DATABASE: app, SQL_PASSWORD: "${DB_PASSWORD:?}"}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        export SQL_USER=temporal
+        temporal-sql-tool setup-schema -v 0.0 || echo "đã có schema"
+        temporal-sql-tool update-schema -d /etc/temporal/schema/postgresql/v12/temporal/versioned
+        export SQL_USER=temporal_visibility
+        temporal-sql-tool setup-schema -v 0.0 || echo "đã có schema"
+        temporal-sql-tool update-schema -d /etc/temporal/schema/postgresql/v12/visibility/versioned
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    mem_limit: 128m
+    restart: "no"
+
+  temporal:
+    image: temporalio/server:1.33.0
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      DBNAME: app
+      VISIBILITY_DBNAME: app
+      POSTGRES_SEEDS: db
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${DB_PASSWORD:?}
+      VISIBILITY_POSTGRES_SEEDS: db
+      VISIBILITY_POSTGRES_USER: temporal_visibility
+      VISIBILITY_POSTGRES_PWD: ${DB_PASSWORD:?}
+      SQL_MAX_CONNS: "10"
+      SQL_VIS_MAX_CONNS: "5"
+      NUM_HISTORY_SHARDS: "4"          # không bao giờ đổi: Temporal không đọc được dữ liệu cũ nữa
+      BIND_ON_IP: 0.0.0.0
+      # Chỉ có một Temporal, nên nó tự gọi mình ở đây. Ghi địa chỉ thật vào CSDL thì sau mỗi lần đổi địa chỉ nó đi tìm
+      # địa chỉ cũ, hơn 40 giây không giao được việc.
+      TEMPORAL_BROADCAST_ADDRESS: 127.0.0.1
+      DYNAMIC_CONFIG_FILE_PATH: /dev/null
+      DEPLOY_ID: ${DEPLOY_ID:-}        # đổi ở mỗi lần triển khai, để sau khi khôi phục thì Temporal khởi động lại
+    depends_on:
+      temporal-setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "7233"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+    mem_limit: 384m
+    restart: unless-stopped
+
+  # Không có healthcheck: worker tự ghi nhịp vào database, /api/health đọc ở đó.
+  worker:
+    image: ${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}
+    command: ["python", "-m", "engine.main"]
+    environment:
+      <<: *db-env
+      TEMPORAL_ADDRESS: temporal:7233
+      DEPLOY_ID: ${DEPLOY_ID:-}
+    depends_on:
+      temporal: {condition: service_healthy}
+    stop_grace_period: 20s
     mem_limit: 256m
     restart: unless-stopped
 

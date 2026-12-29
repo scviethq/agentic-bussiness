@@ -17,7 +17,7 @@ async function actions() {
 }
 
 test.each([
-  ["draft", ["Phát hành", "Gỡ"]],
+  ["draft", ["Gỡ"]],
   ["running", ["Mở bản chạy", "Nâng cấp", "Tạm dừng", "Khôi phục", "Gỡ"]],
   ["paused", ["Chạy lại", "Gỡ"]],
   ["removed", ["Dựng lại", "Xóa hẳn"]],

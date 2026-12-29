@@ -10,11 +10,13 @@ dependencies = [
     "alembic>=1.13",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.3",
+    "agentic-engine",
     "blueprint",
     "release-signing",
 ]
 
 [tool.uv.sources]
+agentic-engine = { workspace = true }
 blueprint = { workspace = true }
 release-signing = { workspace = true }
 

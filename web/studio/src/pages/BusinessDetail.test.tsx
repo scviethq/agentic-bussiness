@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { LAN, business, mockFetch } from "../testing";
+import { LAN, business, design, mockFetch } from "../testing";
 import { BusinessDetail } from "./BusinessDetail";
 
 afterEach(() => vi.useRealTimers());
@@ -21,6 +21,7 @@ test("detail shows error reason and retry calls /retry", async () => {
 test("draft shows publish button that posts /publish", async () => {
   const { calls } = mockFetch([
     { path: "/api/businesses/duc-anh", body: business({ status: "draft" }) },
+    { path: "/api/businesses/duc-anh/design", body: design() },
     { method: "POST", path: "/api/businesses/duc-anh/publish", status: 202, body: business({ status: "provisioning" }) },
   ]);
   render(<BusinessDetail slug="duc-anh" me={LAN} />);

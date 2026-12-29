@@ -159,6 +159,20 @@ def test_image_holds_nothing_extra(stack):
     assert not [f for f in files if "test" in f or "/.env" in f or "/.git" in f]
 
 
+def test_image_can_check_a_design_and_go_back_to_an_old_version(stack):
+    """Mẫu, danh mục phân hệ và compose của bản cũ đều phải nằm trong image, không chỉ ở máy phát triển."""
+    code = """
+from pathlib import Path
+from blueprint import load_example
+from core.catalog import load_catalog
+from core.checks import check
+from control.drivers.base import compose_for
+print([f for f in check(load_example("minh-phat"), load_catalog()) if f.blocking], compose_for(Path("bundle"), "0.3.0").read_text()[:0],
+      compose_for(Path("bundle"), "0.3.0"), compose_for(Path("bundle"), "0.4.0"))
+"""
+    assert docker("run", "--rm", IMAGE, "python", "-c", code) == "[]  bundle/older/0.3.0.yaml bundle/compose.yaml"
+
+
 def test_backup_can_be_read(stack):
     path = stack.compose("exec", "-T", "studio-backup", "backup.sh", "now", "thu")
     dump = stack.compose("exec", "-T", "studio-backup", "gunzip", "-c", path)

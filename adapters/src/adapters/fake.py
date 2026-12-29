@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator, Mapping
 
 import sqlalchemy as sa
 
@@ -29,8 +30,8 @@ HOLD_SECONDS = 60
 
 
 class FakeAdapter:
-    def __init__(self, url: str, system_id: str, can_find_by_key: bool = True):
-        self._db = sa.create_engine(url, isolation_level="AUTOCOMMIT")
+    def __init__(self, url: str | sa.Engine, system_id: str, can_find_by_key: bool = True):
+        self._db = sa.create_engine(url, isolation_level="AUTOCOMMIT", pool_pre_ping=True) if isinstance(url, str) else url
         self.system_id, self.can_find_by_key = system_id, can_find_by_key
 
     def close(self) -> None:
@@ -112,3 +113,25 @@ class FakeAdapter:
         self._fault(entity, "read", "before")
         return self._run("SELECT data FROM fake_source.record WHERE system_id = :s AND entity = :e AND key = :k ORDER BY n LIMIT 1",
                          e=entity, k=key).scalar_one_or_none()
+
+
+class FakeSources(Mapping[str, FakeAdapter]):
+    """Nguồn giả cho mọi component system, chung một nhóm kết nối. Bản phát hành khai hệ thống nào thì có ngay hệ thống đó."""
+
+    def __init__(self, url: str):
+        self._db = sa.create_engine(url, isolation_level="AUTOCOMMIT", pool_pre_ping=True)
+
+    def __getitem__(self, system_id: str) -> FakeAdapter:
+        return FakeAdapter(self._db, system_id)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+
+    def prepare(self) -> None:
+        self[""].prepare()
+
+    def close(self) -> None:
+        self._db.dispose()

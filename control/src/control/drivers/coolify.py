@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 import yaml
 
-from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, Untouched
+from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, Untouched, compose_for
 from control.drivers.coolify_compose import HOST_RE, Route, render
 
 SUPPORTED_VERSION = "4.7.13"
@@ -166,7 +166,7 @@ class CoolifyDriver:
         if not spec.url:
             raise DriverError("Bản chạy trên Coolify cần địa chỉ trước khi tạo")
         host = spec.url.removeprefix("https://")
-        compose = yaml.safe_load((self.bundle_dir / "compose.yaml").read_text(encoding="utf-8"))
+        compose = yaml.safe_load(compose_for(self.bundle_dir, spec.bundle_version).read_text(encoding="utf-8"))
         raw = base64.b64encode(render(compose, spec.project, host, self.route).encode()).decode()
         deadline = self.clock() + DEPLOY_SECONDS
         service = self._find(spec.project, beat)

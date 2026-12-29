@@ -11,10 +11,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from control import accounts
-from control.models import Business, BusinessMember, Draft, Instance, User
-from control.operations import is_newer
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, User
 from control.provisioning.starter import AlreadyRunning
 from control.settings import Settings
+from control.versions import is_newer
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +38,8 @@ class BusinessOut(BaseModel):
     name: str
     business_types: list[str]
     modules: list[str]
-    release_version: int
+    release_version: int  # bản mới nhất đã phát hành
+    running_version: int | None  # bản mà bản chạy đã nhận gần nhất
     can_purge: bool
     instance: InstanceOut
 
@@ -56,15 +57,41 @@ def live_instance(session: Session, business: Business) -> Instance:
     ).one()
 
 
+def has_run(session: Session, inst: Instance) -> bool:
+    """Bản chạy đã từng nhận một bản phát hành."""
+    return session.scalar(sa.select(sa.exists().where(Deployment.instance_id == inst.id,
+                                                      Deployment.result.startswith("accepted"))))
+
+
+def running_release(session: Session, inst: Instance) -> Release | None:
+    """Bản phát hành mà bản chạy đã nhận gần nhất."""
+    return session.scalars(
+        sa.select(Release).join(Deployment, Deployment.release_id == Release.id)
+        .where(Deployment.instance_id == inst.id, Deployment.result.startswith("accepted"))
+        .order_by(Deployment.seq.desc()).limit(1)
+    ).one_or_none()
+
+
+def unanswered(session: Session, inst: Instance) -> int | None:
+    """Số bản của lần gửi mới nhất chưa bị từ chối, nếu lần đó không có câu trả lời."""
+    last = session.execute(
+        sa.select(Release.version, Deployment.result).join(Release, Deployment.release_id == Release.id)
+        .where(Deployment.instance_id == inst.id, ~sa.func.coalesce(Deployment.result, "").startswith("rejected"))
+        .order_by(Deployment.seq.desc()).limit(1)).one_or_none()
+    return last.version if last and last.result is None else None
+
+
 def business_out(session: Session, business: Business, settings: Settings, user: User) -> BusinessOut:
     draft = session.get(Draft, business.id)
     inst = live_instance(session, business)
+    running = running_release(session, inst)
     return BusinessOut(
         slug=business.slug,
         name=business.name,
         business_types=draft.doc["business"]["business_types"],
         modules=[mi["type"] for mi in draft.doc["module_instances"].values()],
         release_version=business.release_version,
+        running_version=running and running.version,
         can_purge=user.is_admin,
         instance=InstanceOut(
             status=inst.status, status_reason=inst.status_reason, url=inst.url, operation=inst.operation,

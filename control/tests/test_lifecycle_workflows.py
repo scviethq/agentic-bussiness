@@ -15,6 +15,7 @@ from control.provisioning.lifecycle import (
     UpgradeFleet,
     UpgradeInstance,
 )
+from control.provisioning.release import PublishRelease, RunTrial
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 from control.worker import serve
 
@@ -291,3 +292,37 @@ async def test_waiting_steps_are_retried_when_the_worker_dies(env, workflow, ope
     assert waits
     for w in waits:
         assert w.start_to_close_timeout.ToTimedelta() * 2 <= w.schedule_to_close_timeout.ToTimedelta()
+
+
+SEND = {"version": 3, "running": 2}
+
+
+async def test_publish_only_sends(env):
+    fakes, result = await run(env, PublishRelease, "release", args=dict(SEND))
+    assert fakes.calls == ["push", "finish:running"] and fakes.finished == ("running", None) and result == "running"
+
+
+async def test_failed_send_keeps_the_old_one_running(env):
+    fakes, _ = await run(env, PublishRelease, "release", args=dict(SEND), fail={"push": broken("Bản chạy từ chối: K16.")})
+    assert fakes.finished == ("running", "Chưa gửi được bản 3, bản chạy vẫn dùng bản 2. Bản chạy từ chối: K16.")
+
+
+async def test_send_already_done_is_not_repeated(env):
+    fakes, result = await run(env, PublishRelease, "release", current=False)
+    assert fakes.calls == [] and result == "stale"
+
+
+async def trial(env, **kw):
+    fakes = Fakes(**kw)
+    async with serve(env.client, [RunTrial], fakes.all()):
+        return fakes, await env.client.execute_workflow(RunTrial.run, args=["inst-1", "wf_x", {"discount": 6}], id=f"t-{uuid.uuid4()}", task_queue=TASK_QUEUE)
+
+
+async def test_trial(env):
+    _, got = await trial(env)
+    assert got == {"status": "done", "lines": [], "echo": ["wf_x", {"discount": 6}], "problem": None}
+
+
+async def test_trial_is_never_repeated(env):
+    fakes, got = await trial(env, fail={"trial": RuntimeError("mất kết nối")})
+    assert fakes.calls == ["trial"] and got == {"problem": "mất kết nối"}

@@ -31,7 +31,8 @@ export function BackupList({ slug, name, busy, onRestore, onCancel }: Props) {
   if (chosen) {
     return (
       <ConfirmByName name={name} action="Khôi phục" busy={busy}
-        warning={`Mọi thay đổi sau ${when(chosen.taken_at)} sẽ mất. Hệ thống sao lưu trước khi khôi phục.`}
+        warning={`Mọi thay đổi sau ${when(chosen.taken_at)} sẽ mất. Hệ thống sao lưu trước khi khôi phục. `
+          + "Chứng từ đã ghi sang phần mềm nguồn thì vẫn còn ở đó, hãy đối chiếu lại."}
         onConfirm={(typed) => onRestore(chosen.name, typed)} onCancel={() => setChosen(null)} />
     );
   }

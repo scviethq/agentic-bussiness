@@ -30,8 +30,10 @@ class Program:
     ruled_tools: frozenset[str]  # tool ghi chỉ được gọi từ trong luồng
 
 
-def compile_blueprint(doc: dict, catalog: Catalog) -> Program:
-    if errors := [f for f in check(doc, catalog) if f.blocking]:
+def compile_blueprint(doc: dict, catalog: Catalog, *, accepted: bool = False) -> Program:
+    """`accepted`: bản chạy đã nhận bản này rồi thì không kiểm lại. Bộ kiểm tra của phần mềm mới hơn có thể chặt hơn, mà
+    doanh nghiệp đang chạy bằng nó không được đứng lại vì thế."""
+    if not accepted and (errors := [f for f in check(doc, catalog) if f.blocking]):
         raise CompileError(errors)
     return Program(
         doc=doc,

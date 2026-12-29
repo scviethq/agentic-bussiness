@@ -10,10 +10,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status
+from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, compose_for
 
 REASON_CHARS = 500
-ONE_SHOT_SERVICES = {"migrate"}
+ONE_SHOT_SERVICES = {"migrate", "temporal-setup"}
 INSTANCE_IMAGES = ("api", "web", "backup")
 # Mọi biến compose.yaml và compose.local.yaml đọc.
 COMPOSE_VARIABLES = {"INSTANCE_ID", "BUSINESS_NAME", "DB_PASSWORD", "RELEASE_PUBLIC_KEYS", "IMAGE_PREFIX",
@@ -87,6 +87,7 @@ class LocalComposeDriver:
             "IMAGE_PREFIX": spec.image_prefix,
             "BUNDLE_VERSION": spec.bundle_version,
             "WEB_PORT": str(spec.port),
+            "DEPLOY_ID": secrets.token_hex(8),
         }
         content = "".join(f"{k}={env_quote(v)}\n" for k, v in values.items())
         pdir = self._project_dir(spec.project)
@@ -148,12 +149,14 @@ class LocalComposeDriver:
     def _compose(self, project: str, env_path: Path | None) -> list[str]:
         cmd = ["docker", "compose", "-p", project]
         if env_path is not None:
-            cmd += ["-f", str(self.bundle_dir / "compose.yaml"), "-f", str(self.bundle_dir / "compose.local.yaml"),
+            compose = compose_for(self.bundle_dir, self._read_env(project).get("BUNDLE_VERSION", ""))
+            cmd += ["-f", str(compose), "-f", str(self.bundle_dir / "compose.local.yaml"),
                     "--env-file", str(env_path)]
         return cmd
 
     def _up_command(self, spec: InstanceSpec, env_path: Path) -> list[str]:
-        return [*self._compose(spec.project, env_path), "up", "-d", "--no-build", "--pull", "missing", "--wait", "--wait-timeout", "180"]
+        return [*self._compose(spec.project, env_path), "up", "-d", "--no-build", "--pull", "missing",
+                "--remove-orphans", "--wait", "--wait-timeout", "180"]
 
     def _check_images(self, spec: InstanceSpec) -> None:
         """Phải kiểm trước khi gọi up: thiếu image thì compose báo lỗi nhưng vẫn dừng bản đang chạy."""

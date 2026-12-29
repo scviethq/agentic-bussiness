@@ -1,4 +1,5 @@
 import dataclasses
+import importlib.util
 import json
 import os
 import re
@@ -16,7 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from control.drivers.base import DriverError, InstanceSpec
+from control.drivers.base import DriverError, InstanceSpec, compose_for
 from control.drivers.local_compose import COMPOSE_VARIABLES, LocalComposeDriver, env_quote
 
 from .driver_contract import DriverContract
@@ -81,7 +82,7 @@ def spec(driver):
 
 class LocalProbe:
     def __init__(self, spec):
-        self.spec = spec
+        self.spec, self.url = spec, f"http://127.0.0.1:{spec.port}"
 
     def sql(self, query: str) -> str:
         return psql(self.spec.project, query)
@@ -92,12 +93,31 @@ class LocalProbe:
                               check=True).stdout
 
     def health(self) -> dict:
-        return httpx.get(f"http://127.0.0.1:{self.spec.port}/api/health", timeout=10).json()
+        return httpx.get(f"{self.url}/api/health", timeout=10).json()
 
 
 @pytest.fixture
 def probe(spec):
     return LocalProbe(spec)
+
+
+@pytest.fixture(scope="session")
+def newer() -> str:
+    spec = importlib.util.spec_from_file_location("broken_images", BUNDLE / "tests/broken_images.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.build(tags=["next"])
+    return "next"
+
+
+@pytest.fixture(scope="session")
+def engineless() -> str:
+    version = "0.0.1"  # số nhỏ hơn 0.3.0 nên dùng compose của 0.3.0
+    subprocess.run(["docker", "build", "-q", "-t", f"agentic/instance-api:{version}", "-"], check=True, text=True,
+                   input=f"FROM agentic/instance-api:test\nENV BUNDLE_VERSION={version}\n", capture_output=True)
+    for name in ("web", "backup"):
+        subprocess.run(["docker", "tag", f"agentic/instance-{name}:test", f"agentic/instance-{name}:{version}"], check=True)
+    return version
 
 
 @pytest.mark.docker
@@ -147,6 +167,35 @@ def test_worker_environment_does_not_override_the_instance(tmp_path, monkeypatch
     assert "agentic/instance-api:0.2.0" in images and "cua-worker" not in " ".join(images)
 
 
+@pytest.mark.parametrize("version, file", [
+    ("0.2.0", "older/0.3.0.yaml"), ("0.3", "older/0.3.0.yaml"), ("0.3.0", "older/0.3.0.yaml"), ("0.3.1", "compose.yaml"),
+    ("0.4.0", "compose.yaml"), ("0.10.0", "compose.yaml"), ("test", "compose.yaml")])
+def test_compose_for(version, file):
+    assert compose_for(BUNDLE, version) == BUNDLE / file
+
+
+def released_versions() -> list[str]:
+    tags = subprocess.run(["git", "tag", "--list", "v[0-9]*"], cwd=REPO, capture_output=True, text=True).stdout.split()
+    return [t.removeprefix("v") for t in tags]
+
+
+@pytest.mark.parametrize("version", released_versions())
+def test_a_released_version_keeps_the_compose_it_shipped_with(version):
+    """Sửa compose.yaml sau khi phát hành thì phải chép bản cũ vào bundle/older/<phiên bản>.yaml trước."""
+    shipped = subprocess.run(["git", "show", f"v{version}:bundle/compose.yaml"], cwd=REPO, capture_output=True, text=True)
+    assert compose_for(BUNDLE, version).read_text(encoding="utf-8") == shipped.stdout
+
+
+def test_every_command_uses_the_compose_of_the_running_version(driver_with_slow_command):
+    d = driver_with_slow_command
+    d.seconds = 0
+    spec = make_spec(bundle_version="0.3.0")
+    d.create(spec)
+    assert str(BUNDLE / "older/0.3.0.yaml") in d._compose(spec.project, d._env_path(spec.project))
+    d.create(replace(spec, bundle_version="0.4.0"))
+    assert str(BUNDLE / "compose.yaml") in d._compose(spec.project, d._env_path(spec.project))
+
+
 def test_command_survives_ctrl_c_on_the_worker(driver_with_slow_command):
     """Đóng cửa sổ worker giữa chừng: lệnh docker phải chạy nốt và giữ khóa, không để lần sau chen vào."""
     d = driver_with_slow_command
@@ -170,7 +219,7 @@ def test_env_file_written_with_private_mode_and_all_vars(driver_with_slow_comman
     assert stat.S_IMODE(env_path.stat().st_mode) == 0o600
     env = read_env(d, spec)
     assert set(env) == {"INSTANCE_ID", "BUSINESS_NAME", "DB_PASSWORD", "RELEASE_PUBLIC_KEYS", "IMAGE_PREFIX",
-                        "BUNDLE_VERSION", "WEB_PORT"}
+                        "BUNDLE_VERSION", "WEB_PORT", "DEPLOY_ID"}
     assert env["INSTANCE_ID"] == env_quote(spec.instance_id) and env["WEB_PORT"] == env_quote(str(spec.port))
     assert len(env["DB_PASSWORD"]) >= 40
 
@@ -180,10 +229,10 @@ def test_create_keeps_password_and_refreshes_other_vars(driver_with_slow_command
     d.seconds = 0
     spec = make_spec()
     d.create(spec)
-    pw = read_env(d, spec)["DB_PASSWORD"]
+    pw, deploy = read_env(d, spec)["DB_PASSWORD"], read_env(d, spec)["DEPLOY_ID"]
     d.create(replace(spec, release_public_keys=("khoa-cu", "khoa-moi"), bundle_version="0.2.0"))
     env = read_env(d, spec)
-    assert env["DB_PASSWORD"] == pw
+    assert env["DB_PASSWORD"] == pw and env["DEPLOY_ID"] != deploy  # mã mới thì Temporal và worker khởi động lại
     assert env["RELEASE_PUBLIC_KEYS"] == env_quote("khoa-cu,khoa-moi") and env["BUNDLE_VERSION"] == env_quote("0.2.0")
     assert not list((d.runtime_dir / spec.project).glob("*.tmp"))
 

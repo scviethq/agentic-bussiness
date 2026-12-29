@@ -4,8 +4,9 @@ import sqlalchemy as sa
 from blueprint import READABLE_VERSIONS
 from fastapi import FastAPI, Request
 
+from instance_api.commands import router as command_router
 from instance_api.db import make_engine
-from instance_api.identity import ensure_identity
+from instance_api.identity import engine_state, ensure_identity
 from instance_api.migrate import database_known
 from instance_api.release import router as release_router
 from instance_api.settings import Settings
@@ -41,9 +42,12 @@ def create_app(settings: Settings) -> FastAPI:
             "database_known": request.app.state.database_known,
             "release_version": version,
             "blueprint_versions": READABLE_VERSIONS,
+            "engine": engine_state(request.app.state.engine, settings.bundle_version),
+            "sources": "fake",  # phần mềm nguồn thật vào ở lát 2
         }
 
     app.include_router(release_router)
+    app.include_router(command_router)
     return app
 
 
