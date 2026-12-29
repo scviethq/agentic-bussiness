@@ -37,7 +37,7 @@ from control.settings import Settings
 log = logging.getLogger(__name__)
 
 SLUG_RE = re.compile(r"[a-z][a-z0-9-]{1,30}[a-z0-9]")
-RESERVED_SLUGS = {"www", "api", "admin", "studio", "control", "app"}
+RESERVED_SLUGS = {"www", "api", "admin", "studio", "control", "app", "coolify", "traefik"}
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 

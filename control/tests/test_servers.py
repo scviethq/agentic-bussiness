@@ -126,6 +126,37 @@ def test_bad_server_refused(cli, args, message):
     assert code == 1 and message in out.err
 
 
+@pytest.mark.parametrize("url", ["http://coolify:8080", "http://coolify-proxy:8080/", "https://coolify.example.vn"])
+def test_coolify_reached_over_the_servers_own_network(cli, url):
+    assert cli("add", *COOLIFY, "--base-domain", "chay.example.vn", "--coolify-url", url)[0] == 0
+
+
+@pytest.mark.parametrize("url", ["http://coolify.example.vn", "http://10.0.0.5:8080", "http://user@coolify:8080",
+                                 "http://coolify:8080@example.vn", "http://coolify", "http://167772165:8080",
+                                 "http://0x0a000005:8080", "http://coolify:8080/x", "http://coolify:8080\n"])
+def test_token_never_leaves_over_plain_http(cli, url):
+    code, out = cli("add", *COOLIFY, "--base-domain", "chay.example.vn", "--coolify-url", url)
+    assert code == 1 and "https" in out.err
+
+
+def test_remove_server(cli, session):
+    try:
+        assert cli("remove", "local")[0] == 0
+        assert session.get(Server, "local") is None
+        code, out = cli("remove", "local")
+        assert code == 1 and "Không có server" in out.err
+    finally:
+        session.rollback()
+        session.merge(Server(key="local", name="Máy này", driver="local", country="VN", image_prefix="agentic"))
+        session.commit()
+
+
+def test_server_with_a_business_is_kept(cli, business, session):
+    code, out = cli("remove", "local")
+    assert code == 1 and "duc-anh" in out.err
+    assert session.get(Server, "local") is not None
+
+
 def test_token_is_not_an_argument(cli):
     with pytest.raises(SystemExit):
         cli("add", "vn-1", "--name", "x", "--driver", "local", "--country", "VN", "--coolify-token", "bi-mat")

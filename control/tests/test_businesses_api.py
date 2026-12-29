@@ -34,7 +34,7 @@ def test_bad_name_422(client, name):
     assert r.status_code == 422 and "Tên doanh nghiệp" in r.json()["detail"][0]["msg"]
 
 
-@pytest.mark.parametrize("slug", ["Cong Ty", "a", "-abc", "abc-", "api", "đức-anh", "www", "studio", "a" * 33, "abc\n"])
+@pytest.mark.parametrize("slug", ["Cong Ty", "a", "-abc", "abc-", "api", "đức-anh", "www", "studio", "coolify", "traefik", "a" * 33, "abc\n"])
 def test_invalid_or_reserved_slug_422(client, slug):  # Điểm soát 1
     r = client.post("/api/businesses", json={"name": "Công ty Thử", "slug": slug,
                                              "business_types": ["retail"], "modules": ["sales"]})
