@@ -1,7 +1,8 @@
 import pytest
 import sqlalchemy as sa
 
-from core.compiler import CompileError
+from core.catalog import load_catalog
+from core.compiler import CompileError, compile_blueprint
 from engine import releases, trace
 
 
@@ -26,11 +27,13 @@ def test_no_release_yet(engine):
         releases.current(engine)
 
 
-def test_broken_release_does_not_run(engine, publish, minh_phat):
-    minh_phat["rules"]["rule_discount_approval"]["rows"].pop()
-    publish(minh_phat)
-    with pytest.raises(CompileError, match="K04"):
-        releases.current(engine)
+def test_accepted_release_is_not_checked_again(engine, publish, minh_phat):
+    """Bản chạy đã nhận bản này rồi. Bộ kiểm tra mới hơn thấy lỗi thì cũng không được làm đứng doanh nghiệp."""
+    minh_phat["systems"]["sys_1"]["name"] = ""
+    seq = publish(minh_phat)
+    with pytest.raises(CompileError, match="K16"):
+        compile_blueprint(minh_phat, load_catalog())
+    assert releases.at(engine, seq).program.rules == minh_phat["rules"]
 
 
 @pytest.mark.parametrize("sql", ["UPDATE audit.entry SET actor = 'x'", "DELETE FROM audit.entry", "TRUNCATE audit.entry"])

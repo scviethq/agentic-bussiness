@@ -188,11 +188,12 @@ class Gateway:
             known = self._earlier(call, args)
             if known and known["status"] != "started":
                 return self._stored(known)
-            if known and op == "create":  # sửa và hủy thì làm lại không sao
-                if not source.can_find_by_key:
+            if op == "create":  # sửa và hủy thì làm lại không sao
+                if known and not source.can_find_by_key:
                     return self._save(release, call, args, "unknown", Result("unknown", reason=(
                         "Không biết phần mềm nguồn đã ghi chưa, và phần mềm này không cho tìm lại. Hãy xem ở nguồn rồi chọn thử lại hoặc bỏ qua")))
-                if made := source.find_by_key(entity, call.key):
+                # Chưa từng gửi cũng hỏi: vừa khôi phục bản sao lưu thì CSDL không nhớ, còn nguồn thì đã có chứng từ.
+                if source.can_find_by_key and (made := source.find_by_key(entity, call.key)):
                     return self._save(release, call, args, "done", Result("ok", tool.result(made), wrote=True))
             if stop := self._check_rules(release, call, args, rules):
                 return stop if stop.status == "needs_approval" else self._save(release, call, args, "blocked", stop)

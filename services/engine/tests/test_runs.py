@@ -216,6 +216,36 @@ async def test_release_that_renames_a_role_stops_open_runs_with_a_reason(office,
     assert "Chưa có ai giữ vai trò role_sales_admin" in again["note"]
 
 
+def drop_role(doc):
+    doc["roles"].pop("role_dept_head")
+
+
+def drop_unit(doc):
+    doc["org_units"].pop("ou_trade_sales")
+
+
+def drop_module(doc):
+    doc["module_instances"].pop("mi_kho1")
+
+
+@pytest.mark.parametrize("drop", [drop_role, drop_unit, drop_module], ids=lambda f: f.__name__)
+async def test_new_release_drops_what_an_open_run_needs(office, world, minh_phat, drop):
+    """Hồ sơ chờ duyệt thì bản mới bỏ mất thứ nó cần: nói được lý do, và chủ hủy được."""
+    run_id = await office.order(discount=8)
+    ask = await office.approval(run_id)
+    drop(minh_phat)
+    world.publish(minh_phat)
+    await office.desk.decide(str(ask["id"]), "u_head", "approved")  # người đang giữ việc vẫn làm nốt được
+    if drop is drop_role:
+        await office.waiting_delivery(run_id)
+    else:
+        reason = (await office.status(run_id, "exception"))["reason"]
+        assert reason and "Lỗi trong hệ thống" not in reason
+        await office.desk.resolve(run_id, "u_owner", "cancel", "Đã bỏ khỏi bản mới")
+        await office.status(run_id, "cancelled")
+        assert all(o["status"] == "cancelled" for o in world.rows("order"))
+
+
 async def test_two_stuck_branches_are_shown_one_at_a_time(office, world, minh_phat):
     """Hai luồng con cùng kẹt: gỡ cái này thì cái kia hiện ra, không biến mất."""
     child = minh_phat["workflows"]["wf_quick_order"]

@@ -45,6 +45,14 @@ def test_source_wrote_but_the_answer_was_lost(gw, world, order_call):
     assert r.status == "ok" and r.data == {"order_id": order["order_id"]}
 
 
+def test_write_after_restore_finds_the_old_document(gw, world, order_call):
+    """Vừa khôi phục bản sao lưu lấy từ trước lệnh này: CSDL không nhớ gì, còn nguồn thì đã có đơn."""
+    first = gw.call(order_call())
+    world.sql("DELETE FROM runtime.tool_call")
+    again = gw.call(order_call())
+    assert again.data == first.data and again.wrote and len(world.rows("order")) == 1
+
+
 def test_last_item_reserved_then_answer_lost(gw, world):
     """Hàng vừa giữ xong thì tồn đã hết: gọi lại không được trả lời là thiếu hàng."""
     run = world.new_run()
