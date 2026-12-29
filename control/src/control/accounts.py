@@ -80,6 +80,13 @@ def issue_link(session: Session, user: User, *, hours: int = 72, now: datetime |
     return token
 
 
+def lock_out(session: Session, user: User) -> None:
+    """Khóa tài khoản: đóng mọi phiên và hủy đường dẫn chưa dùng, để mở khóa sau này không làm chúng sống lại."""
+    user.active = False
+    close_sessions(session, user=user)
+    session.execute(sa.delete(PasswordLink).where(PasswordLink.user_id == user.id, PasswordLink.used_at.is_(None)))
+
+
 def redeem_link(session: Session, token: str, password: str, now: datetime | None = None) -> User | None:
     """Đặt mật khẩu và đóng mọi phiên cũ. None: đường dẫn sai, đã dùng, hết hạn, hoặc tài khoản bị khóa.
 

@@ -47,8 +47,7 @@ def _disable(session: Session, args: argparse.Namespace) -> int:
     if user is None:
         print(f"Không có tài khoản {args.email}", file=sys.stderr)
         return 1
-    user.active = False
-    accounts.close_sessions(session, user=user)
+    accounts.lock_out(session, user)
     audit.record(session, ACTOR, "user.disabled", None, {"email": user.email})
     session.commit()
     print(f"Đã khóa {user.email}")

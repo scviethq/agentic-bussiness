@@ -1,15 +1,18 @@
-"""Đăng nhập, đăng xuất, đặt mật khẩu. Ba đường mở duy nhất của hệ thống nằm ở đây."""
+"""Đăng nhập, đăng xuất, đặt mật khẩu và quản lý tài khoản. Ba đường mở duy nhất của hệ thống nằm ở đây."""
 import math
 import threading
 import time
+import uuid
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import IntegrityError
 
 from control import accounts, audit
-from control.api_common import CurrentUser, SessionDep, check_origin, cookie_name
+from control.api_common import Admin, CurrentUser, SessionDep, check_origin, cookie_name, has_bad_char
 from control.models import User
+from control.users import link_url
 
 WINDOW_SECONDS = 15 * 60
 PER_EMAIL, PER_ADDRESS = 5, 30
@@ -56,7 +59,7 @@ def caller_address(request: Request) -> str:
 
 class MeOut(BaseModel):
     email: str
-    name: str | None
+    name: str
     is_admin: bool
 
 
@@ -144,3 +147,106 @@ def set_password(body: PasswordIn, session: SessionDep, request: Request, respon
 def health(session: SessionDep) -> dict:
     session.execute(sa.text("SELECT 1"))
     return {"status": "ok"}
+
+
+# ---- tài khoản, chỉ quản trị ----
+
+class AccountOut(MeOut):
+    id: uuid.UUID
+    active: bool
+    has_password: bool
+
+
+class AccountIn(BaseModel):
+    email: str
+    name: str
+    is_admin: bool = False
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return accounts.clean_email(v)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not 1 <= len(v) <= 120 or has_bad_char(v):
+            raise ValueError("Tên phải dài từ 1 đến 120 ký tự, không xuống dòng")
+        return v
+
+
+class ActiveIn(BaseModel):
+    active: bool
+
+
+class LinkOut(BaseModel):
+    link: str
+
+
+class NewAccountOut(LinkOut):
+    user: AccountOut
+
+
+def account_out(user: User) -> AccountOut:
+    return AccountOut(id=user.id, email=user.email, name=user.name, is_admin=user.is_admin, active=user.active,
+                      has_password=user.password_hash is not None)
+
+
+def _new_link(session: SessionDep, user: User, request: Request) -> str:
+    return link_url(request.app.state.settings.studio_origin, accounts.issue_link(session, user))
+
+
+def _locked(session: SessionDep, user_id: uuid.UUID) -> User:
+    user = session.get(User, user_id, with_for_update=True)
+    if user is None:
+        raise HTTPException(404, "Không có tài khoản này")
+    return user
+
+
+@router.get("/users")
+def list_users(admin: Admin, session: SessionDep) -> list[AccountOut]:
+    return [account_out(u) for u in session.scalars(sa.select(User).order_by(User.email))]
+
+
+@router.post("/users", status_code=201)
+def create_user(admin: Admin, body: AccountIn, session: SessionDep, request: Request) -> NewAccountOut:
+    user = User(email=body.email, name=body.name, is_admin=body.is_admin)
+    session.add(user)
+    try:
+        session.flush()
+    except IntegrityError as e:
+        raise HTTPException(409, "Email này đã có tài khoản") from e
+    link = _new_link(session, user, request)
+    audit.record(session, admin.email, "user.invited", None, {"email": user.email, "is_admin": user.is_admin})
+    session.commit()
+    return NewAccountOut(user=account_out(user), link=link)
+
+
+@router.post("/users/{user_id}/link")
+def new_link(user_id: uuid.UUID, admin: Admin, session: SessionDep, request: Request) -> LinkOut:
+    user = _locked(session, user_id)
+    if not user.active:
+        raise HTTPException(409, "Tài khoản đang bị khóa, hãy mở khóa trước")
+    link = _new_link(session, user, request)
+    audit.record(session, admin.email, "user.link_issued", None, {"email": user.email})
+    session.commit()
+    return LinkOut(link=link)
+
+
+@router.patch("/users/{user_id}")
+def set_active(user_id: uuid.UUID, body: ActiveIn, admin: Admin, session: SessionDep) -> AccountOut:
+    # Khóa mọi dòng quản trị theo cùng một thứ tự: hai quản trị khóa nhau cùng lúc thì chỉ một người làm được.
+    admins = session.scalars(sa.select(User).where(User.is_admin).order_by(User.id).with_for_update()).all()
+    user = _locked(session, user_id)
+    if user.active == body.active:
+        return account_out(user)
+    if body.active:
+        user.active = True
+    else:
+        if user.is_admin and not any(a.active for a in admins if a.id != user.id):
+            raise HTTPException(409, "Phải còn ít nhất một quản trị đang hoạt động")
+        accounts.lock_out(session, user)
+    audit.record(session, admin.email, "user.enabled" if body.active else "user.disabled", None, {"email": user.email})
+    session.commit()
+    return account_out(user)

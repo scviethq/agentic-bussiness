@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import re
-import unicodedata
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
@@ -16,20 +15,20 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import audit, auth_api, catalog, lifecycle_api
+from control import accounts, audit, auth_api, catalog, lifecycle_api
 from control.api_common import (
-    Actor,
     BusinessOut,
     CurrentUser,
     SessionDep,
     business_out,
+    has_bad_char,
     live_instance,
     load_business,
     require_user,
     start_after_commit,
 )
 from control.db import make_engine, make_session_factory
-from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server, User
 from control.operations import begin_operation, lock_idle
 from control.provisioning import reconcile
 from control.provisioning.starter import ProvisionStarter, TemporalStarter
@@ -40,11 +39,6 @@ log = logging.getLogger(__name__)
 SLUG_RE = re.compile(r"[a-z][a-z0-9-]{1,30}[a-z0-9]")
 RESERVED_SLUGS = {"www", "api", "admin", "studio", "control", "app"}
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-
-
-def _has_bad_char(v: str) -> bool:
-    """Ký tự điều khiển, xuống dòng hoặc ký tự hỏng: CSDL và file .env không giữ được."""
-    return any(unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in v)
 
 
 class BusinessIn(BaseModel):
@@ -61,7 +55,7 @@ class BusinessIn(BaseModel):
         v = v.strip()
         if not 1 <= len(v) <= 120:
             raise ValueError("Tên doanh nghiệp phải dài từ 1 đến 120 ký tự")
-        if _has_bad_char(v):
+        if has_bad_char(v):
             raise ValueError("Tên doanh nghiệp có ký tự không hợp lệ")
         return v
 
@@ -78,7 +72,7 @@ class BusinessIn(BaseModel):
     @field_validator("admin_email")
     @classmethod
     def _email(cls, v: str | None) -> str | None:
-        if v is not None and (not EMAIL_RE.fullmatch(v.strip()) or _has_bad_char(v.strip())):
+        if v is not None and (not EMAIL_RE.fullmatch(v.strip()) or has_bad_char(v.strip())):
             raise ValueError("Email quản trị không hợp lệ")
         return v.strip() if v else None
 
@@ -141,23 +135,71 @@ def create_business(body: BusinessIn, session: SessionDep, user: CurrentUser, re
                  {"slug": body.slug, "name": body.name, "business_types": body.business_types,
                   "modules": body.modules, "server": server_key})
     session.commit()
-    return business_out(session, business, request.app.state.settings)
+    return business_out(session, business, request.app.state.settings, user)
 
 
 @router.get("/businesses")
-def list_businesses(session: SessionDep, request: Request) -> list[BusinessOut]:
-    return [business_out(session, b, request.app.state.settings) for b in session.scalars(sa.select(Business).order_by(Business.created_at,
-                                                                                            Business.slug))]
+def list_businesses(session: SessionDep, user: CurrentUser, request: Request) -> list[BusinessOut]:
+    mine = sa.select(Business).order_by(Business.created_at, Business.slug)
+    if not user.is_admin:
+        mine = mine.where(Business.id.in_(
+            sa.select(BusinessMember.business_id).where(BusinessMember.user_id == user.id)))
+    return [business_out(session, b, request.app.state.settings, user) for b in session.scalars(mine)]
 
 
 @router.get("/businesses/{slug}")
-def get_business(slug: str, session: SessionDep, request: Request) -> BusinessOut:
-    return business_out(session, load_business(session, slug), request.app.state.settings)
+def get_business(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    return business_out(session, load_business(session, slug, user), request.app.state.settings, user)
+
+
+class MemberOut(BaseModel):
+    email: str
+    name: str
+
+
+class MembersIn(BaseModel):
+    emails: list[str] = Field(max_length=200)
+
+
+def _members(session: Session, business: Business) -> list[User]:
+    return list(session.scalars(sa.select(User).join(BusinessMember, BusinessMember.user_id == User.id)
+                                .where(BusinessMember.business_id == business.id).order_by(User.email)))
+
+
+@router.get("/businesses/{slug}/members")
+def get_members(slug: str, session: SessionDep, user: CurrentUser) -> list[MemberOut]:
+    return [MemberOut(email=u.email, name=u.name) for u in _members(session, load_business(session, slug, user))]
+
+
+@router.put("/businesses/{slug}/members")
+def set_members(slug: str, body: MembersIn, session: SessionDep, user: CurrentUser) -> list[MemberOut]:
+    """Nhận cả danh sách mới. Người mới được đủ ba quyền; người đang có giữ nguyên quyền của mình."""
+    business = load_business(session, slug, user, "operate")
+    try:
+        wanted = {accounts.clean_email(e) for e in body.emails}
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    if not wanted:
+        raise HTTPException(422, "Phải còn ít nhất một người tham gia")
+    session.refresh(business, with_for_update=True)  # hai người cùng sửa thì lần lượt
+    found = {u.email: u for u in session.scalars(sa.select(User).where(User.email.in_(wanted)))}
+    if unknown := sorted(wanted - set(found)):
+        raise HTTPException(422, f"Chưa có tài khoản: {', '.join(unknown)}")
+    before = {u.email: u for u in _members(session, business)}
+    added, removed = sorted(wanted - set(before)), sorted(set(before) - wanted)
+    if added or removed:
+        session.execute(sa.delete(BusinessMember).where(
+            BusinessMember.business_id == business.id, BusinessMember.user_id.in_([before[e].id for e in removed])))
+        session.add_all(BusinessMember(user_id=found[e].id, business_id=business.id, can_edit=True, can_publish=True,
+                                       can_operate=True) for e in added)
+        audit.record(session, user.email, "business.members_changed", business.id, {"added": added, "removed": removed})
+        session.commit()
+    return [MemberOut(email=u.email, name=u.name) for u in _members(session, business)]
 
 
 @router.post("/businesses/{slug}/publish", status_code=202)
-def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    business = load_business(session, slug)
+def publish(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    business = load_business(session, slug, user, "publish")
     inst = live_instance(session, business)
     lock_idle(session, inst)
     if inst.status == "error":
@@ -174,7 +216,7 @@ def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
     release = Release(business_id=business.id, version=business.release_version, doc=draft.doc,
                       schema_version=draft.schema_version, content_hash=blueprint.content_hash(draft.doc),
                       draft_revision=draft.revision, template_key=draft.template_key,
-                      template_version=draft.template_version, created_by=actor)
+                      template_version=draft.template_version, created_by=user.email)
     session.add(release)
     session.flush()
     last_seq = session.scalar(sa.select(sa.func.max(Deployment.seq)).where(Deployment.instance_id == inst.id)) or 0
@@ -183,11 +225,11 @@ def publish(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
                "issued_at": now.isoformat(), "slug": business.slug, "blueprint": draft.doc}
     session.add(Deployment(instance_id=inst.id, release_id=release.id, seq=last_seq + 1, payload=payload,
                            created_at=now))
-    audit.record(session, actor, "business.published", business.id,
+    audit.record(session, user.email, "business.published", business.id,
                  {"version": release.version, "seq": last_seq + 1, "content_hash": release.content_hash})
     session.commit()
     start_after_commit(request, inst)
-    return business_out(session, business, request.app.state.settings)
+    return business_out(session, business, request.app.state.settings, user)
 
 
 def has_run(session: Session, inst: Instance) -> bool:
@@ -197,8 +239,8 @@ def has_run(session: Session, inst: Instance) -> bool:
 
 
 @router.post("/businesses/{slug}/retry", status_code=202)
-def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    business = load_business(session, slug)
+def retry(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    business = load_business(session, slug, user, "operate")
     inst = live_instance(session, business)
     lock_idle(session, inst)
     if inst.status != "error":
@@ -208,11 +250,11 @@ def retry(slug: str, session: SessionDep, actor: Actor, request: Request) -> Bus
     if not has_run(session, inst):
         # Chưa có dữ liệu gì: dùng bản mới nhất, nếu không sẽ kẹt mãi ở một phiên bản hỏng.
         inst.bundle_version = request.app.state.settings.bundle_version
-    audit.record(session, actor, "instance.retried", business.id,
+    audit.record(session, user.email, "instance.retried", business.id,
                  {"instance_id": str(inst.id), "previous_reason": previous})
     session.commit()
     start_after_commit(request, inst)
-    return business_out(session, business, request.app.state.settings)
+    return business_out(session, business, request.app.state.settings, user)
 
 
 def invalid_input(request: Request, exc: RequestValidationError) -> JSONResponse:

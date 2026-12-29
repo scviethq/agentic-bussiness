@@ -11,17 +11,19 @@ from pydantic import BaseModel, field_validator
 
 from control import audit
 from control.api_common import (
-    Actor,
+    Admin,
     BusinessOut,
+    CurrentUser,
     SessionDep,
     business_out,
     live_instance,
     load_business,
     purge_after,
+    require_admin,
     require_user,
     start_after_commit,
 )
-from control.models import Business, Deployment, Instance
+from control.models import Business, Deployment, Instance, User
 from control.operations import begin_operation, is_newer, lock_idle
 from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
@@ -30,32 +32,32 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
 
-def _begin(slug: str, operation: str, session: SessionDep, actor: str, request: Request, *, allowed: set[str],
+def _begin(slug: str, operation: str, session: SessionDep, user: User, request: Request, *, allowed: set[str],
            args: dict | None = None, check: Callable[[Instance], None] = lambda inst: None) -> BusinessOut:
     """check chạy sau khi đã giữ được bản chạy; nó raise HTTPException thì mọi thứ được trả lại như cũ."""
-    business = load_business(session, slug)
+    business = load_business(session, slug, user, "operate")
     inst = live_instance(session, business)
     begin_operation(session, inst, operation, allowed=allowed, args=args)
     check(inst)
-    audit.record(session, actor, f"instance.{operation}_requested", business.id,
+    audit.record(session, user.email, f"instance.{operation}_requested", business.id,
                  {"instance_id": str(inst.id), **(args or {})})
     session.commit()
     start_after_commit(request, inst)
-    return business_out(session, business, request.app.state.settings)
+    return business_out(session, business, request.app.state.settings, user)
 
 
 @router.post("/businesses/{slug}/pause", status_code=202)
-def pause(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    return _begin(slug, "pause", session, actor, request, allowed={"running"})
+def pause(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    return _begin(slug, "pause", session, user, request, allowed={"running"})
 
 
 @router.post("/businesses/{slug}/resume", status_code=202)
-def resume(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    return _begin(slug, "resume", session, actor, request, allowed={"paused"})
+def resume(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    return _begin(slug, "resume", session, user, request, allowed={"paused"})
 
 
 @router.post("/businesses/{slug}/upgrade", status_code=202)
-def upgrade(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
+def upgrade(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
     target = request.app.state.settings.bundle_version
 
     def check(inst: Instance) -> None:
@@ -64,11 +66,11 @@ def upgrade(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
         if not is_newer(target, inst.bundle_version):
             raise HTTPException(409, f"Bản đang chạy {inst.bundle_version} mới hơn bản của trung tâm {target}")
 
-    return _begin(slug, "upgrade", session, actor, request, allowed={"running"}, args={"target": target}, check=check)
+    return _begin(slug, "upgrade", session, user, request, allowed={"running"}, args={"target": target}, check=check)
 
 
 @router.post("/upgrades", status_code=202)
-def upgrade_all(session: SessionDep, actor: Actor, request: Request) -> dict:
+def upgrade_all(session: SessionDep, user: Admin, request: Request) -> dict:
     """Nâng mọi bản đang chạy và đang rảnh, lần lượt; bản đầu danh sách là bản thử trước."""
     target = request.app.state.settings.bundle_version
     ready = session.execute(
@@ -78,7 +80,7 @@ def upgrade_all(session: SessionDep, actor: Actor, request: Request) -> dict:
     slugs = [slug for slug, version in ready if is_newer(target, version)]
     if not slugs:
         raise HTTPException(409, "Không có bản chạy nào cần nâng cấp")
-    audit.record(session, actor, "fleet.requested", None, {"target": target, "slugs": slugs})
+    audit.record(session, user.email, "fleet.requested", None, {"target": target, "slugs": slugs})
     try:
         request.app.state.starter.start_fleet(slugs, target)
     except AlreadyRunning as e:
@@ -123,20 +125,20 @@ def same_name(a: str, b: str) -> bool:
     return unicodedata.normalize("NFC", a).strip() == unicodedata.normalize("NFC", b).strip()
 
 
-def require_same_name(session: SessionDep, slug: str, typed: str) -> None:
-    if not same_name(typed, load_business(session, slug).name):
+def require_same_name(session: SessionDep, slug: str, user: User, typed: str) -> None:
+    if not same_name(typed, load_business(session, slug, user, "operate").name):
         raise HTTPException(422, "Tên gõ lại không khớp")
 
 
-def _finish_now(slug: str, session: SessionDep, actor: str, request: Request, inst: Instance, status: str,
+def _finish_now(slug: str, session: SessionDep, user: User, request: Request, inst: Instance, status: str,
                 action: str) -> BusinessOut:
     """Bản nháp chưa có gì trên server: đổi trạng thái là xong, không cần workflow."""
-    business = load_business(session, slug)
+    business = load_business(session, slug, user, "operate")
     inst.status, inst.status_reason = status, None
     inst.removed_at, inst.purged_at = datetime.now(UTC) if status == "removed" else None, None
-    audit.record(session, actor, action, business.id, {"instance_id": str(inst.id)})
+    audit.record(session, user.email, action, business.id, {"instance_id": str(inst.id)})
     session.commit()
-    return business_out(session, business, request.app.state.settings)
+    return business_out(session, business, request.app.state.settings, user)
 
 
 def _never_published(session: SessionDep, inst: Instance) -> bool:
@@ -144,21 +146,21 @@ def _never_published(session: SessionDep, inst: Instance) -> bool:
 
 
 @router.post("/businesses/{slug}/remove", status_code=202)
-def remove(slug: str, body: ConfirmIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    require_same_name(session, slug, body.confirm_name)
-    inst = live_instance(session, load_business(session, slug))
+def remove(slug: str, body: ConfirmIn, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    require_same_name(session, slug, user, body.confirm_name)
+    inst = live_instance(session, load_business(session, slug, user, "operate"))
     lock_idle(session, inst)
     if inst.status == "draft":
-        return _finish_now(slug, session, actor, request, inst, "removed", "instance.removed")
-    return _begin(slug, "remove", session, actor, request, allowed={"running", "paused", "error"})
+        return _finish_now(slug, session, user, request, inst, "removed", "instance.removed")
+    return _begin(slug, "remove", session, user, request, allowed={"running", "paused", "error"})
 
 
 @router.post("/businesses/{slug}/rebuild", status_code=202)
-def rebuild(slug: str, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    inst = live_instance(session, load_business(session, slug))
+def rebuild(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    inst = live_instance(session, load_business(session, slug, user, "operate"))
     lock_idle(session, inst)
     if inst.status == "removed" and _never_published(session, inst):
-        return _finish_now(slug, session, actor, request, inst, "draft", "instance.rebuilt")
+        return _finish_now(slug, session, user, request, inst, "draft", "instance.rebuilt")
 
     def check(inst: Instance) -> None:
         if inst.purged_at is not None:  # không còn dữ liệu cũ để phải giữ phiên bản cũ
@@ -167,12 +169,14 @@ def rebuild(slug: str, session: SessionDep, actor: Actor, request: Request) -> B
             session.execute(sa.update(Deployment).where(Deployment.instance_id == inst.id).values(result=None))
         inst.removed_at = inst.purged_at = None
 
-    return _begin(slug, "provision", session, actor, request, allowed={"removed"}, check=check)
+    return _begin(slug, "provision", session, user, request, allowed={"removed"}, check=check)
 
 
 @router.post("/businesses/{slug}/purge", status_code=202)
-def purge(slug: str, body: ConfirmIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    require_same_name(session, slug, body.confirm_name)
+def purge(slug: str, body: ConfirmIn, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    load_business(session, slug, user)  # người không tham gia nhận 404 trước, không biết doanh nghiệp có tồn tại
+    require_admin(user)
+    require_same_name(session, slug, user, body.confirm_name)
 
     def check(inst: Instance) -> None:
         if inst.purged_at is not None:
@@ -182,12 +186,12 @@ def purge(slug: str, body: ConfirmIn, session: SessionDep, actor: Actor, request
             raise HTTPException(409, f"Dữ liệu được giữ tới {due.astimezone(VIETNAM):%H:%M ngày %d/%m/%Y}, "
                                      "sau đó mới xóa hẳn được")
 
-    return _begin(slug, "purge", session, actor, request, allowed={"removed"}, check=check)
+    return _begin(slug, "purge", session, user, request, allowed={"removed"}, check=check)
 
 
 @router.get("/businesses/{slug}/backups")
-def list_backups(slug: str, session: SessionDep, request: Request) -> list[BackupOut]:
-    inst = live_instance(session, load_business(session, slug))
+def list_backups(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> list[BackupOut]:
+    inst = live_instance(session, load_business(session, slug, user, "operate"))
     if inst.status not in {"running", "error"}:
         raise HTTPException(503, "Bản chạy đang không chạy nên chưa đọc được danh sách sao lưu")
     instance_id = str(inst.id)
@@ -205,6 +209,6 @@ def list_backups(slug: str, session: SessionDep, request: Request) -> list[Backu
 
 
 @router.post("/businesses/{slug}/restore", status_code=202)
-def restore(slug: str, body: RestoreIn, session: SessionDep, actor: Actor, request: Request) -> BusinessOut:
-    require_same_name(session, slug, body.confirm_name)
-    return _begin(slug, "restore", session, actor, request, allowed={"running", "error"}, args={"backup": body.backup})
+def restore(slug: str, body: RestoreIn, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
+    require_same_name(session, slug, user, body.confirm_name)
+    return _begin(slug, "restore", session, user, request, allowed={"running", "error"}, args={"backup": body.backup})

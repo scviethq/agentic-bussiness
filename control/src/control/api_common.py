@@ -1,8 +1,9 @@
 """Phần dùng chung của các đường vào API: xác thực, nạp business, dạng trả về, bắt đầu thao tác."""
 import logging
 import time
+import unicodedata
 from datetime import datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 import sqlalchemy as sa
 from fastapi import Depends, HTTPException, Request
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from control import accounts
-from control.models import Business, Draft, Instance, User
+from control.models import Business, BusinessMember, Draft, Instance, User
 from control.operations import is_newer
 from control.provisioning.starter import AlreadyRunning
 from control.settings import Settings
@@ -38,6 +39,7 @@ class BusinessOut(BaseModel):
     business_types: list[str]
     modules: list[str]
     release_version: int
+    can_purge: bool
     instance: InstanceOut
 
 
@@ -54,7 +56,7 @@ def live_instance(session: Session, business: Business) -> Instance:
     ).one()
 
 
-def business_out(session: Session, business: Business, settings: Settings) -> BusinessOut:
+def business_out(session: Session, business: Business, settings: Settings, user: User) -> BusinessOut:
     draft = session.get(Draft, business.id)
     inst = live_instance(session, business)
     return BusinessOut(
@@ -63,6 +65,7 @@ def business_out(session: Session, business: Business, settings: Settings) -> Bu
         business_types=draft.doc["business"]["business_types"],
         modules=[mi["type"] for mi in draft.doc["module_instances"].values()],
         release_version=business.release_version,
+        can_purge=user.is_admin,
         instance=InstanceOut(
             status=inst.status, status_reason=inst.status_reason, url=inst.url, operation=inst.operation,
             server=inst.server_key, bundle_version=inst.bundle_version, latest_version=settings.bundle_version,
@@ -70,6 +73,11 @@ def business_out(session: Session, business: Business, settings: Settings) -> Bu
             removed_at=inst.removed_at, purge_after=purge_after(inst, settings), purged_at=inst.purged_at,
         ),
     )
+
+
+def has_bad_char(v: str) -> bool:
+    """Ký tự điều khiển, xuống dòng hoặc ký tự hỏng: CSDL và file .env không giữ được."""
+    return any(unicodedata.category(ch) in {"Cc", "Cs", "Zl", "Zp"} for ch in v)
 
 
 def get_session(request: Request):
@@ -114,18 +122,18 @@ def require_admin(user: CurrentUser) -> User:
 Admin = Annotated[User, Depends(require_admin)]
 
 
-def _actor(user: CurrentUser) -> str:
-    return user.email
-
-
-Actor = Annotated[str, Depends(_actor)]
-
-
-def load_business(session: Session, slug: str) -> Business:
-    business = session.scalars(sa.select(Business).where(Business.slug == slug)).one_or_none()
-    if business is None:
+def load_business(session: Session, slug: str, user: User,
+                  right: Literal["edit", "publish", "operate"] | None = None) -> Business:
+    """Người không tham gia nhận đúng câu trả lời như khi doanh nghiệp không tồn tại."""
+    found = session.execute(
+        sa.select(Business, BusinessMember).outerjoin(
+            BusinessMember, sa.and_(BusinessMember.business_id == Business.id, BusinessMember.user_id == user.id))
+        .where(Business.slug == slug)).one_or_none()
+    if found is None or (found.BusinessMember is None and not user.is_admin):
         raise HTTPException(404, "Không có doanh nghiệp này")
-    return business
+    if right and not user.is_admin and not getattr(found.BusinessMember, f"can_{right}"):
+        raise HTTPException(403, "Bạn chưa được giao việc này ở doanh nghiệp này")
+    return found.Business
 
 
 def start_after_commit(request: Request, inst: Instance) -> None:
