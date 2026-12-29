@@ -11,10 +11,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from control import accounts
-from control.models import Business, BusinessMember, Draft, Instance, User
-from control.operations import is_newer
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, User
 from control.provisioning.starter import AlreadyRunning
 from control.settings import Settings
+from control.versions import is_newer
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +54,15 @@ def live_instance(session: Session, business: Business) -> Instance:
     return session.scalars(
         sa.select(Instance).where(Instance.business_id == business.id, Instance.environment == "live")
     ).one()
+
+
+def running_release(session: Session, inst: Instance) -> Release | None:
+    """Bản phát hành mà bản chạy đã nhận gần nhất."""
+    return session.scalars(
+        sa.select(Release).join(Deployment, Deployment.release_id == Release.id)
+        .where(Deployment.instance_id == inst.id, Deployment.result.startswith("accepted"))
+        .order_by(Deployment.seq.desc()).limit(1)
+    ).one_or_none()
 
 
 def business_out(session: Session, business: Business, settings: Settings, user: User) -> BusinessOut:

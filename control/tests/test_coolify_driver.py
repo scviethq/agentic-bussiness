@@ -211,6 +211,16 @@ def test_create_deploys_the_bundle(driver, coolify):
     assert s["live"]["IMAGE_PREFIX"] == "ghcr.io/example" and s["live"]["RELEASE_PUBLIC_KEYS"] == "k1,k2"
 
 
+def test_each_version_gets_its_own_compose(driver, coolify):
+    """Lùi về bản chưa có bộ máy mà gửi compose mới thì worker chết đi sống lại mãi."""
+    coolify.images.add("0.4.0")
+    seen = {}
+    for version in ("0.4.0", "0.3.0"):
+        driver.create(replace(SPEC, bundle_version=version))
+        seen[version] = set(yaml.safe_load(base64.b64decode(coolify.only["compose"]))["services"])
+    assert seen["0.4.0"] - seen["0.3.0"] == {"temporal-setup", "temporal", "worker"}
+
+
 def test_business_name_sent_as_literal(driver, coolify):  # Điểm soát 12
     driver.create(SPEC)
     env = coolify.only["env"]

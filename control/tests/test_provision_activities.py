@@ -1,7 +1,8 @@
 import json
 import socket
 import uuid
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
@@ -70,6 +71,7 @@ class FakeInstanceHttp:
         self.release_status = 200
         self.bundle_version = "0.1.0"
         self.database_known = True
+        self.engine: str | None = None  # bản 0.3.0 trở về trước không có trường này
         self.received: list[dict] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -78,7 +80,8 @@ class FakeInstanceHttp:
                                              "business_name": "x", "release_version": None,
                                              "blueprint_versions": self.readable,
                                              "bundle_version": self.bundle_version,
-                                             "database_known": self.database_known})
+                                             "database_known": self.database_known,
+                                             **({"engine": self.engine} if self.engine else {})})
         if request.url.path == "/internal/release":
             body = json.loads(request.content)
             self.received.append(body)
@@ -210,6 +213,29 @@ def test_wait_healthy_checks_instance_id(acts, published, remote):
     remote.instance_id = "khac"
     with pytest.raises(Exception):
         acts.wait_healthy(published)
+
+
+def test_engine_down_is_not_healthy(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.engine = "ok"
+    acts.wait_healthy(published)
+    acts.wait_version(published, "0.1.0")
+    remote.engine = "down"
+    for wait in (lambda: acts.wait_healthy(published), lambda: acts.wait_version(published, "0.1.0")):
+        with pytest.raises(RuntimeError, match="[Bb]ộ máy"):
+            wait()
+
+
+def test_an_engine_that_stays_down_stops_the_wait(acts, published, remote):
+    """Trang lên mà bộ máy không lên thì đơn không chạy: lùi về bản cũ sớm, không chờ hết 5 phút."""
+    acts.reserve_endpoint(published)
+    remote.engine = "down"
+    env = ActivityEnvironment()
+    for waited, given_up in ((60, False), (121, True)):
+        env.info = replace(env.info, scheduled_time=env.info.started_time - timedelta(seconds=waited))
+        with pytest.raises((RuntimeError, ApplicationError), match="[Bb]ộ máy") as e:
+            env.run(acts.wait_version, published, "0.1.0")
+        assert getattr(e.value, "non_retryable", False) is given_up
 
 
 def test_create_instance_at_another_version(acts, published, driver):

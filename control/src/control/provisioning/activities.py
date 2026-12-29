@@ -2,7 +2,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -16,16 +16,22 @@ from temporalio.exceptions import ApplicationError
 from control import audit
 from control.drivers.base import DeployDriver, DriverError, InstanceSpec
 from control.models import Business, Deployment, Instance, Release, Server
-from control.operations import begin_operation, is_newer
+from control.operations import begin_operation
 from control.ports import allocate_port
 from control.settings import Settings
+from control.versions import is_newer
 
 SYSTEM_ACTOR = "system:provisioning"
+ENGINE_WAIT = timedelta(minutes=2)  # trang đã trả lời mà bộ máy vẫn chưa lên: thôi chờ để còn lùi bản
 CHANGEABLE = {"bundle_version", "removed_at", "purged_at"}
 
 
 def project_name(slug: str, environment: str) -> str:
     return f"biz-{slug}-{environment}"
+
+
+class EngineDown(RuntimeError):
+    """Trang của bản chạy trả lời, nhưng Temporal hoặc worker chưa làm việc."""
 
 
 @contextmanager
@@ -157,6 +163,8 @@ class ProvisionActivities:
             raise RuntimeError(f"Bản chạy chưa sẵn sàng: {health.get('status')}")
         if health.get("instance_id") != instance_id:
             raise RuntimeError(f"Địa chỉ {url} trả về bản chạy {health.get('instance_id')}, không phải {instance_id}")
+        if health.get("engine", "ok") != "ok":  # bản 0.3.0 trở về trước chưa có bộ máy nên không có trường này
+            raise EngineDown("Bộ máy chạy luồng của bản chạy chưa lên")
         return health
 
     @staticmethod
@@ -187,7 +195,14 @@ class ProvisionActivities:
             inst, _ = self._load(s, instance_id)
             url = inst.url
             release = s.get(Release, self._last_deployment(s, inst).release_id)
-        health = self._check_health(url, instance_id)
+        try:
+            health = self._check_health(url, instance_id)
+        except EngineDown as e:
+            if activity.in_activity():
+                info = activity.info()
+                if info.started_time - info.scheduled_time > ENGINE_WAIT:
+                    raise ApplicationError(str(e), non_retryable=True) from e
+            raise
         if health.get("bundle_version") != bundle_version:
             raise RuntimeError(f"Bản chạy đang ở phiên bản {health.get('bundle_version')}, chưa phải {bundle_version}")
         self._check_readable(release, health.get("blueprint_versions", []))

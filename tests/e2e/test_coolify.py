@@ -1,7 +1,7 @@
 """Chạy trên một Coolify thật, bỏ qua theo mặc định: uv run pytest -m coolify. Cách chuẩn bị ở docs/van-hanh/coolify.md.
 
 Cần các biến COOLIFY_TEST_{URL,TOKEN,SERVER,PROJECT,ENVIRONMENT,DOMAIN,IMAGE_PREFIX}, và COOLIFY_TEST_PROXY_{NETWORK,
-ENTRYPOINT,CERT_RESOLVER} khi server có Traefik riêng. Kho phải có sẵn các image test, next và next-broken.
+ENTRYPOINT,CERT_RESOLVER} khi server có Traefik riêng. Kho phải có sẵn các image test, next, next-broken và 0.3.0.
 Chỉ tạo và xóa những dịch vụ có tên bắt đầu bằng biz-e2e-.
 """
 import base64
@@ -91,6 +91,10 @@ class TestContract(_contract.DriverContract):
     @pytest.fixture
     def probe(self, coolify, spec):
         return CoolifyProbe(coolify, spec.project, spec.url)
+
+    @pytest.fixture
+    def engineless(self) -> str:
+        return "0.3.0"  # bản đã phát hành, có thật trên kho
 
     def test_business_name_arrives_unchanged(self, driver, spec, probe):  # Điểm soát 12
         driver.create(spec)

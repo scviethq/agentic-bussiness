@@ -86,6 +86,19 @@ def test_broken_upgrade_rolls_back_and_neighbour_untouched(control, worker, next
     assert psql(project(a), "SELECT x FROM don_hang") == "7"
 
 
+@pytest.mark.xdist_group("e2e-dead-worker")
+def test_upgrade_with_a_dead_worker_rolls_back(control, worker, next_images):
+    """Trang trả lời bình thường nhưng không ai chạy luồng: vẫn là nâng cấp hỏng."""
+    slug = running(control, "no-worker")
+    control.ship("next-no-worker")
+    press(control, slug, "upgrade")
+    # Compose chờ worker "running": có lúc bắt gặp nó ngay giữa hai lần chết, có lúc phải chờ gần 3 phút.
+    inst = wait_idle(control, slug, timeout=420)
+    assert (inst["status"], inst["bundle_version"]) == ("running", "test"), inst["status_reason"]
+    assert "đã lùi về test" in inst["status_reason"]
+    assert health(inst["url"])["engine"] == "ok"
+
+
 @pytest.mark.xdist_group("e2e-worker")
 def test_worker_killed_mid_upgrade_finishes(control, worker, next_images):  # Điểm soát 5
     slug = running(control, "up-kill")

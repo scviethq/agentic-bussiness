@@ -182,3 +182,44 @@ def test_broken_engine_does_not_take_the_page_down(stack):
     finally:
         stack.compose("up", "-d", "--wait")
     wait_engine(stack, "ok")
+
+
+TAKES_WORK = """
+import asyncio, datetime
+from engine.desk import TASK_QUEUE
+from temporalio.api.enums.v1 import TaskQueueType
+from temporalio.api.taskqueue.v1 import TaskQueue
+from temporalio.api.workflowservice.v1 import DescribeTaskQueueRequest
+from temporalio.client import Client
+
+async def main():
+    c = await Client.connect("temporal:7233")
+    await c.workflow_service.describe_task_queue(DescribeTaskQueueRequest(
+        namespace="default", task_queue=TaskQueue(name=TASK_QUEUE), task_queue_type=TaskQueueType.TASK_QUEUE_TYPE_WORKFLOW),
+        timeout=datetime.timedelta(seconds=3))
+asyncio.run(main())
+"""
+
+
+def test_engine_works_soon_after_moving_to_a_new_address(stack):
+    """Temporal ghi địa chỉ của nó vào CSDL. Dựng lại mà địa chỉ đổi thì không được mất cả phút đi tìm địa chỉ cũ."""
+    def temporal_ip() -> str:
+        cid = stack.compose("ps", "-q", "temporal").stdout.strip()
+        return subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", cid],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    wait_engine(stack, "ok")
+    old, squatters = temporal_ip(), [f"{stack.project}-chan{i}" for i in range(2)]
+    try:
+        stack.compose("rm", "-sf", "worker", "temporal")
+        stack.compose("exec", "-T", "db", "psql", "-U", "app", "-d", "app", "-c", "DELETE FROM runtime.worker_beat")
+        for name in squatters:
+            subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "--network", f"{stack.project}_default",
+                            "postgres:17-alpine", "sleep", "120"], capture_output=True, check=True)
+        stack.compose("up", "-d", "--wait")
+        assert temporal_ip() != old
+        wait_engine(stack, "ok", seconds=20)
+        works = stack.compose("exec", "-T", "worker", "python", "-c", TAKES_WORK, check=False)
+        assert works.returncode == 0, works.stderr[-500:]  # báo "ok" thì phải giao được việc thật
+    finally:
+        subprocess.run(["docker", "rm", "-fv", *squatters], capture_output=True)

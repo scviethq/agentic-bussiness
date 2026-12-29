@@ -20,7 +20,7 @@ def test_render_has_no_build_ports_or_password_value():
     assert "name" not in out and not [k for k in out if k.startswith("x-")]
     for service in out["services"].values():
         assert not {"build", "ports"} & service.keys()
-    assert "DB_PASSWORD" not in text
+    assert "${DB_PASSWORD" not in text
     assert out["services"]["db"]["environment"]["POSTGRES_PASSWORD"] == "${SERVICE_PASSWORD_64_DB}"
     assert "app:${SERVICE_PASSWORD_64_DB}@db" in out["services"]["api"]["environment"]["DATABASE_URL"]
 

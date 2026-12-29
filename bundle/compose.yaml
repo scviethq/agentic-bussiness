@@ -89,6 +89,9 @@ services:
       SQL_VIS_MAX_CONNS: "5"
       NUM_HISTORY_SHARDS: "4"          # không bao giờ đổi: Temporal không đọc được dữ liệu cũ nữa
       BIND_ON_IP: 0.0.0.0
+      # Chỉ có một Temporal, nên nó tự gọi mình ở đây. Ghi địa chỉ thật vào CSDL thì sau mỗi lần đổi địa chỉ nó đi tìm
+      # địa chỉ cũ, hơn 40 giây không giao được việc.
+      TEMPORAL_BROADCAST_ADDRESS: 127.0.0.1
       DYNAMIC_CONFIG_FILE_PATH: /dev/null
       DEPLOY_ID: ${DEPLOY_ID:-}        # đổi ở mỗi lần triển khai, để sau khi khôi phục thì Temporal khởi động lại
     depends_on:

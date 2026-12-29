@@ -3,15 +3,18 @@
 !pyproject.toml
 !uv.lock
 !schemas/blueprint/v1
+!schemas/module/v1
+!schemas/adapter/v1
 !libs
+!core
 !control/pyproject.toml
 !control/alembic.ini
 !control/migrations
 !control/src
 !bundle/compose.yaml
+!bundle/older
 # uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của bản chạy không vào.
 !bundle/api/pyproject.toml
-!core/pyproject.toml
 !modules/pyproject.toml
 !adapters/pyproject.toml
 !services/engine/pyproject.toml

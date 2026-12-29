@@ -5,7 +5,7 @@ import pytest
 import sqlalchemy as sa
 
 from control.lifecycle_api import same_name
-from control.operations import is_newer
+from control.versions import is_newer
 from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
 
 BASE = "/api/businesses/duc-anh"

@@ -16,6 +16,7 @@ COPY control/alembic.ini control/alembic.ini
 COPY control/migrations control/migrations
 # Worker gửi gói này lên Coolify khi dựng bản chạy.
 COPY bundle/compose.yaml bundle/compose.yaml
+COPY bundle/older bundle/older
 USER app
 EXPOSE 8000
 # Số này cũng là phiên bản dùng cho bản chạy mới: nâng trung tâm là nút Nâng cấp của các doanh nghiệp bật lên.

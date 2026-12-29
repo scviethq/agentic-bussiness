@@ -24,8 +24,9 @@ from control.api_common import (
     start_after_commit,
 )
 from control.models import Business, Deployment, Instance, User
-from control.operations import begin_operation, is_newer, lock_idle
+from control.operations import begin_operation, lock_idle
 from control.provisioning.starter import AlreadyRunning, BackupsUnavailable
+from control.versions import is_newer
 
 log = logging.getLogger(__name__)
 

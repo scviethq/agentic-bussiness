@@ -16,7 +16,9 @@ from datetime import timedelta
 import sqlalchemy as sa
 from adapters.fake import FakeSources
 from google.protobuf.duration_pb2 import Duration
-from temporalio.api.workflowservice.v1 import DescribeNamespaceRequest, RegisterNamespaceRequest
+from temporalio.api.enums.v1 import TaskQueueType
+from temporalio.api.taskqueue.v1 import TaskQueue
+from temporalio.api.workflowservice.v1 import DescribeNamespaceRequest, DescribeTaskQueueRequest, RegisterNamespaceRequest
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
@@ -53,11 +55,16 @@ async def _ensure_namespace(client: Client) -> None:
         raise  # Temporal cần vài giây mới nhận namespace mới: hỏi lại
 
 
-async def beat(client: Client, engine: sa.Engine, version: str) -> None:
-    """Ghi vào CSDL rằng worker còn sống và còn nối được Temporal. /api/health đọc ở đó."""
+async def beat(client: Client, engine: sa.Engine, version: str, task_queue: str) -> None:
+    """Ghi vào CSDL rằng worker còn sống và Temporal giao được việc. /api/health đọc ở đó.
+
+    Phải hỏi về hàng đợi: namespace thì cửa trước của Temporal tự trả lời, cả khi phần giao việc chưa chạy.
+    """
+    queue = DescribeTaskQueueRequest(namespace=NAMESPACE, task_queue=TaskQueue(name=task_queue),
+                                     task_queue_type=TaskQueueType.TASK_QUEUE_TYPE_WORKFLOW)
     while True:
         try:
-            await client.workflow_service.describe_namespace(DescribeNamespaceRequest(namespace=NAMESPACE), timeout=timedelta(seconds=5))
+            await client.workflow_service.describe_task_queue(queue, timeout=timedelta(seconds=5))
             await asyncio.to_thread(_write_beat, engine, version)
         except (RPCError, sa.exc.SQLAlchemyError) as e:
             log.warning("chưa báo được là còn sống: %s", e)
@@ -75,13 +82,14 @@ async def main() -> None:
     task = asyncio.current_task()
     for s in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(s, task.cancel)
+    task_queue = os.environ.get("TASK_QUEUE", TASK_QUEUE)
     with suppress(asyncio.CancelledError):
         client = await connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
         engine, sources = open_database(url), FakeSources(url)
         sources.prepare()
         async with asyncio.TaskGroup() as g:
-            g.create_task(beat(client, engine, version))
-            g.create_task(serve(client, engine, sources, task_queue=os.environ.get("TASK_QUEUE", TASK_QUEUE)))
+            g.create_task(beat(client, engine, version, task_queue))
+            g.create_task(serve(client, engine, sources, task_queue=task_queue))
 
 
 if __name__ == "__main__":

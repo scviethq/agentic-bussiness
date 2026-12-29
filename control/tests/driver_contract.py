@@ -1,14 +1,23 @@
-"""Bộ test chung cho mọi driver. File test của từng driver kế thừa DriverContract và khai ba fixture:
+"""Bộ test chung cho mọi driver. File test của từng driver kế thừa DriverContract và khai bốn fixture:
 
 driver  driver thật
 spec    InstanceSpec riêng cho test, tự dọn sau khi xong
 probe   nhìn vào bản chạy: sql(câu lệnh) chạy trên CSDL; backup_sh(lệnh) chạy trong container sao lưu; health()
+engineless  số phiên bản chưa có bộ máy (0.3.0 trở về trước), image đã có sẵn
 """
+import time
 from dataclasses import replace
 
 import pytest
 
 from control.drivers.base import DriverError, RestoreRefused
+
+
+def wait_engine(probe, seconds: int = 90) -> None:
+    deadline = time.monotonic() + seconds
+    while (health := probe.health()).get("engine") != "ok":
+        assert time.monotonic() < deadline, health
+        time.sleep(2)
 
 
 class DriverContract:
@@ -63,6 +72,29 @@ class DriverContract:
         with pytest.raises(DriverError):
             driver.create(replace(spec, bundle_version="khong-co"))
         assert probe.health()["bundle_version"] == spec.bundle_version
+
+    def test_back_to_a_version_without_engine(self, driver, spec, probe, engineless):
+        driver.create(spec)
+        wait_engine(probe)
+        probe.sql("CREATE TABLE t AS SELECT 'còn'::text v")
+        driver.create(replace(spec, bundle_version=engineless))
+        assert driver.status(spec.project) == "running" and probe.health()["bundle_version"] == engineless
+        # Temporal và worker không còn chạy: không ai còn nối vào database bằng role của Temporal.
+        assert probe.sql("SELECT count(*) FROM pg_stat_activity WHERE usename LIKE 'temporal%'") == "0"
+        driver.create(spec)
+        wait_engine(probe)
+        assert probe.sql("SELECT v FROM t") == "còn"
+
+    def test_restore_a_backup_from_before_the_engine(self, driver, spec, probe, engineless):
+        driver.create(replace(spec, bundle_version=engineless))
+        probe.sql("CREATE TABLE t AS SELECT 'cũ'::text v")
+        name = driver.backup(spec.project, "nang-cap")
+        driver.create(spec)
+        wait_engine(probe)
+        driver.restore(spec.project, name)
+        driver.create(spec)
+        wait_engine(probe)
+        assert probe.sql("SELECT v FROM t") == "cũ"
 
     def test_destroy_keeps_or_forgets_data(self, driver, spec, probe):
         driver.destroy(spec.project, remove_data=True)  # chưa từng tạo: không phải lỗi

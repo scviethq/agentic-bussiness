@@ -1,6 +1,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol
+
+from control.versions import numbers
 
 Status = Literal["running", "unhealthy", "stopped", "missing"]
 
@@ -32,6 +35,13 @@ class RestoreRefused(DriverError):
 
 class Untouched(DriverError):
     """Không đưa được phiên bản mới lên, và bản đang chạy còn nguyên."""
+
+
+def compose_for(bundle_dir: Path, version: str) -> Path:
+    """File compose đi cùng phiên bản này. older/<phiên bản>.yaml dùng cho phiên bản đó và mọi bản trước nó."""
+    want = numbers(version)
+    older = sorted(((numbers(p.stem), p) for p in (bundle_dir / "older").glob("*.yaml")), key=lambda x: x[0] or ())
+    return next((p for n, p in older if want is not None and n is not None and n >= want), bundle_dir / "compose.yaml")
 
 
 @dataclass(frozen=True)
