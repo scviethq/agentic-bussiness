@@ -259,7 +259,14 @@ class ProvisionActivities:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
             dep = self._last_deployment(s, inst, lock=True)
-            self._check_readable(s.get(Release, dep.release_id), self._health(inst.url).get("blueprint_versions", []))
+            readable = self._health(inst.url).get("blueprint_versions", [])
+            try:
+                self._check_readable(s.get(Release, dep.release_id), readable)
+            except ApplicationError as e:
+                if readable and dep.result is None:  # lần Chạy lại, Khôi phục tới không được vấp lại ở bản này
+                    dep.result = f"rejected: {e.message}"
+                    s.commit()
+                raise
             # Ký một lần rồi giữ nguyên; chỉ ký lại khi khóa đã ký không còn trong danh sách khóa đang tin.
             if dep.signature is None or dep.key_id not in {key_id_of(k) for k in self.settings.signing_public_keys}:
                 signed = sign(dep.payload, self.settings.signing_private_key)
@@ -267,6 +274,9 @@ class ProvisionActivities:
                 s.commit()
             body = {"payload": dep.payload, "signature": dep.signature, "key_id": dep.key_id}
             r = self.http.post(f"{inst.url}/internal/release", json=body, timeout=30)
+            if r.status_code == 401:  # không phải lỗi của bản thiết kế, nên không ghi là bị từ chối
+                raise ApplicationError("Bản chạy chưa biết khóa ký đang dùng. Hãy bấm Tạm dừng rồi Chạy lại để nó nhận "
+                                       "khóa mới", non_retryable=True)
             if 400 <= r.status_code < 500:
                 if not (dep.result or "").startswith("accepted"):
                     dep.result = f"rejected {r.status_code}: {r.text[:400]}"

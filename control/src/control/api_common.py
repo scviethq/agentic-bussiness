@@ -72,6 +72,15 @@ def running_release(session: Session, inst: Instance) -> Release | None:
     ).one_or_none()
 
 
+def unanswered(session: Session, inst: Instance) -> int | None:
+    """Số bản của lần gửi mới nhất chưa bị từ chối, nếu lần đó không có câu trả lời."""
+    last = session.execute(
+        sa.select(Release.version, Deployment.result).join(Release, Deployment.release_id == Release.id)
+        .where(Deployment.instance_id == inst.id, ~sa.func.coalesce(Deployment.result, "").startswith("rejected"))
+        .order_by(Deployment.seq.desc()).limit(1)).one_or_none()
+    return last.version if last and last.result is None else None
+
+
 def business_out(session: Session, business: Business, settings: Settings, user: User) -> BusinessOut:
     draft = session.get(Draft, business.id)
     inst = live_instance(session, business)

@@ -50,11 +50,12 @@ Có hai loại lỗi:
 |---|---|---|
 | Mức tự duyệt thành 12 | `params.self_approve_max: mặc định nằm ngoài khoảng cho phép` | Tham số này khai `"max": 10` |
 | Mức tự duyệt thành 9 | `Kịch bản “Chiết khấu 8%: Trưởng phòng duyệt”: mong đợi cần duyệt, thực tế tự duyệt` | Bản thiết kế có sẵn ví dụ mẫu nói 8% phải hỏi Trưởng phòng. Nếu 9% đúng là ý của khách thì sửa cả ví dụ đó trong phần `tests` |
+| Đặt một con số của kịch bản mẫu trong dấu ngoặc kép, ví dụ `"40000000"` | `Kịch bản “…”: không chạy được, có số liệu viết sai kiểu` | Bỏ dấu ngoặc kép quanh con số |
 | Gõ sai mã phân hệ thành `mi_ban9` | `rules.rule_discount_approval.module_instance_ids.0: không có mi_ban9` | Phần đầu là đường đi tới chỗ sai trong file |
 
 Một lỗi có thể kéo theo nhiều dòng. Sửa dòng đầu tiên trước rồi tải lên lại.
 
-"Đã có người sửa bản thiết kế này" nghĩa là một người khác vừa lưu bản nháp. Tải bản mới nhất xuống rồi sửa lại trên đó.
+"Đã có người sửa bản thiết kế này" nghĩa là một người khác vừa lưu bản nháp. Tải bản mới nhất xuống rồi sửa lại trên đó. "Bản nháp vừa có người sửa" khi bấm Phát hành cũng vậy: Studio hiện bản của người đó để bạn xem trước, rồi bạn bấm lần nữa.
 
 ### 6. Quay về bản cũ
 
@@ -104,8 +105,10 @@ Bản sao lưu chứa cả dữ liệu lẫn vị trí của từng hồ sơ t�
 | Thấy gì | Làm gì |
 |---|---|
 | Chạy thử báo "Bộ phận triển khai không trả lời" | Worker của trung tâm chưa chạy. Bật lại rồi bấm lần nữa |
-| Chạy thử báo "Chưa nối được bộ máy chạy luồng" | Xem log `worker` và `temporal`: `docker logs biz-<tên miền con>-live-worker-1`. Trên server thì theo [coolify.md](coolify.md#xem-log) |
+| Chạy thử báo "Bộ máy chạy luồng chưa lên" hoặc "Chưa nối được bộ máy chạy luồng" | Xem log `worker` và `temporal`: `docker logs biz-<tên miền con>-live-worker-1`. Trên server thì theo [coolify.md](coolify.md#xem-log) |
 | "Chưa gửi được bản 2, bản chạy vẫn dùng bản 1" | Khách không bị ảnh hưởng. Đọc phần lý do ở cuối câu: bản chạy tự kiểm lại bản thiết kế khi nhận, và từ chối bản nó không chạy được. Sửa rồi phát hành lại |
+| "Chưa rõ bản chạy đã nhận bản 2 chưa" | Mất mạng đúng lúc gửi. Muốn dùng bản 2 thì bấm Dùng lại bản này ở bản 2. Không muốn nữa thì bấm ở bản đang chạy. Bỏ mặc thì bản 2 sẽ được gửi lại ở lần Chạy lại hoặc Khôi phục tới |
+| "Bản chạy chưa biết khóa ký đang dùng" | Trung tâm vừa đổi khóa ký. Bấm Tạm dừng rồi Chạy lại, sau đó phát hành lại |
 | Nâng cấp xong bị lùi, lý do có "Bộ máy chạy luồng của bản chạy chưa lên" | Worker của bản mới không lên được trong hai phút. Xem log `worker` |
 | `worker` khởi động lại liên tục | Thường do `temporal` chưa lên. `docker logs biz-<tên miền con>-live-temporal-1` |
 

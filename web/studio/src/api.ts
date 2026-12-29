@@ -49,6 +49,8 @@ export type DesignOut = {
   changes: Change[];
   releases: ReleaseOut[];
   sources: "fake";
+  /** Bản đã gửi mà không biết bản chạy nhận chưa. */
+  unanswered: number | null;
 };
 export type Problem = { path: string; message: string };
 
@@ -123,7 +125,8 @@ export const api = {
   getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),
   createBusiness: (body: BusinessIn) => request<BusinessOut>("POST", "/api/businesses", body),
   /** Không ghi số bản thì phát hành bản nháp; có số thì dùng lại bản đó. */
-  publish: (slug: string, version?: number) => request<BusinessOut>("POST", at(slug, "publish"), version && { version }),
+  /** Gửi bản nháp (`revision`: lần sửa đang nhìn thấy), hoặc dùng lại một bản cũ. */
+  publish: (slug: string, what: { revision: number } | { version: number }) => request<BusinessOut>("POST", at(slug, "publish"), what),
   design: (slug: string) => request<DesignOut>("GET", at(slug, "design")),
   uploadDesign: (slug: string, revision: number, doc: unknown) =>
     request<DesignOut>("PUT", at(slug, "design/file"), { revision, doc }),

@@ -440,6 +440,25 @@ def test_rejected_release_is_never_resent(acts, published, remote, session):  # 
     assert acts.push_release(published) == 1 and remote.received[-1]["payload"]["seq"] == 1
 
 
+def test_unreadable_release_is_not_sent_again(acts, published, remote, session):
+    acts.reserve_endpoint(published)
+    remote.readable = ["1.2"]
+    with pytest.raises(ApplicationError, match="chỉ đọc được phiên bản schema 1.2"):
+        acts.push_release(published)
+    assert session.execute(sa.text("SELECT result FROM design.deployment")).scalar_one().startswith("rejected")
+
+
+def test_unknown_signing_key_is_not_the_fault_of_the_design(acts, published, remote, session):
+    """Vừa đổi khóa ký: bản chạy chưa biết khóa mới. Dựng lại container thì nó biết, và bản này phải gửi lại được."""
+    acts.reserve_endpoint(published)
+    remote.release_status = 401
+    with pytest.raises(ApplicationError, match="Tạm dừng rồi Chạy lại") as e:
+        acts.push_release(published)
+    assert e.value.non_retryable and session.execute(sa.text("SELECT result FROM design.deployment")).scalar_one() is None
+    remote.release_status = 200
+    assert acts.push_release(published) == 1
+
+
 def test_only_release_was_rejected(acts, published, remote):
     acts.reserve_endpoint(published)
     remote.release_status = 422

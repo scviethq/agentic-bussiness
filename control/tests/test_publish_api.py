@@ -279,3 +279,48 @@ async def test_temporal_starter_gives_up_a_trial_when_no_worker_answers():
     starter.LIST_TIMEOUT_SECONDS = 1
     with pytest.raises(TrialFailed, match="không trả lời"):
         await asyncio.to_thread(starter.run_trial, "inst-1", "wf_x", {})
+
+
+def test_draft_changed_by_someone_else_is_not_published(client, running, change_draft, starter, engine):
+    """Người bấm đang nhìn bản nháp cũ: không được gửi đi thứ họ chưa thấy."""
+    seen = client.get(DESIGN).json()["revision"]
+    change_draft("Của người khác")
+    r = client.post(PUBLISH, json={"revision": seen})
+    assert r.status_code == 409 and r.json()["detail"] == (
+        "Bản nháp vừa có người sửa. Hãy xem lại các khác biệt rồi bấm Phát hành lần nữa")
+    assert starter.started == [] and count(engine, "design.release") == 1
+    assert client.post(PUBLISH, json={"revision": seen + 1}).status_code == 202
+
+
+@pytest.fixture
+def lost(client, running, change_draft, set_status, starter):
+    """Bản 2 gửi đi mà không có câu trả lời: không biết bản chạy đã nhận chưa."""
+    change_draft("Kho mới")
+    client.post(PUBLISH)
+    set_status("running", "Chưa gửi được bản 2")
+    starter.started.clear()
+
+
+def test_a_lost_send_is_shown_until_something_is_accepted(client, lost, accept):
+    assert client.get(DESIGN).json()["unanswered"] == 2
+    accept("accepted v2")
+    assert client.get(DESIGN).json()["unanswered"] is None
+
+
+def test_a_rejected_send_is_not_unanswered(client, lost, accept):
+    accept("rejected 422: x")
+    assert client.get(DESIGN).json()["unanswered"] is None
+
+
+def test_a_lost_send_can_be_called_off_with_the_running_version(client, lost, accept, engine):
+    assert client.post(PUBLISH, json={"version": 1}).status_code == 202
+    assert [x[:2] for x in sent(engine)] == [(1, 1), (2, 2), (3, 1)]
+    accept("accepted v1")
+    assert client.get(DESIGN).json()["unanswered"] is None
+    assert client.post(PUBLISH, json={"version": 1}).status_code == 409
+
+
+def test_a_lost_send_can_be_called_off_with_the_old_draft(client, lost, change_draft, engine):
+    change_draft("Phần mềm chính")
+    assert client.post(PUBLISH).status_code == 202
+    assert [x[:2] for x in sent(engine)] == [(1, 1), (2, 2), (3, 1)] and count(engine, "design.release") == 2

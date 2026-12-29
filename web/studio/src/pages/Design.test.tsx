@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DesignOut } from "../api";
 import { LAN, business, design, mockFetch, type Route } from "../testing";
@@ -28,7 +28,7 @@ test("nói rõ khác gì với bản đang chạy, rồi phát hành", async () 
   expect(section.getAllByRole("listitem").map((x) => x.textContent)).toEqual([
     "Sửa tham số: Mức chiết khấu tự duyệt", "Thêm quy tắc: Duyệt chi", "Bỏ luồng: Đơn cũ"]);
   await user.click(section.getByRole("button", { name: "Phát hành" }));
-  expect(sent(calls, "publish")).toEqual([undefined]);
+  expect(sent(calls, "publish")).toEqual([{ revision: 3 }]);
   expect(await screen.findByText("Đang phát hành")).toBeInTheDocument();
 });
 
@@ -112,6 +112,30 @@ test("dùng lại bản cũ thì hỏi lại rồi gửi đúng số bản", asy
   await user.click(dialog.getByRole("button", { name: "Dùng lại" }));
   expect(sent(calls, "publish")).toEqual([{ version: 1 }]);
   expect(await screen.findByText("Đang phát hành")).toBeInTheDocument();
+});
+
+test("người khác vừa sửa bản nháp thì hiện bản của họ, chưa phát hành", async () => {
+  const { calls, section, user } = await open({ changes: CHANGED }, [
+    { method: "POST", path: `${URL_}/publish`, status: 409, body: { detail: "Bản nháp vừa có người sửa" } }]);
+  calls.length = 0;
+  await user.click(section.getByRole("button", { name: "Phát hành" }));
+  expect(await screen.findByText("Bản nháp vừa có người sửa")).toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.method === "GET" && c.path === `${URL_}/design`)).toBe(true));
+});
+
+test("lần gửi trước không rõ kết quả thì nói ra, và gửi lại được bản đang chạy để bỏ nó", async () => {
+  const releases = [{ ...RELEASES[0], running: false }, { ...RELEASES[1], running: true }];
+  const { calls, section, user } = await open({ releases, unanswered: 2 }, [PUBLISHING]);
+  expect(section.getByText(/Chưa rõ bản chạy đã nhận bản 2 chưa/)).toBeInTheDocument();
+  const row = within(section.getAllByRole("row")[2]);
+  await user.click(row.getByRole("button", { name: "Dùng lại bản này" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Dùng lại" }));
+  expect(sent(calls, "publish")).toEqual([{ version: 1 }]);
+});
+
+test("đang gửi thì chưa nói là không rõ kết quả", async () => {
+  const { section } = await open({ releases: RELEASES, unanswered: 2 }, [], business({ status: "running", operation: "release" }));
+  expect(section.queryByText(/Chưa rõ bản chạy/)).toBeNull();
 });
 
 test("đang có thao tác thì không phát hành hay dùng lại được, vẫn sửa được bản nháp", async () => {

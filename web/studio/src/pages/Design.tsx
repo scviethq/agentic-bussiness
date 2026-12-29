@@ -76,6 +76,7 @@ export function Design({ business: b, busy, act }: Props) {
   const notes = design?.findings.filter((f) => !f.blocking) ?? [];
   const live = b.running_version;
   const same = live !== null && design?.changes.length === 0;
+  const lost = operation === null && live !== null ? design?.unanswered ?? null : null;
   const off = busy || saving || operation !== null || status in FIRST;
 
   return (
@@ -130,10 +131,16 @@ export function Design({ business: b, busy, act }: Props) {
           )}
           {same && <p className="muted">Bản nháp giống bản {live} đang chạy.</p>}
           <div className="row">
-            <button className="primary" disabled={off || errors.length > 0 || same}
-              onClick={() => act(() => api.publish(b.slug))}>Phát hành</button>
+            <button className="primary" disabled={off || errors.length > 0 || (same && lost === null)}
+              onClick={async () => { if (!await act(() => api.publish(b.slug, { revision: design.revision }))) load(); }}>Phát hành</button>
             {status in FIRST && <span className="muted">{FIRST[status]}</span>}
           </div>
+          {lost !== null && (
+            <p className="error">
+              Chưa rõ bản chạy đã nhận bản {lost} chưa. Lần Chạy lại hoặc Khôi phục tới sẽ gửi lại bản đó.
+              {lost !== live && ` Không muốn dùng bản ${lost} nữa thì bấm “Dùng lại bản này” ở bản ${live}.`}
+            </p>
+          )}
           {design.releases.length > 0 && (
             <table>
               <thead><tr><th>Bản</th><th>Phát hành lúc</th><th></th><th></th></tr></thead>
@@ -143,9 +150,8 @@ export function Design({ business: b, busy, act }: Props) {
                     <td>{r.version}</td>
                     <td>{when(r.created_at)}<br /><span className="muted small">{r.created_by}</span></td>
                     <td><a href={api.releaseFile(b.slug, r.version)} download>Tải xuống</a></td>
-                    <td>{r.running
-                      ? <span className="badge badge-running">Đang chạy</span>
-                      : <button disabled={off} onClick={() => setAsking(r.version)}>Dùng lại bản này</button>}</td>
+                    <td>{r.running && <span className="badge badge-running">Đang chạy</span>}
+                      {(!r.running || lost !== null) && <button disabled={off} onClick={() => setAsking(r.version)}>Dùng lại bản này</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -157,7 +163,7 @@ export function Design({ business: b, busy, act }: Props) {
               <div className="row">
                 <button onClick={close}>Thôi</button>
                 <button className="primary" disabled={off}
-                  onClick={async () => { if (await act(() => api.publish(b.slug, asking))) close(); }}>Dùng lại</button>
+                  onClick={async () => { if (await act(() => api.publish(b.slug, { version: asking }))) close(); }}>Dùng lại</button>
               </div>
             </Panel>
           )}

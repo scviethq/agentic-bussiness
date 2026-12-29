@@ -9,9 +9,21 @@ from core.rules import ancestors
 KINDS = {"branch": ("branch", "company"), "company": ("company",)}
 
 
-def place(program: Program, at: str, org_unit_id: str) -> str | None:
-    """Đơn vị để tìm người giữ vai trò, tính từ đơn vị của hồ sơ ngược lên."""
+def org_units(conn: sa.Connection, program: Program, org_unit_id: str) -> dict:
+    """Cây tổ chức có chứa đơn vị này. Bản mới đã bỏ nó thì ghép thêm từ bản gần nhất còn nó, để hồ sơ dở vẫn biết
+    ai ở trên mình."""
     units = program.doc["org_units"]
+    if org_unit_id in units:
+        return units
+    old = conn.execute(sa.text(
+        "SELECT payload->'blueprint'->'org_units' FROM design.release "
+        "WHERE jsonb_exists(payload->'blueprint'->'org_units', :u) ORDER BY seq DESC LIMIT 1"), {"u": org_unit_id}).scalar()
+    return {**(old or {}), **units}
+
+
+def place(conn: sa.Connection, program: Program, at: str, org_unit_id: str) -> str | None:
+    """Đơn vị để tìm người giữ vai trò, tính từ đơn vị của hồ sơ ngược lên."""
+    units = org_units(conn, program, org_unit_id)
     chain = list(ancestors(units, org_unit_id))
     if at == "unit":
         return chain[0]
@@ -24,7 +36,7 @@ def holders(conn: sa.Connection, program: Program, role_id: str, at: str, org_un
     return list(conn.execute(sa.text(
         "SELECT u.id FROM registry.app_user u JOIN registry.user_role r ON r.user_id = u.id "
         "WHERE u.active AND r.role_id = :r AND r.org_unit_id = :o ORDER BY u.id"),
-        {"r": role_id, "o": place(program, at, org_unit_id)}).scalars())
+        {"r": role_id, "o": place(conn, program, at, org_unit_id)}).scalars())
 
 
 def holds(conn: sa.Connection, program: Program, user_id: str, role_id: str, at: str, org_unit_id: str) -> bool:
@@ -65,7 +77,7 @@ def nobody(program: Program, levels: list[list[dict]]) -> str:
 def is_owner(conn: sa.Connection, program: Program, user_id: str, org_unit_id: str) -> bool:
     """Chủ doanh nghiệp, khai ở approval_policy.owner_role_id: người xử lý hồ sơ bị kẹt."""
     owner = program.doc["business"].get("approval_policy", {}).get("owner_role_id")
-    above = set(ancestors(program.doc["org_units"], org_unit_id))
+    above = set(ancestors(org_units(conn, program, org_unit_id), org_unit_id))
     return any(role == owner and unit in above for role, unit in _roles(conn, user_id))
 
 

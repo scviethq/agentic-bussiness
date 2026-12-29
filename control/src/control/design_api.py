@@ -1,5 +1,6 @@
 """Bản thiết kế của một doanh nghiệp: nạp, tải xuống, kiểm, so với bản đang chạy, phát hành, chạy thử."""
 import json
+import logging
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -8,7 +9,7 @@ import blueprint
 import sqlalchemy as sa
 from core.catalog import load_catalog
 from core.changes import changes
-from core.checks import check
+from core.checks import Finding, check
 from core.trial import trial_flows
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -25,6 +26,7 @@ from control.api_common import (
     load_business,
     require_user,
     running_release,
+    unanswered,
     start_after_commit,
 )
 from control.models import Business, Deployment, Draft, Instance, Release, User
@@ -42,6 +44,17 @@ def check_size(request: Request) -> None:
 
 
 router = APIRouter(prefix="/api/businesses/{slug}", dependencies=[Depends(require_user)])
+
+
+def findings(doc: dict) -> list[Finding]:
+    """Kiểm bản thiết kế. Bộ kiểm tra tự hỏng thì coi là một lỗi phải sửa: bản nháp đã lưu mà trang không mở được
+    nữa thì BA không còn đường nào để sửa."""
+    try:
+        return check(doc, load_catalog())
+    except Exception:
+        logging.exception("Bộ kiểm tra bản thiết kế bị hỏng")
+        return [Finding("K00", "Chưa kiểm được bản thiết kế này, do lỗi trong phần mềm. Hãy hoàn lại phần vừa sửa "
+                               "và báo cho đội phần mềm", True)]
 
 
 class FindingOut(BaseModel):
@@ -68,6 +81,7 @@ class DesignOut(BaseModel):
     findings: list[FindingOut]
     changes: list[ChangeOut]  # trống khi chưa có bản nào chạy
     releases: list[ReleaseOut]  # mới nhất trước
+    unanswered: int | None  # bản đã gửi mà không biết bản chạy nhận chưa; lần Chạy lại, Khôi phục tới sẽ gửi lại nó
     sources: Literal["fake"]  # phần mềm nguồn thật có từ lát 2
 
 
@@ -81,15 +95,17 @@ class FileIn(RevisionIn):
 
 def design_out(session: Session, business: Business) -> DesignOut:
     draft = session.get(Draft, business.id)
-    running = running_release(session, live_instance(session, business))
+    inst = live_instance(session, business)
+    running = running_release(session, inst)
     releases = session.execute(sa.select(Release.version, Release.created_at, Release.created_by)
                                .where(Release.business_id == business.id).order_by(Release.version.desc()))
     return DesignOut(
         revision=draft.revision,
-        findings=[FindingOut(**asdict(f)) for f in check(draft.doc, load_catalog())],
+        findings=[FindingOut(**asdict(f)) for f in findings(draft.doc)],
         changes=[ChangeOut(**asdict(c)) for c in changes(running.doc, draft.doc)] if running else [],
         releases=[ReleaseOut(version=v, created_at=at, created_by=by, running=running is not None and v == running.version)
                   for v, at, by in releases],
+        unanswered=unanswered(session, inst),
         sources="fake",
     )
 
@@ -166,6 +182,7 @@ def download_release(slug: str, version: int, session: SessionDep, user: Current
 
 
 class PublishIn(BaseModel):
+    revision: int | None = None  # lần sửa của bản nháp mà người bấm đang nhìn
     version: int | None = None  # trống: phát hành bản nháp; có số: dùng lại bản đó
 
 
@@ -174,13 +191,18 @@ HOW = {"draft": "provision", "error": "provision", "running": "release"}
 FIRST = {"paused": "Hãy bấm Chạy lại trước", "removed": "Hãy bấm Dựng lại trước"}
 
 
-def _from_draft(session: Session, business: Business, running: Release | None, user: User) -> Release:
+def _from_draft(session: Session, business: Business, running: Release | None, user: User, revision: int | None,
+                lost: bool) -> Release:
     draft = session.get(Draft, business.id)
-    if errors := [f for f in check(draft.doc, load_catalog()) if f.blocking]:
+    if revision is not None and draft.revision != revision:
+        raise HTTPException(409, "Bản nháp vừa có người sửa. Hãy xem lại các khác biệt rồi bấm Phát hành lần nữa")
+    if errors := [f for f in findings(draft.doc) if f.blocking]:
         raise HTTPException(422, {"message": f"Bản thiết kế còn {len(errors)} lỗi phải sửa",
                                   "findings": [asdict(f) for f in errors]})
     content = blueprint.content_hash(draft.doc)
     if running and running.content_hash == content:
+        if lost:
+            return running
         raise HTTPException(409, "Bản nháp giống bản đang chạy, không có gì để phát hành")
     newest = session.scalars(sa.select(Release).where(Release.business_id == business.id)
                              .order_by(Release.version.desc()).limit(1)).one_or_none()
@@ -195,12 +217,12 @@ def _from_draft(session: Session, business: Business, running: Release | None, u
     return release
 
 
-def _old(session: Session, business: Business, running: Release | None, version: int) -> Release:
+def _old(session: Session, business: Business, running: Release | None, version: int, lost: bool) -> Release:
     release = session.scalars(sa.select(Release).where(Release.business_id == business.id,
                                                        Release.version == version)).one_or_none()
     if release is None:
         raise HTTPException(404, f"Không có bản {version}")
-    if running and running.version == version:
+    if running and running.version == version and not lost:
         raise HTTPException(409, f"Bản {version} đang chạy")
     return release
 
@@ -231,7 +253,10 @@ def publish(slug: str, session: SessionDep, user: CurrentUser, request: Request,
     session.refresh(business)  # số bản có thể vừa tăng trong lúc chờ khóa
     running = running_release(session, inst)
     version = body.version if body else None
-    release = _from_draft(session, business, running, user) if version is None else _old(session, business, running, version)
+    # Lần gửi trước không rõ kết quả thì được gửi lại cả bản đang chạy: số thứ tự lớn hơn nên bỏ được lần gửi treo ấy.
+    lost = unanswered(session, inst) is not None
+    release = (_from_draft(session, business, running, user, body.revision if body else None, lost) if version is None
+               else _old(session, business, running, version, lost))
     sending = _queue(session, business, inst, release)
     begin_operation(session, inst, HOW[inst.status], allowed=set(HOW),
                     args={"version": release.version, "running": running and running.version})

@@ -142,7 +142,8 @@ Server đặt ngoài Việt Nam thì không phát hành được, vì dữ liệ
 
 1. Sinh cặp khóa mới. Thêm khóa công khai mới vào `SIGNING_PUBLIC_KEYS`, giữ khóa cũ.
 2. Đổi `SIGNING_PRIVATE_KEY` sang khóa mới, khởi động lại trung tâm và worker.
-3. Chỉ bỏ khóa công khai cũ khi mọi bản chạy đã nhận danh sách khóa mới. Bản chạy chỉ nhận danh sách này lúc được dựng, nên cứ giữ khóa cũ.
+3. Ở từng doanh nghiệp, bấm Tạm dừng rồi Chạy lại. Bản chạy chỉ nhận danh sách khóa lúc được dựng; chưa làm bước này thì phát hành và chạy thử đều bị từ chối.
+4. Mọi bản chạy đã qua bước 3 thì mới bỏ khóa công khai cũ.
 
 ## RAM của một bản chạy
 

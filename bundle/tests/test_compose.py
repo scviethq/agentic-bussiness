@@ -168,6 +168,22 @@ def test_temporal_lives_in_the_app_database(stack):
     assert set(ask("SELECT schemaname FROM pg_tables WHERE tablename IN ('executions', 'executions_visibility')")) == {"temporal", "temporal_visibility"}
 
 
+def test_migrate_again_does_not_wait_for_the_running_engine(stack):
+    """Lúc nâng cấp, migrate của bản mới chạy khi Temporal cũ còn đang ghi: không được đòi khóa bảng của nó."""
+    hold = subprocess.Popen(
+        ["docker", "exec", "-i", stack.compose("ps", "-q", "db").stdout.strip(), "psql", "-U", "app", "-d", "app", "-qtA"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        hold.stdin.write("BEGIN; SELECT count(*) >= 0 FROM temporal.executions;\n")
+        hold.stdin.flush()
+        assert hold.stdout.readline().strip() == "t"
+        r = stack.compose("run", "--rm", "--no-deps", "-e", "PGOPTIONS=-c lock_timeout=2000", "migrate", check=False)
+        assert r.returncode == 0, r.stderr[-1500:]
+    finally:
+        hold.stdin.close()
+        hold.wait(10)
+
+
 def test_only_the_web_is_published(stack):
     rows = stack.compose("ps", "-a", "--format", "{{.Service}} {{.Ports}}").stdout.splitlines()
     assert len(rows) >= 8 and [r.split()[0] for r in rows if "->" in r] == ["web"]

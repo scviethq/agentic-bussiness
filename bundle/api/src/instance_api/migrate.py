@@ -36,6 +36,7 @@ def prepare_temporal(url: str, password: str) -> None:
     schema, nhưng nó theo search_path của role. Chung CSDL thì một bản sao lưu chứa hồ sơ và luồng ở cùng một thời điểm.
 
     Lần nào cũng làm lại: sau khi khôi phục, mọi bảng thuộc về `app` nên phải trả chúng về đúng role.
+    Bảng đã đúng chủ thì không đụng: đổi chủ phải khóa cả bảng, mà lúc nâng cấp Temporal cũ vẫn đang ghi vào đó.
     """
     engine = sa.create_engine(url, poolclass=sa.pool.NullPool)
     with engine.begin() as c:
@@ -48,11 +49,12 @@ def prepare_temporal(url: str, password: str) -> None:
             c.exec_driver_sql(f"ALTER ROLE {role} SET search_path = {role}, public")
             c.exec_driver_sql(f"CREATE SCHEMA IF NOT EXISTS {role}")
             c.exec_driver_sql(f"ALTER SCHEMA {role} OWNER TO {role}")
-            owned = c.execute(sa.text(
-                "SELECT 'TABLE ' || CAST(c.oid::regclass AS text) FROM pg_class c WHERE c.relnamespace = CAST(:r AS regnamespace) AND c.relkind = 'r' "
-                "UNION ALL SELECT 'FUNCTION ' || CAST(p.oid::regprocedure AS text) FROM pg_proc p WHERE p.pronamespace = CAST(:r AS regnamespace)"),
+            wrong_owner = c.execute(sa.text(
+                "WITH me AS (SELECT oid, CAST(rolname AS text)::regnamespace AS home FROM pg_roles WHERE rolname = :r) "
+                "SELECT 'TABLE ' || c.oid::regclass FROM pg_class c, me WHERE c.relnamespace = me.home AND c.relkind = 'r' AND c.relowner <> me.oid "
+                "UNION ALL SELECT 'FUNCTION ' || p.oid::regprocedure FROM pg_proc p, me WHERE p.pronamespace = me.home AND p.proowner <> me.oid"),
                 {"r": role}).scalars().all()
-            for thing in owned:
+            for thing in wrong_owner:
                 c.exec_driver_sql(f"ALTER {thing} OWNER TO {role}")
 
 

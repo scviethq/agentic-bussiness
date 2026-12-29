@@ -4,6 +4,8 @@ import pytest
 import sqlalchemy as sa
 from blueprint import load_example
 
+from control import design_api
+
 DESIGN = "/api/businesses/duc-anh/design"
 
 
@@ -192,3 +194,24 @@ def test_trial_problem_is_shown(client, running, starter):
     starter.fail_with(TrialFailed("Chiết khấu phải là số từ 0 đến 100"))
     r = client.post(TRIAL, json=ORDER)
     assert r.status_code == 503 and "Chiết khấu phải là số từ 0 đến 100" in r.json()["detail"]
+
+
+def test_quoted_number_is_a_finding_and_can_be_corrected(client, upload, minh_phat):
+    minh_phat["tests"]["test_discount_head"]["input"]["order_value"] = "40000000"
+    r = upload(minh_phat)
+    assert r.status_code == 200 and [f["code"] for f in r.json()["findings"] if f["blocking"]] == ["K25"]
+    minh_phat["tests"]["test_discount_head"]["input"]["order_value"] = 40000000
+    r = upload(minh_phat, revision=client.get(DESIGN).json()["revision"])
+    assert r.status_code == 200 and not [f for f in r.json()["findings"] if f["blocking"]]
+
+
+def test_a_check_that_crashes_does_not_lock_the_page(client, upload, minh_phat, monkeypatch):
+    def broken(*_):
+        raise RecursionError("quá sâu")
+
+    monkeypatch.setattr(design_api, "check", broken)
+    assert upload(minh_phat).status_code == 200
+    [f] = client.get(DESIGN).json()["findings"]
+    assert f["blocking"] and "Chưa kiểm được bản thiết kế này" in f["message"]
+    r = client.post("/api/businesses/duc-anh/publish")
+    assert r.status_code == 422 and r.json()["detail"]["message"] == "Bản thiết kế còn 1 lỗi phải sửa"

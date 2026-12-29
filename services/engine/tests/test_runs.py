@@ -246,6 +246,19 @@ async def test_new_release_drops_what_an_open_run_needs(office, world, minh_phat
         assert all(o["status"] == "cancelled" for o in world.rows("order"))
 
 
+async def test_dropped_unit_still_leads_up_to_its_company(office, world, minh_phat):
+    """Bản mới bỏ đơn vị của hồ sơ: vẫn biết giám đốc của công ty nào phải duyệt, theo cây tổ chức lần cuối còn đơn vị ấy."""
+    run_id = await office.order(discount=16)
+    ask = await office.approval(run_id)
+    drop_unit(minh_phat)
+    world.publish(minh_phat)
+    minh_phat["params"]["self_approve_max"]["default"] = 6
+    world.publish(minh_phat)
+    await office.desk.decide(str(ask["id"]), "u_director", "approved")
+    reason = (await office.status(run_id, "exception"))["reason"]
+    assert reason and "Lỗi trong hệ thống" not in reason
+
+
 async def test_two_stuck_branches_are_shown_one_at_a_time(office, world, minh_phat):
     """Hai luồng con cùng kẹt: gỡ cái này thì cái kia hiện ra, không biến mất."""
     child = minh_phat["workflows"]["wf_quick_order"]

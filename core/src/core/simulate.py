@@ -132,6 +132,9 @@ def run_tests(doc: dict) -> list[str]:
             wrong = _rule_wrong(doc, test, params) if "rule_id" in test else _flow_wrong(doc, test, params)
         except (MissingValue, NoRule) as e:
             wrong = [f"không chạy được, {e}"]
+        except (TypeError, ValueError, ArithmeticError, LookupError, AttributeError):
+            # Schema không biết kiểu của từng ô trong kịch bản. Hay gặp nhất: con số nằm trong dấu ngoặc kép.
+            wrong = ["không chạy được, có số liệu viết sai kiểu, ví dụ con số nằm trong dấu ngoặc kép"]
         if wrong:
             out.append(f"Kịch bản “{test['name']}”: {'; '.join(wrong)}")
     return out
