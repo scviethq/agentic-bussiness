@@ -28,7 +28,7 @@ def initial_draft(name: str, business_types: list[str], modules: list[str], pref
         "schema_version": blueprint.CURRENT_VERSION,
         "business": {"name": name, "business_types": list(business_types), "structure": "small_company"},
         "org_units": {"ou_root": {"kind": "company", "name": name, "parent_id": None}},
-        "systems": {"sys_1": {"no": 1, "name": ""}},
+        "systems": {"sys_1": {"no": 1, "name": "Phần mềm chính"}},
         "module_instances": module_instances,
         "roles": {},
     }

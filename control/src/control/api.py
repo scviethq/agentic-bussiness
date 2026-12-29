@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import accounts, audit, auth_api, catalog, lifecycle_api
+from control import accounts, audit, auth_api, catalog, design_api, lifecycle_api
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -299,6 +299,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
     app.include_router(auth_api.router)
     app.include_router(router)
     app.include_router(lifecycle_api.router)
+    app.include_router(design_api.router)
     return app
 
 

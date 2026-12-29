@@ -236,6 +236,7 @@ name = "control"
 version = "0.1.0"
 source = { editable = "control" }
 dependencies = [
+    { name = "agentic-core" },
     { name = "alembic" },
     { name = "blueprint" },
     { name = "fastapi" },
@@ -251,6 +252,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agentic-core", editable = "core" },
     { name = "alembic", specifier = ">=1.13" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "fastapi", specifier = ">=0.115" },

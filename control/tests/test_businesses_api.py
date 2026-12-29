@@ -77,7 +77,7 @@ def test_draft_matches_blueprint_schema(client, create_business, session):
     )).one()
     assert blueprint.validate(doc) == [] and revision == 1 and schema_version == blueprint.CURRENT_VERSION
     assert doc["org_units"] == {"ou_root": {"kind": "company", "name": "Công ty Đức Anh", "parent_id": None}}
-    assert doc["systems"] == {"sys_1": {"no": 1, "name": ""}}
+    assert doc["systems"] == {"sys_1": {"no": 1, "name": "Phần mềm chính"}}
     assert {k: (v["type"], v["code"]) for k, v in doc["module_instances"].items()} == {
         "mi_ban1": ("sales", "BAN-01"), "mi_kho1": ("inventory", "KHO-01"), "mi_bhs1": ("warranty", "BHS-01")}
     assert doc["business"]["structure"] == "small_company" and doc["roles"] == {}

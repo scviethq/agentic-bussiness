@@ -7,15 +7,31 @@ def test_all_20_sample_scenarios_pass(minh_phat, small_shop):
 
 
 def test_wrong_expectation_is_reported_with_what_came_out(minh_phat):
-    minh_phat["tests"]["test_discount_head"]["expect"]["action"] = "auto"
-    [message] = run_tests(minh_phat)
-    assert "test_discount_head" in message and "approve" in message
+    minh_phat["tests"]["test_discount_head"]["expect"]["levels"] = [["role_company_director"]]
+    assert run_tests(minh_phat) == ["Kịch bản “Chiết khấu 8%: Trưởng phòng duyệt”: mong đợi Giám đốc công ty duyệt, "
+                                    "thực tế Trưởng phòng duyệt"]
+
+
+def test_failed_scenario_reads_as_vietnamese(minh_phat):
+    minh_phat["params"]["self_approve_max"]["default"] = 8
+    assert run_tests(minh_phat)[0] == ("Kịch bản “Chiết khấu 8%: Trưởng phòng duyệt”: mong đợi cần duyệt, thực tế tự duyệt")
+
+
+def test_failed_hard_rule_and_flow_read_as_vietnamese(minh_phat):
+    tests = minh_phat["tests"]
+    tests["test_credit_ok"]["expect"]["triggered"] = True
+    tests["test_order_expired"]["expect"] = {"end": "done", "visits": ["order"], "skips": ["approve"]}
+    minh_phat["tests"] = {k: tests[k] for k in ("test_credit_ok", "test_order_expired")}
+    credit, order = run_tests(minh_phat)
+    assert credit.endswith(": mong đợi quy tắc chặn, thực tế không chặn")
+    assert order.endswith(": mong đợi kết thúc ở “done”, thực tế ở “stopped”; không đi qua bước “Tạo đơn bán”; "
+                          "vẫn đi qua bước “Theo cấp của quy tắc”")
 
 
 def test_scenario_missing_an_answer_says_where(minh_phat):
     del minh_phat["tests"]["test_order_auto"]["answers"]["quote"]
     [message] = run_tests(minh_phat)
-    assert "test_order_auto" in message and "$quote.total" in message
+    assert minh_phat["tests"]["test_order_auto"]["name"] in message and "$quote.total" in message
 
 
 def test_blocked_scenario_follows_on_blocked(minh_phat):

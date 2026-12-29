@@ -4,6 +4,8 @@ import sys
 
 import sqlalchemy as sa
 
+from control.db import run_migrations
+
 ALEMBIC = os.path.join(os.path.dirname(__file__), "..", "alembic.ini")
 
 
@@ -39,3 +41,22 @@ def test_older_image_leaves_a_newer_database_alone(empty_database_url):
 
 def test_fails_when_the_database_is_unreachable():
     assert migrate("postgresql+psycopg://x:x@127.0.0.1:1/x").returncode != 0
+
+
+def test_unnamed_systems_get_a_name(empty_database_url):
+    """Bản nháp tạo trước 0.4.0 có hệ thống chưa có tên, K16 chặn. Bản đã phát hành thì không ai được sửa."""
+    run_migrations(empty_database_url, "0004_accounts")
+    doc = '{"systems": {"sys_1": {"no": 1, "name": ""}, "sys_2": {"no": 2, "name": "Kho"}}, "roles": {}}'
+    run_sql(empty_database_url, f"""
+        INSERT INTO registry.business (id, slug, name) VALUES ('00000000-0000-0000-0000-000000000001', 'a', 'A');
+        INSERT INTO registry.business (id, slug, name) VALUES ('00000000-0000-0000-0000-000000000002', 'b', 'B');
+        INSERT INTO design.draft (business_id, doc, schema_version, revision, removed) VALUES
+            ('00000000-0000-0000-0000-000000000001', '{doc}', '1.3', 4, '[]'),
+            ('00000000-0000-0000-0000-000000000002', '{doc.replace('"name": ""', '"name": "Bán hàng"')}', '1.3', 2, '[]');
+        INSERT INTO design.release (id, business_id, version, doc, schema_version, content_hash, draft_revision, created_by)
+            VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 1, '{doc}', '1.3', 'x', 4, 'a')""")
+    run_migrations(empty_database_url)
+    ask = lambda table: run_sql(empty_database_url, f"SELECT jsonb_agg(jsonb_build_array(revision, doc->'systems'->'sys_1'->>'name', "
+                                f"doc->'systems'->'sys_2'->>'name') ORDER BY revision) FROM {table}")
+    assert ask("design.draft") == [[2, "Bán hàng", "Kho"], [5, "Phần mềm chính", "Kho"]]
+    assert ask("(SELECT draft_revision AS revision, doc FROM design.release) r") == [[4, "", "Kho"]]
