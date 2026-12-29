@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "agentic-business",
     "agentic-core",
+    "agentic-engine",
     "blueprint",
     "control",
     "instance-api",
@@ -20,6 +21,7 @@ source = { virtual = "." }
 [package.dev-dependencies]
 dev = [
     { name = "agentic-core" },
+    { name = "agentic-engine" },
     { name = "blueprint" },
     { name = "control" },
     { name = "httpx" },
@@ -36,6 +38,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "agentic-core", editable = "core" },
+    { name = "agentic-engine", editable = "services/engine" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "control", editable = "control" },
     { name = "httpx", specifier = ">=0.27" },
@@ -60,6 +63,27 @@ dependencies = [
 requires-dist = [
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "typer", specifier = ">=0.12" },
+]
+
+[[package]]
+name = "agentic-engine"
+version = "0.1.0"
+source = { editable = "services/engine" }
+dependencies = [
+    { name = "agentic-core" },
+    { name = "blueprint" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "sqlalchemy" },
+    { name = "temporalio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agentic-core", editable = "core" },
+    { name = "blueprint", editable = "libs/blueprint" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "sqlalchemy", specifier = ">=2.0" },
+    { name = "temporalio", specifier = ">=1.38" },
 ]
 
 [[package]]

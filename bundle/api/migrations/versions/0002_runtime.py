@@ -1,0 +1,175 @@
+"""Người dùng, hồ sơ đang chạy, việc giao cho người, lệnh gọi tool, sự kiện, nhật ký.
+
+Chỉ thêm bảng mới, không đụng bảng của 0001: khi lùi bản, phần mềm cũ vẫn chạy được trên CSDL này.
+
+Revision ID: 0002_runtime
+"""
+from alembic import op
+
+revision = "0002_runtime"
+down_revision = "0001_init"
+branch_labels = None
+depends_on = None
+
+TABLES = """
+CREATE TABLE registry.app_user (
+    id text PRIMARY KEY,
+    name text NOT NULL,
+    active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE registry.user_role (
+    user_id text NOT NULL REFERENCES registry.app_user,
+    role_id text NOT NULL,
+    org_unit_id text NOT NULL,
+    PRIMARY KEY (user_id, role_id, org_unit_id)
+);
+CREATE INDEX user_role_by_role ON registry.user_role (role_id, org_unit_id);
+
+CREATE SCHEMA runtime;
+CREATE TABLE runtime.workflow_run (
+    id uuid PRIMARY KEY,
+    request_id text NOT NULL UNIQUE,          -- mã của lần bấm nút: bấm hai lần vẫn là một hồ sơ
+    workflow_id text NOT NULL,
+    release_seq integer NOT NULL REFERENCES design.release,
+    org_unit_id text NOT NULL,
+    requester text NOT NULL REFERENCES registry.app_user,
+    input jsonb NOT NULL,
+    status text NOT NULL CHECK (status IN ('starting', 'running', 'exception', 'done', 'stopped', 'cancelled')),
+    step text,                                -- bước đang kẹt, khi status là exception
+    reason text,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz
+);
+CREATE INDEX workflow_run_open ON runtime.workflow_run (status) WHERE ended_at IS NULL;
+
+CREATE TABLE runtime.task (
+    id uuid PRIMARY KEY,
+    run_id uuid NOT NULL REFERENCES runtime.workflow_run,
+    step text NOT NULL,
+    visit integer NOT NULL,
+    attempt integer NOT NULL,
+    line integer NOT NULL DEFAULT -1,         -- dòng hàng, khi việc là lùi một dòng của for_each
+    kind text NOT NULL CHECK (kind IN ('human', 'undo')),
+    role_id text NOT NULL,
+    at text NOT NULL,
+    org_unit_id text NOT NULL,
+    fields jsonb NOT NULL,
+    note text,
+    due_at timestamptz,
+    status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'expired', 'cancelled')),
+    done_by text,
+    data jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (run_id, step, visit, attempt, line, kind)
+);
+
+CREATE TABLE runtime.approval (
+    id uuid PRIMARY KEY,
+    run_id uuid NOT NULL REFERENCES runtime.workflow_run,
+    step text NOT NULL,
+    visit integer NOT NULL,
+    attempt integer NOT NULL,
+    rule_id text NOT NULL DEFAULT '',         -- quy tắc cứng đã đòi duyệt; trống là bước duyệt trong luồng
+    input_hash text NOT NULL DEFAULT '',      -- mã băm của các số liệu quy tắc đó đã xét
+    command jsonb,
+    facts jsonb,
+    levels jsonb NOT NULL,
+    level integer NOT NULL DEFAULT 0,
+    requested_by text NOT NULL,
+    due_at timestamptz NOT NULL,
+    status text NOT NULL DEFAULT 'open'
+        CHECK (status IN ('open', 'approved', 'rejected', 'expired', 'returned', 'cancelled')),
+    decisions jsonb NOT NULL DEFAULT '[]',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (run_id, step, visit, attempt, rule_id, input_hash)
+);
+
+CREATE TABLE runtime.tool_call (
+    key text PRIMARY KEY,
+    run_id uuid REFERENCES runtime.workflow_run,
+    step text,
+    visit integer,
+    tool text NOT NULL,
+    module_instance_id text NOT NULL,
+    acting_user text,                         -- trống là hệ thống
+    args jsonb NOT NULL,
+    args_hash text NOT NULL,
+    status text NOT NULL CHECK (status IN ('started', 'done', 'blocked', 'unknown')),
+    wrote boolean NOT NULL DEFAULT false,
+    result jsonb,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz
+);
+CREATE INDEX tool_call_by_run ON runtime.tool_call (run_id);
+
+CREATE TABLE runtime.event (
+    id text PRIMARY KEY,                      -- mã do bên phát đặt: nhận trùng thì bỏ qua
+    name text NOT NULL,
+    module_instance_id text NOT NULL,
+    payload jsonb NOT NULL,
+    at timestamptz NOT NULL,
+    received_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX event_by_name ON runtime.event (name, module_instance_id, at);
+CREATE TABLE runtime.event_wait (
+    id uuid PRIMARY KEY,
+    run_id uuid NOT NULL REFERENCES runtime.workflow_run,
+    step text NOT NULL,
+    visit integer NOT NULL,
+    attempt integer NOT NULL,
+    name text NOT NULL,
+    module_instance_id text NOT NULL,
+    match jsonb NOT NULL,
+    event_id text REFERENCES runtime.event,
+    closed_at timestamptz,                    -- luồng đã nhận sự kiện, hoặc thôi chờ
+    UNIQUE (run_id, step, visit, attempt)
+);
+CREATE INDEX event_wait_open ON runtime.event_wait (name, module_instance_id) WHERE closed_at IS NULL;
+
+CREATE TABLE runtime.notice (
+    id uuid PRIMARY KEY,
+    run_id uuid NOT NULL REFERENCES runtime.workflow_run,
+    to_user text,
+    to_customer text,
+    text text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK ((to_user IS NULL) <> (to_customer IS NULL))
+);
+
+CREATE TABLE runtime.trace_step (
+    id bigserial PRIMARY KEY,
+    run_id uuid NOT NULL REFERENCES runtime.workflow_run,
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    step text,
+    visit integer,
+    kind text NOT NULL,
+    data jsonb NOT NULL
+);
+CREATE INDEX trace_step_by_run ON runtime.trace_step (run_id, id);
+
+CREATE SCHEMA audit;
+CREATE TABLE audit.entry (
+    id bigserial PRIMARY KEY,
+    at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    actor text NOT NULL,
+    action text NOT NULL,
+    data jsonb NOT NULL
+);
+CREATE FUNCTION audit.refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'audit.entry chỉ được thêm, không sửa hay xóa';
+END $$;
+CREATE TRIGGER entry_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON audit.entry
+    FOR EACH STATEMENT EXECUTE FUNCTION audit.refuse();
+"""
+
+
+def upgrade() -> None:
+    op.execute(TABLES)
+
+
+def downgrade() -> None:
+    op.execute("DROP SCHEMA audit CASCADE")
+    op.execute("DROP SCHEMA runtime CASCADE")
+    op.execute("DROP TABLE registry.user_role")
+    op.execute("DROP TABLE registry.app_user")

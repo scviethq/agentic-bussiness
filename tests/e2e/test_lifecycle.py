@@ -70,7 +70,7 @@ def test_broken_upgrade_rolls_back_and_neighbour_untouched(control, worker, next
         assert f"Nâng lên {version} không được, đã lùi về test" in inst["status_reason"]
         h = health(inst["url"])
         assert (h["bundle_version"], h["release_version"]) == ("test", 1)
-        assert migration(a) == "0002_next"  # CSDL đã bị bản mới đổi, bản cũ vẫn chạy
+        assert migration(a) == "9999_next"  # CSDL đã bị bản mới đổi, bản cũ vẫn chạy
         assert psql(project(a), "SELECT x FROM don_hang") == "7"
 
     # Cả nhóm: bản tốt thì lên hết, lần lượt.
@@ -165,7 +165,7 @@ def test_restore_from_before_upgrade(control, worker, next_images):  # Điểm s
     inst = wait_idle(control, slug)
     assert (inst["status"], inst["status_reason"]) == ("running", None)
     assert psql(name, "SELECT x FROM don_hang") == "7"
-    assert migration(slug) == "0002_next"  # CSDL cũ đã được nâng lại
+    assert migration(slug) == "9999_next"  # CSDL cũ đã được nâng lại
     h = health(inst["url"])
     assert (h["bundle_version"], h["release_version"], h["status"]) == ("next", 1, "ok")
     labels = [b["label"] for b in control.http.get(f"/businesses/{slug}/backups").json()]

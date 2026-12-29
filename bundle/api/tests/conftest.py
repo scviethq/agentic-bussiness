@@ -37,7 +37,7 @@ def engine(database_url):
 @pytest.fixture(autouse=True)
 def clean(engine):
     with engine.begin() as c:
-        c.execute(sa.text("TRUNCATE registry.instance_identity, design.release"))
+        c.execute(sa.text("TRUNCATE registry.instance_identity, design.release CASCADE"))
 
 
 @pytest.fixture(scope="session")

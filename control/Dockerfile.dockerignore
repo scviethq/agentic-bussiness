@@ -11,6 +11,10 @@
 !bundle/compose.yaml
 # uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của bản chạy không vào.
 !bundle/api/pyproject.toml
+!core/pyproject.toml
+!modules/pyproject.toml
+!adapters/pyproject.toml
+!services/engine/pyproject.toml
 
 **/tests
 **/__pycache__

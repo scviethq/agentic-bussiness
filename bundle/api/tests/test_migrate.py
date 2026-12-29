@@ -67,3 +67,18 @@ def test_health_says_whether_the_database_is_known(client, engine):
     finally:
         with engine.begin() as c:
             c.execute(sa.text("UPDATE alembic_version SET version_num = :v"), {"v": now})
+
+
+def test_previous_app_version_still_runs_on_the_new_tables(empty_database_url):
+    """Bản liền trước chỉ biết bảng của 0001, nên các bảng đó phải giữ nguyên từng cột."""
+    from alembic import command
+
+    from instance_api.migrate import _config
+    columns = ("SELECT string_agg(table_schema || '.' || table_name || '.' || column_name || ' ' || data_type || is_nullable, ',' "
+               "ORDER BY 1) FROM information_schema.columns WHERE (table_schema, table_name) IN "
+               "(('registry', 'instance_identity'), ('design', 'release'))").replace("ORDER BY 1", "ORDER BY table_name, ordinal_position")
+    command.upgrade(_config(empty_database_url), "0001_init")
+    before = run_sql(empty_database_url, columns)
+    command.upgrade(_config(empty_database_url), "head")
+    assert before and run_sql(empty_database_url, columns) == before
+    assert run_sql(empty_database_url, "SELECT to_regclass('runtime.tool_call') IS NOT NULL")
