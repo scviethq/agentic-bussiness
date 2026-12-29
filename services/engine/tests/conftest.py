@@ -7,20 +7,11 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 
+from engine.demo import PEOPLE, fill, hire, open_sources, put_release
 from instance_api.db import run_migrations
 
 ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@localhost:55433/postgres")
 EXAMPLES = Path(__file__).resolve().parents[3] / "schemas" / "blueprint" / "v1" / "examples"
-PEOPLE = {
-    "u_sale": ("Lan", "role_sales_rep", "ou_trade_sales"),
-    "u_admin": ("Hoa", "role_sales_admin", "ou_trade_sales"),
-    "u_head": ("Bình", "role_dept_head", "ou_trade_sales"),
-    "u_head_eng": ("Sơn", "role_dept_head", "ou_mfg_eng"),
-    "u_director": ("Minh", "role_company_director", "ou_trade"),
-    "u_director_mfg": ("Tùng", "role_company_director", "ou_mfg"),
-    "u_accountant": ("Thu", "role_chief_accountant", "ou_trade"),
-    "u_owner": ("Phát", "role_group_leader", "ou_group"),
-}
 
 
 @pytest.fixture(scope="session")
@@ -74,22 +65,12 @@ def minh_phat(_example):
 @pytest.fixture
 def publish(engine):
     """Đưa một bản phát hành vào CSDL bản chạy, như thể trung tâm vừa gửi. Trả số thứ tự."""
-
-    def put(doc: dict) -> int:
-        with engine.begin() as c:
-            return c.execute(sa.text(
-                "INSERT INTO design.release (seq, version, payload, signature, key_id) SELECT coalesce(max(seq), 0) + 1, coalesce(max(seq), 0) + 1, "
-                "CAST(:p AS jsonb), 'x', 'x' FROM design.release RETURNING seq"), {"p": json.dumps({"blueprint": doc}, ensure_ascii=False)}).scalar_one()
-
-    return put
+    return lambda doc: put_release(engine, doc)
 
 
 @pytest.fixture
 def staff(engine):
-    with engine.begin() as c:
-        for uid, (name, role, unit) in PEOPLE.items():
-            c.execute(sa.text("INSERT INTO registry.app_user (id, name) VALUES (:u, :n)"), {"u": uid, "n": name})
-            c.execute(sa.text("INSERT INTO registry.user_role VALUES (:u, :r, :o)"), {"u": uid, "r": role, "o": unit})
+    hire(engine)
     return PEOPLE
 
 
@@ -101,29 +82,13 @@ def program(minh_phat):
     return compile_blueprint(minh_phat, load_catalog())
 
 
-STOCK = 10
-CATALOG_ROWS = {
-    "sys_1": {
-        "product": [{"product_id": f"SP-{i}", "product_code": f"B{i}", "product_name": f"Máy bơm {i}", "price": 10_000_000, "floor_price": 9_000_000} for i in (1, 2, 3)],
-        "stock": [{"product_id": f"SP-{i}", "warehouse_id": "K1", "on_hand": STOCK} for i in (1, 2, 3)],
-        "receivable": [{"customer_id": "KH-1", "amount": 0, "credit_limit": 100_000_000}, {"customer_id": "KH-2", "amount": 0, "credit_limit": 9_000_000_000}],
-    },
-    "sys_3": {"customer": [{"customer_id": "KH-1", "name": "Đại lý Một"}, {"customer_id": "KH-2", "name": "Đại lý Hai"}]},
-}
-
-
 class World:
     """Một doanh nghiệp đang chạy: bản phát hành đã nhận, người dùng, và hai phần mềm nguồn giả (NetSuite sys_1, Odoo sys_3)."""
 
     def __init__(self, engine, url, publish):
-        from adapters.fake import FakeAdapter
-
         self.engine, self.url, self.publish = engine, url, publish
-        self.sources = {s: FakeAdapter(url, s) for s in CATALOG_ROWS}
-        self.sources["sys_1"].prepare()
-        for system, tables in CATALOG_ROWS.items():
-            for entity, rows in tables.items():
-                self.sources[system].seed(entity, rows)
+        self.sources = open_sources(url)
+        fill(self.sources)
 
     def source(self, entity):
         return self.sources["sys_3" if entity in ("order", "customer") else "sys_1"]
@@ -158,8 +123,8 @@ def world(engine, database_url, publish, staff, minh_phat):
 class Office:
     """Một ngày làm việc: luồng chạy trên Temporal tua giờ, người dùng bấm qua `Desk`."""
 
-    def __init__(self, env, desk, world):
-        self.env, self.desk, self.world = env, desk, world
+    def __init__(self, env, desk, world, patience=30):
+        self.env, self.desk, self.world, self.patience = env, desk, world, patience
 
     async def order(self, discount=3, customer="KH-2", items=None, user="u_sale", request_id=None):
         items = items or [{"product_id": "SP-1", "quantity": 2}]
@@ -170,7 +135,7 @@ class Office:
         """Chờ tới khi `look()` có kết quả, mỗi lần tua một giây."""
         import time
 
-        give_up = time.monotonic() + 30
+        give_up = time.monotonic() + self.patience
         while time.monotonic() < give_up:
             if got := look():
                 return got
@@ -211,8 +176,8 @@ async def temporal():
 
 
 @pytest.fixture
-def office_for(temporal, world):
-    return lambda desk: Office(temporal, desk, world)
+def new_office():
+    return Office
 
 
 @pytest.fixture

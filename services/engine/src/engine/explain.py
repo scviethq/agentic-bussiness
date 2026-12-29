@@ -76,6 +76,9 @@ class _Say:
     def hard_rule(self, d: dict) -> str:
         return f"Quy tắc {self.rule_name(d['rule_id'])}, bản phát hành số {d['release']}: {'vướng' if d['hit'] else 'không vướng'}"
 
+    def waived(self, d: dict) -> str:
+        return f"Đã được duyệt cho qua quy tắc {self.rule_name(d['rule_id'])}"
+
     def tool(self, d: dict) -> str:
         text = f"{self.who(d['by'])} gọi {d['tool']}: {CALLED[d.get('status', 'ok')]}"
         return f"{text}. {d['reason']}" if d.get("reason") else text

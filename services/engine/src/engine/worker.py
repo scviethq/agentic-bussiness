@@ -28,19 +28,21 @@ def open_database(url: str) -> sa.Engine:
     return sa.create_engine(url, pool_size=2 * ACTIVITIES, max_overflow=5, pool_pre_ping=True)
 
 
-def make_worker(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapter], agent_runner: AgentRunner | None = None) -> Worker:
+def make_worker(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapter], agent_runner: AgentRunner | None = None,
+                task_queue: str = TASK_QUEUE) -> Worker:
     a = Activities(engine, Gateway(engine, adapters), agent_runner)
-    return Worker(client, task_queue=TASK_QUEUE, workflows=[BusinessRun],
+    return Worker(client, task_queue=task_queue, workflows=[BusinessRun],
                   activities=[a.begin, a.finish, a.call_tool, a.undo_with_tool, a.ask_rule, a.run_agent, a.allow_again,
                               a.open_task, a.open_approval, a.open_wait, a.look, a.remind, a.notify],
                   activity_executor=ThreadPoolExecutor(ACTIVITIES), max_concurrent_activities=ACTIVITIES,
                   graceful_shutdown_timeout=timedelta(seconds=10))
 
 
-async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapter], agent_runner: AgentRunner | None = None) -> None:
+async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapter], agent_runner: AgentRunner | None = None,
+                task_queue: str = TASK_QUEUE) -> None:
     """Chạy tới khi bị hủy."""
-    desk = Desk(engine, client)
-    async with make_worker(client, engine, adapters, agent_runner):
+    desk = Desk(engine, client, task_queue)
+    async with make_worker(client, engine, adapters, agent_runner, task_queue):
         while True:
             try:
                 await desk.sweep()

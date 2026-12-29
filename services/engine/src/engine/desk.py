@@ -35,8 +35,8 @@ class NotAllowed(Exception):
 
 
 class Desk:
-    def __init__(self, engine: sa.Engine, client: Client):
-        self.engine, self.client = engine, client
+    def __init__(self, engine: sa.Engine, client: Client, task_queue: str = TASK_QUEUE):
+        self.engine, self.client, self.task_queue = engine, client, task_queue
 
     # ---- hồ sơ
 
@@ -224,7 +224,7 @@ class Desk:
         """Bắt đầu luồng Temporal của hồ sơ. Gọi lại bao nhiêu lần cũng chỉ có một."""
         given = await asyncio.to_thread(self._run_input, run_id)
         try:
-            await self.client.start_workflow(BusinessRun.run, given, id=f"run-{run_id}", task_queue=TASK_QUEUE,
+            await self.client.start_workflow(BusinessRun.run, given, id=f"run-{run_id}", task_queue=self.task_queue,
                                              id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE)
         except WorkflowAlreadyStartedError:
             pass

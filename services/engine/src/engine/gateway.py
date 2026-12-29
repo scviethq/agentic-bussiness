@@ -295,6 +295,7 @@ class Gateway:
         key = {"r": who.run_id, "rule": rid, "h": _hash(given)}
         with self.engine.begin() as c:
             if c.execute(sa.text("SELECT 1 FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h AND status = 'approved'"), key).first():
+                self._trace(c, call, "waived", rule_id=rid)
                 return None
             here = {**key, "s": who.step, "v": who.visit, "a": who.attempt}
             row = c.execute(sa.text("SELECT id, status, due_at FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h "
@@ -314,4 +315,5 @@ class Gateway:
                     "VALUES (:id, :r, :s, :v, :a, :rule, :h, CAST(:cmd AS jsonb), CAST(:f AS jsonb), CAST(:l AS jsonb), :by, :due)"),
                     {**here, "id": approval_id, "cmd": trace.as_json({"tool": call.tool, "module_instance_id": call.module_instance_id, "args": args}),
                      "f": trace.as_json(facts), "l": trace.as_json(levels), "by": who.user_id or requester, "due": due})
+                self._trace(c, call, "approval", approval_id=approval_id, rule_id=rid, levels=levels, due_at=due)
         return Result("needs_approval", reason=rule["message"], rule_id=rid, approval_id=approval_id, due_at=due)

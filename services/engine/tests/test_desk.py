@@ -120,6 +120,8 @@ async def test_over_the_credit_limit_the_director_may_waive(office, world):
     await office.waiting_delivery(run_id)
     assert len(world.rows("reservation")) == 2
     assert len(world.sql("SELECT 1 FROM runtime.approval")) == 1
+    text = [x.text for x in await office.desk.explain(run_id)]
+    assert "Chờ Giám đốc công ty duyệt" in text and any(t.startswith("Đã được duyệt cho qua quy tắc “Không giữ hàng khi nợ") for t in text)
 
 
 async def test_reminder_reaches_the_approver(office, world):
@@ -189,7 +191,7 @@ async def test_explain_names_rule_row_release_and_person(office, world):
     assert text[-1] == "Hồ sơ hoàn tất"
 
 
-async def test_clicks_survive_a_lost_signal(temporal, engine, world, office_for):
+async def test_clicks_survive_a_lost_signal(temporal, engine, world, new_office):
     """Lời nhắc tới luồng bị mất. Lần quét sau nhắc lại, và hồ sơ đi tiếp."""
     from engine.desk import Desk
     from engine.worker import make_worker
@@ -198,7 +200,7 @@ async def test_clicks_survive_a_lost_signal(temporal, engine, world, office_for)
         async def _signal(self, *a):
             pass
 
-    office = office_for(Deaf(engine, temporal.client))
+    office = new_office(temporal, Deaf(engine, temporal.client), world)
     async with make_worker(temporal.client, engine, world.sources):
         run_id = await office.order(discount=8)
         await office.desk.decide(str((await office.approval(run_id))["id"]), "u_head", "approved")

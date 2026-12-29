@@ -182,3 +182,36 @@ async def test_subflow_runs_inside_its_parent_and_is_undone_with_it(office, worl
     await office.status(run_id, "cancelled")
     assert world.rows("order")[0]["status"] == "cancelled"
     assert any(x.step == "Tạo đơn bán" for x in await office.desk.explain(run_id))
+
+
+async def test_rule_change_applies_to_the_next_order(office, world, minh_phat):
+    """Cùng một worker, không khởi động lại: đơn sau theo bản mới, hồ sơ bắt đầu trước đó vẫn theo bản cũ."""
+    waiting = await office.order(discount=6)
+    ask = await office.approval(waiting)
+    early = await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "Lấy 2 máy bơm"}, "r1")
+    await office.status(early, "exception")
+
+    minh_phat["params"]["self_approve_max"]["default"] = 7
+    world.publish(minh_phat)
+    await office.waiting_delivery(await office.order(discount=6))
+    assert len(world.rows("order")) == 1  # đơn mới tự duyệt
+
+    await office.desk.resolve(early, "u_owner", "skip", "Nhập tay")
+    task = await office.task(early)
+    await office.desk.complete_task(str(task["id"]), "u_admin", {"customer_id": "KH-2", "items": LINES, "discount": 6})
+    await office.approval(early)  # xét quy tắc sau khi có bản mới, nhưng hồ sơ bắt đầu ở bản cũ
+    await office.desk.decide(str(ask["id"]), "u_head", "approved")
+    await office.waiting_delivery(waiting)
+    assert any("bản phát hành số 1: cần Trưởng phòng duyệt" in x.text for x in await office.desk.explain(early))
+
+
+async def test_hard_rule_change_applies_at_once(office, world, minh_phat):
+    """Quy tắc cứng `immediately`: hồ sơ đang chờ duyệt cũng theo bản mới nhất khi ghi."""
+    run_id = await office.order(discount=8)
+    ask = await office.approval(run_id)
+    minh_phat["rules"]["rule_floor_price"]["when"] = {"below_floor": {"eq": False}}
+    minh_phat["tests"]["test_floor_price"]["expect"]["triggered"] = False
+    world.publish(minh_phat)
+    await office.desk.decide(str(ask["id"]), "u_head", "approved")
+    await office.until(lambda: world.sql("SELECT 1 FROM runtime.approval WHERE rule_id = 'rule_floor_price' AND status = 'open'"), "hồ sơ duyệt giá sàn")
+    assert world.rows("order") == []
