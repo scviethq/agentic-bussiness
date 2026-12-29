@@ -665,7 +665,7 @@ Có hai loại CSDL. **CSDL quản lý** nằm ở trung tâm quản lý:
 
 | Schema | Bảng chính |
 |---|---|
-| `identity` | `user`, `business_member` (ai có quyền gì trên business nào) |
+| `identity` | `user` (mật khẩu đã băm, có phải quản trị không), `session`, `password_link` (đường dẫn đặt mật khẩu dùng một lần), `business_member` (ai có quyền gì trên business nào) |
 | `catalog` | `business_type`, `module_type`, `role_template`, `module_release`, `industry_template` |
 | `registry` | `business` (gồm tên miền con, email quản trị), `instance` (bản chạy), `server` (gồm quốc gia đặt máy), `domain` |
 | `design` | `draft`, `draft_change`, `proposal`, `check_result`, `release`, `deployment`, `test_result` |
@@ -709,10 +709,11 @@ Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.h
 
 - API nhận token đã ký ngay từ lát 1. Không có cơ chế tự khai danh tính, kể cả khi phát triển.
 - Lời gọi nội bộ dùng token ngắn hạn, ghi rõ dịch vụ đích.
+- **Studio:** mỗi BA một tài khoản, quản trị tạo và khóa. BA chỉ thấy doanh nghiệp do mình tạo hoặc được thêm vào; người ngoài nhận câu trả lời như khi doanh nghiệp không tồn tại. "Xóa hẳn" và "Nâng cấp tất cả" chỉ quản trị làm được. Mọi lệnh phải đến từ đúng địa chỉ của Studio, vì các doanh nghiệp nằm cùng tên miền gốc. Xác thực hai bước phải có trước lát 2a.
 - Đọc bằng tài khoản kỹ thuật chỉ đọc, lọc phạm vi ở cổng tool. Ghi bằng tài khoản của chính người dùng nếu nguồn hỗ trợ. Hệ thống tự ghi bằng tài khoản quyền hẹp.
 - Quyền phát hành tách khỏi quyền soạn.
 - Quyền đặt luật là quyền riêng: không đi kèm vai trò quản lý và không gồm quyền sửa môi trường hay bí mật. Cấp, thu hồi và dùng quyền này đều ghi nhật ký.
-- Trung tâm quản lý chỉ nói chuyện với bản chạy qua API có xác thực: đẩy bản phát hành đã ký, đọc tình trạng. Token Coolify chỉ nằm ở biến môi trường của `control-worker`.
+- Trung tâm quản lý chỉ nói chuyện với bản chạy qua API có xác thực: đẩy bản phát hành đã ký, đọc tình trạng. Token Coolify và khóa ký bản phát hành chỉ nằm ở biến môi trường của `control-worker`; api không cầm hai thứ này.
 - Gỡ business phải gõ lại tên, sao lưu trước và giữ volume 30 ngày.
 - Có thể định tuyến dữ liệu nhạy cảm, như lương, sang model riêng theo khai báo của trường.
 

@@ -2,6 +2,8 @@
 
 Phần mềm trung tâm gọi API của Coolify để dựng, nâng cấp, sao lưu và gỡ bản chạy trên server. Người dùng vẫn bấm đúng các nút đã mô tả ở [lat-0.md](lat-0.md).
 
+Trung tâm cài trên server theo [studio.md](studio.md). Trang này nói phần Coolify, và chỉ ra chỗ khác khi chạy trung tâm từ máy của người phát triển.
+
 Mọi lệnh chạy từ thư mục gốc của kho, trừ khi ghi "trên server". Các chỗ `<…>` thay bằng giá trị của bạn.
 
 ## Server cần gì
@@ -54,37 +56,42 @@ GitHub tự đóng gói image mỗi khi có tag phiên bản, và cất ở `ghc
 Ra một phiên bản mới:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 Theo dõi ở https://github.com/scviethq/agentic-bussiness/actions. Số phiên bản đã có trên kho thì bị từ chối; sửa thêm thì tăng số.
 
-Lần đầu tiên, GitHub có thể để image ở chế độ riêng tư. Khi đó vào trang Packages của tài khoản, mở từng image `instance-api`, `instance-web`, `instance-backup` → Package settings → Change visibility → Public.
+Lần đầu tiên, GitHub có thể để image ở chế độ riêng tư. Khi đó vào trang Packages của tài khoản, mở từng image `instance-api`, `instance-web`, `instance-backup`, `control-api`, `control-web` → Package settings → Change visibility → Public.
 
 Muốn đổi sang kho riêng tư thì mỗi server phải đăng nhập bằng token classic chỉ có quyền `read:packages`, dưới tài khoản mà Coolify dùng để vào server (thường là `root`): `docker login ghcr.io -u <tài khoản>`.
 
 ## Thêm server vào phần mềm
 
+Trung tâm nằm trên server thì chạy trong thư mục cài của nó:
+
 ```bash
-uv run python -m control.servers add <khóa> --name "<tên hiển thị>" --driver coolify --country VN \
+docker compose exec studio-api python -m control.servers add <khóa> --name "<tên hiển thị>" --driver coolify --country VN \
   --base-domain chay.example.vn --image-prefix ghcr.io/scviethq/agentic-bussiness \
-  --coolify-url http://127.0.0.1:8000 --coolify-server-uuid <mã server> \
+  --coolify-url <địa chỉ Coolify> --coolify-server-uuid <mã server> \
   --coolify-project-uuid <mã dự án> --coolify-environment production \
   --proxy-network <mạng> --proxy-entrypoint <entrypoint> --proxy-cert-resolver <resolver>
 ```
 
-- Bỏ ba tham số `--proxy-*` nếu server dùng proxy của chính Coolify.
-- Địa chỉ `http://127.0.0.1:8000` cần đường hầm SSH ở trên luôn mở ở máy chạy worker. Mất dưới hai phút thì phần mềm tự chờ. Lâu hơn thì thao tác báo lỗi, bản chạy của khách không bị gì. Địa chỉ không phải 127.0.0.1 thì bắt buộc là `https`.
+Bỏ ba tham số `--proxy-*` nếu server dùng proxy của chính Coolify. Địa chỉ Coolify tùy chỗ trung tâm chạy:
 
-Lệnh in ra tên biến chứa token, ví dụ khóa `vn-1` là `COOLIFY_TOKEN_VN_1`. Thêm biến đó vào `.env.control`, **giá trị phải nằm trong dấu nháy đơn**:
+| Trung tâm chạy ở | Địa chỉ Coolify |
+|---|---|
+| Cùng server với Coolify | `http://coolify:8080`. Worker gọi thẳng qua mạng Docker `coolify`, không cần đường hầm |
+| Server khác | Phải là `https`, vì token đi qua đó |
+| Máy của người phát triển | `http://127.0.0.1:8000`, và đường hầm SSH ở trên phải luôn mở. Mất dưới hai phút thì phần mềm tự chờ, lâu hơn thì thao tác báo lỗi |
+
+Lệnh in ra tên biến chứa token, ví dụ khóa `vn-1` là `COOLIFY_TOKEN_VN_1`. Thêm một dòng cho biến đó vào `coolify.env` theo [studio.md](studio.md#cài-lần-đầu), dùng `>>` thay cho `>` để không đè mất token của server khác, rồi `docker compose up -d --wait studio-worker`. Muốn doanh nghiệp tạo sau này đặt ở server mới thì sửa `DEFAULT_SERVER` trong `.env` rồi `docker compose up -d --wait`.
+
+**Chạy trung tâm từ máy của người phát triển** thì thay phần đầu lệnh bằng `uv run python -m control.servers add`, và ghi cả hai biến vào `.env.control`. Ở đó giá trị token **phải nằm trong dấu nháy đơn**, vì token có dấu `|` mà terminal hiểu nhầm thành lệnh:
 
 ```bash
 COOLIFY_TOKEN_VN_1='3|abc…'
 ```
-
-Token của Coolify có dấu `|`. Thiếu dấu nháy thì terminal hiểu nhầm thành lệnh, biến bị trống và một phần token hiện ra màn hình.
-
-Cũng trong file đó, thêm `DEFAULT_SERVER=vn-1` để doanh nghiệp tạo sau này đặt ở server mới. Không thêm thì vẫn đặt ở "Máy này". Nạp lại biến môi trường rồi khởi động lại trung tâm và worker.
 
 Phần mềm không ghi token vào database, nhật ký hay thông báo lỗi. **Giữ token như giữ mật khẩu database của mọi khách:** token không đọc thẳng được mật khẩu, nhưng ai có nó thì chạy được lệnh trong container của bản chạy, tức là vẫn lấy được dữ liệu. Lộ thì xóa ngay trên Coolify và tạo cái mới.
 
@@ -92,9 +99,7 @@ Mỗi trung tâm dùng một Coolify riêng. Hai trung tâm dùng chung một Co
 
 ## Nâng cấp
 
-1. Đẩy tag phiên bản mới lên GitHub, chờ đóng gói xong.
-2. Sửa `BUNDLE_VERSION` trong `.env.control`, khởi động lại trung tâm và worker.
-3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
+Nâng cấp trung tâm trước, theo [studio.md](studio.md#nâng-cấp-trung-tâm). Sau đó bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách (chỉ quản trị).
 
 Coolify luôn trả lời "đã nhận lệnh", kể cả khi việc sau đó hỏng. Vì vậy phần mềm không tin câu trả lời đó: nó hỏi thẳng bản chạy xem đã lên đúng phiên bản chưa, chờ tối đa 9 phút. Gõ sai số phiên bản, hoặc quên đẩy image, thì bản đang chạy không bị đụng tới và lý do ghi "Chưa nâng lên…".
 
@@ -138,8 +143,8 @@ Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có
 
 | Lý do hiện trên Studio | Làm gì |
 |---|---|
-| `Worker chưa có biến môi trường COOLIFY_TOKEN_…` | Thêm biến vào `.env.control`, khởi động lại worker, bấm Thử lại |
-| `Không gọi được Coolify ở …` | Mở lại đường hầm SSH, kiểm Coolify còn chạy: `docker ps --filter name=coolify` trên server |
+| `Worker chưa có biến môi trường COOLIFY_TOKEN_…` | Thêm biến vào `coolify.env`, chạy `docker compose up -d --wait studio-worker`, bấm Thử lại |
+| `Không gọi được Coolify ở …` | Kiểm Coolify còn chạy: `docker ps --filter name=coolify` trên server. Chạy trung tâm từ máy mình thì mở lại đường hầm SSH |
 | `Coolify từ chối …` kèm (401) hoặc (403) | Token sai, hết hạn hoặc thiếu quyền. Tạo token mới |
 | `Coolify không đưa được phiên bản … lên` | Mở đường dẫn log ghi trong lý do. Hay gặp: số phiên bản chưa đẩy lên kho, hoặc image đang ở chế độ riêng tư |
 | Trình duyệt báo chứng chỉ không hợp lệ | Xem log Traefik. Thường do tên miền chưa trỏ về server hoặc đã chạm giới hạn Let's Encrypt |

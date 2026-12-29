@@ -2,7 +2,7 @@
 
 Tạo doanh nghiệp trên Studio, bấm Phát hành, và có một bản chạy riêng (web, api, database, sao lưu) trên chính máy này. Sau đó nâng cấp, tạm dừng, khôi phục và gỡ bản chạy đó bằng các nút trên trang của doanh nghiệp.
 
-Chạy trên server thật thì xem [coolify.md](coolify.md).
+Chạy trên server thật thì xem [studio.md](studio.md) cho trung tâm và [coolify.md](coolify.md) cho bản chạy của khách.
 
 Mọi lệnh dưới đây chạy từ thư mục gốc của kho.
 
@@ -22,16 +22,14 @@ bundle/build.sh 0.1.0
 
 Lệnh cuối đóng gói phần mềm của bản chạy, phiên bản 0.1.0. Phải có gói này thì Phát hành mới chạy được.
 
-Sinh khóa ký và token quản trị vào `.env.control` (git đã bỏ qua file này). Đổi email thành email của bạn:
+Sinh khóa ký vào `.env.control` (git đã bỏ qua file này):
 
 ```bash
 uv run python - > .env.control <<'PY'
-import secrets
 from release_signing import generate_keypair
 private, public = generate_keypair()
 print(f"""DATABASE_URL=postgresql+psycopg://dev:dev@localhost:55433/control
-CONTROL_ADMIN_TOKEN={secrets.token_urlsafe(24)}
-BOOTSTRAP_ADMIN_EMAIL=ban@cong-ty-ban.vn
+STUDIO_ORIGIN=http://localhost:5173
 SIGNING_PRIVATE_KEY={private}
 SIGNING_PUBLIC_KEYS={public}
 BUNDLE_VERSION=0.1.0""")
@@ -44,8 +42,7 @@ chmod 600 .env.control
 | Biến | Ý nghĩa |
 |---|---|
 | `DATABASE_URL` | Database của trung tâm |
-| `CONTROL_ADMIN_TOKEN` | Mật khẩu để vào Studio. Để trống thì api không khởi động |
-| `BOOTSTRAP_ADMIN_EMAIL` | Tên người thao tác ghi trong nhật ký |
+| `STUDIO_ORIGIN` | Địa chỉ mở Studio trên trình duyệt, đúng từng chữ. Khác đi thì mọi nút trên Studio đều bị từ chối |
 | `BUNDLE_VERSION` | Phiên bản phần mềm dùng cho bản chạy mới và cho nút Nâng cấp. Chỉ đi tới: đặt số cũ hơn thì các bản chạy giữ nguyên |
 | `SIGNING_PRIVATE_KEY` | Khóa ký bản phát hành. Ai có khóa này thì gửi được cấu hình vào mọi bản chạy |
 | `SIGNING_PUBLIC_KEYS` | Các khóa công khai bản chạy tin, cách nhau bằng dấu phẩy |
@@ -62,7 +59,13 @@ set -a; . ./.env.control; set +a
 2. Worker: `uv run python -m control.worker`
 3. Studio: `pnpm -C web/studio dev`
 
-Mở http://localhost:5173 và nhập `CONTROL_ADMIN_TOKEN`. Tiến trình dựng xem ở http://localhost:8233.
+Lần đầu, tạo tài khoản quản trị cho mình rồi mở đường dẫn lệnh này in ra để đặt mật khẩu:
+
+```bash
+uv run python -m control.users invite <email của bạn> --name "<tên>" --admin
+```
+
+Từ lần sau, mở http://localhost:5173 và đăng nhập. Thêm người khác ở mục Tài khoản trên Studio. Tiến trình dựng xem ở http://localhost:8233.
 
 Tắt cả ba cửa sổ thì các bản chạy vẫn hoạt động bình thường.
 
@@ -76,7 +79,7 @@ Tắt cả ba cửa sổ thì các bản chạy vẫn hoạt động bình thư�
 | Khôi phục | Đang chạy, Lỗi | Chọn một bản sao lưu. Hệ thống sao lưu hiện tại trước, rồi mới thay dữ liệu |
 | Gỡ | Nháp, Đang chạy, Tạm dừng, Lỗi | Sao lưu rồi gỡ phần mềm. Dữ liệu được giữ 30 ngày |
 | Dựng lại | Đã gỡ | Chạy lại với dữ liệu cũ và bản phát hành cuối |
-| Xóa hẳn | Đã gỡ, quá 30 ngày | Xóa cả dữ liệu lẫn bản sao lưu, **không lấy lại được** |
+| Xóa hẳn (chỉ quản trị) | Đã gỡ, quá 30 ngày | Xóa cả dữ liệu lẫn bản sao lưu, **không lấy lại được** |
 
 - Khôi phục, Gỡ và Xóa hẳn đều phải gõ lại tên doanh nghiệp.
 - Mỗi bản chạy chỉ làm một việc một lúc. Trong lúc đó các nút đều tắt.
@@ -88,7 +91,7 @@ Tắt cả ba cửa sổ thì các bản chạy vẫn hoạt động bình thư�
 
 1. Đóng gói: `bundle/build.sh 0.2.0`. Một số phiên bản đã dùng thì không đóng gói lại; sửa thêm thì tăng số.
 2. Sửa thành `BUNDLE_VERSION=0.2.0` trong `.env.control`, nạp lại biến môi trường rồi khởi động lại trung tâm.
-3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
+3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách (chỉ quản trị).
 
 Nâng cấp tất cả làm lần lượt từng bản. Bản đầu danh sách là bản thử trước. Bản nào không nâng được thì cả đợt dừng ở đó, các bản sau giữ nguyên.
 
@@ -158,6 +161,7 @@ Server đặt ngoài Việt Nam thì không phát hành được, vì dữ liệ
 
 ```bash
 uv run pytest -q -n 6                                                  # nhanh, cần dev/compose.yaml đang chạy
-uv run pytest -q -n 5 --dist loadgroup -m "docker or slow or e2e"      # dựng Docker thật, khoảng 3 phút
+bundle/build.sh test && deploy/studio/build.sh test                    # image cho dòng dưới
+uv run pytest -q -n 5 --dist loadgroup -m "docker or slow or e2e"      # dựng Docker thật, khoảng 4 phút
 pnpm -C web/studio test --run
 ```
