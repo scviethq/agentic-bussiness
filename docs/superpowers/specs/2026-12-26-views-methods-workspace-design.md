@@ -213,7 +213,7 @@ BA không phải vẽ khối từ đầu. Phần lớn công việc là chọn v
 | K19b | Vai trò có nút mà không có quyền gọi tool đó | Cảnh báo, nút sẽ ẩn |
 | K26 | Nút gọi thẳng tool ghi mà trong luồng tool đó phải qua quy tắc động | Chặn, trừ khi ghi `direct_reason` |
 
-`schemas/check.py` đã chạy thử các mã này trên hai ví dụ và các ca sai.
+Thư viện `core` chạy các mã này trên hai ví dụ và các ca sai.
 
 ## 12. Đạt khi
 

@@ -133,7 +133,7 @@ pre{background:var(--dark);color:#eceef0;border-radius:10px;padding:18px;margin:
     <ul><li><b>Đăng ký</b>tổ chức, người dùng, kết nối</li><li><b>Tri thức</b>tài liệu, định nghĩa chỉ tiêu</li><li><b>Quy tắc</b>bảng quyết định, quyền</li><li><b>Workflow</b>định nghĩa từng phiên bản</li><li><b>Agent</b>tool, skill, hướng dẫn</li><li><b>Dữ liệu cá nhân</b>từ điển mã thay thế</li><li><b>Vận hành</b>sự kiện, hồ sơ, nhật ký</li></ul></div>
   <div class="h o4"><i>→</i>đọc bản đã phát hành<i>←</i>trạng thái, nhật ký</div>
   <div class="box o5"><h3>Bộ máy chạy</h3><p>Nằm trong bản chạy của từng business</p>
-    <ul><li class="ai"><b>LangGraph</b>agent hiểu ý, chọn tool</li><li><b>Temporal</b>chạy workflow dài ngày</li><li><b>ZEN Engine</b>tính quy tắc, luôn ra cùng kết quả</li><li><b>Cổng tool</b>cửa duy nhất tới phần mềm nguồn</li><li class="ai"><b>Cổng AI</b>cửa duy nhất tới model, chỉ thấy mã thay thế</li></ul></div>
+    <ul><li class="ai"><b>LangGraph</b>agent hiểu ý, chọn tool</li><li><b>Temporal</b>chạy workflow dài ngày</li><li><b>Bộ xét quy tắc</b>tính quy tắc, luôn ra cùng kết quả</li><li><b>Cổng tool</b>cửa duy nhất tới phần mềm nguồn</li><li class="ai"><b>Cổng AI</b>cửa duy nhất tới model, chỉ thấy mã thay thế</li></ul></div>
   <div class="v up src o8">cổng tool đọc, ghi / nguồn báo sự kiện về trung tâm</div>
   <div class="box src o9"><h3>Phần mềm nguồn của doanh nghiệp</h3><p>Chứng từ, tồn kho, sổ sách, lịch thăm, chỉ tiêu nằm ở đây. Nền tảng chỉ nối vào, không giữ bản gốc.</p>
     <ul><li><b>Khách hàng, bán hàng</b>ví dụ ở Odoo</li><li><b>Kế toán, kho</b>ví dụ ở NetSuite</li><li><b>Chỉ tiêu tháng</b>ví dụ ở Excel</li><li><b>Tổ hợp khác</b>đổi khai báo, nếu đã có adapter</li></ul></div>
@@ -146,7 +146,7 @@ pre{background:var(--dark);color:#eceef0;border-radius:10px;padding:18px;margin:
 <h2>LangGraph chạy agent; quy tắc và workflow có bộ máy riêng</h2>
 <div class="lead"><p>Có năm loại thay đổi, mỗi loại một chỗ ở và một bộ máy. Trộn tất cả vào đồ thị LangGraph thì mỗi lần đổi quy định sẽ thành một lần sửa code.</p></div>
 <table class="stack"><thead><tr><th>Loại thay đổi</th><th>Ví dụ</th><th>Nằm ở đâu</th><th>Ai chạy</th><th>Việc đang dở</th></tr></thead><tbody>
-<tr><td>Quy tắc</td><td>Đổi hạn mức mà trưởng phòng được duyệt</td><td>Bảng quyết định</td><td>ZEN Engine</td><td>Giữ bản lúc bắt đầu, trừ quy tắc đánh dấu áp dụng ngay</td></tr>
+<tr><td>Quy tắc</td><td>Đổi hạn mức mà trưởng phòng được duyệt</td><td>Bảng quyết định</td><td>Bộ xét quy tắc</td><td>Giữ bản lúc bắt đầu, trừ quy tắc đánh dấu áp dụng ngay</td></tr>
 <tr><td>Workflow</td><td>Thêm bước kiểm hàng trước khi giao</td><td>Định nghĩa JSON</td><td>Một workflow thông dịch trên Temporal</td><td>Đi hết theo bản cũ</td></tr>
 <tr><td>Hành vi agent</td><td>Thêm skill, đổi hướng dẫn</td><td>Cấu hình agent</td><td>LangGraph, đồ thị cố định, nội dung lấy từ cấu hình</td><td>Hội thoại cũ giữ bản cũ</td></tr>
 <tr><td>Quyền</td><td>Thu quyền xem công nợ của một người</td><td>Bảng quyền</td><td>Cổng tool</td><td>Áp dụng ngay, không giữ bản cũ</td></tr>
@@ -296,13 +296,11 @@ adapters:   [fake, odoo]</pre>
 <div class="lead"><p>Quy chế dạng văn bản là tri thức: AI đọc và trích dẫn. Hạn mức nằm trong quy chế đó là quy tắc: máy tính ra cùng một kết quả mọi lần. Mỗi quy tắc trỏ về điều khoản gốc, nên khi tài liệu đổi thì biết quy tắc nào cần xem lại.</p><p>Có hai loại CSDL. <b>CSDL quản lý</b> ở trung tâm quản lý giữ danh sách business, bản chạy, tên miền, bản nháp và bản phát hành gốc. <b>CSDL bản chạy</b>, mỗi business một cái, giữ các schema trong bảng dưới. Trung tâm quản lý không đọc CSDL bản chạy và không giữ mật khẩu của nó.</p></div>
 <table class="stack"><thead><tr><th>Schema</th><th>Chứa gì</th><th>Ai được ghi</th><th>Ai đọc</th></tr></thead><tbody>
 <tr><td>registry</td><td>Định danh bản chạy, tổ chức, người dùng, kết nối và kết quả dò, ủy quyền, mã đối chiếu</td><td>Bộ phát hành, quản trị business</td><td>Mọi thành phần</td></tr>
-<tr><td>design</td><td>Bản sao bản phát hành đã kiểm chữ ký. Bản nháp và đề xuất của AI nằm ở CSDL quản lý</td><td>Bộ phát hành</td><td>Mọi thành phần</td></tr>
+<tr><td>design</td><td>Bản sao bản phát hành đã kiểm chữ ký, gồm quy tắc, quyền và luồng. Bản nháp và đề xuất của AI nằm ở CSDL quản lý</td><td>Bộ phát hành</td><td>Mọi thành phần</td></tr>
 <tr><td>knowledge</td><td>Tài liệu, đoạn trích có vector, thuật ngữ, định nghĩa chỉ tiêu</td><td>Người quản lý tri thức</td><td>Agent, trợ lý thiết kế</td></tr>
-<tr><td>policy</td><td>Bảng quyết định, ma trận thẩm quyền, bảng quyền</td><td>Bộ phát hành</td><td>ZEN Engine, cổng tool</td></tr>
 <tr><td>config</td><td>Bản cấu hình: giá trị các tham số, có phiên bản</td><td>Người có quyền đặt luật</td><td>Quy tắc, luồng, agent</td></tr>
 <tr><td>privacy</td><td>Từ điển dữ liệu cá nhân, nhật ký xem tên thật, nội dung đã gửi cho AI</td><td>Bộ chuyển đổi, cổng AI</td><td>Cổng tool, màn hình</td></tr>
 <tr><td>mirror</td><td>Bản sao chỉ đọc của dữ liệu đồng bộ, dùng cho báo cáo</td><td>Tiến trình đồng bộ</td><td>Màn hình, cổng tool</td></tr>
-<tr><td>workflow</td><td>Định nghĩa từng phiên bản, sự kiện kích hoạt</td><td>Bộ phát hành</td><td>Temporal</td></tr>
 <tr><td>agent</td><td>Hướng dẫn, skill, giới hạn, bộ câu hỏi đánh giá</td><td>Bộ phát hành</td><td>LangGraph</td></tr>
 <tr><td>runtime</td><td>Sự kiện, việc chờ duyệt, lần chạy, hội thoại, nhật ký agent, khóa chống ghi trùng</td><td>Bộ máy chạy</td><td>Workspace</td></tr>
 <tr><td>audit</td><td>Nhật ký chỉ ghi thêm</td><td>Cổng tool, bộ phát hành</td><td>Người có quyền kiểm soát</td></tr>

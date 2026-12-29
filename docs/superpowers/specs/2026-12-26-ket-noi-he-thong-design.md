@@ -206,7 +206,7 @@ tool trả customer_name  ─►  gói phân hệ: customer.name  ─►  adapte
 - Mỗi trường kết quả của tool phải ghi lấy từ dữ liệu nào, hoặc ghi `computed` nếu là số được tính ra.
 - **Trường không nối được tới bảng thật thì không gửi cho AI** (K20). Đây là lỗi của gói phân hệ hoặc của bản khai adapter, không phải của BA.
 - **Trường nối được mà BA không khai thì gửi nguyên,** đúng quy định "không khai thì không chuyển", kèm cảnh báo K12.
-- `schemas/check.py` chạy cả chuỗi này trên hai ví dụ: tên bảng và trường trong `data_objects` phải khớp bản khai adapter (K13).
+- Bộ kiểm thử của `core` chạy cả chuỗi này trên hai ví dụ: tên bảng và trường trong `data_objects` phải khớp bản khai adapter (K13).
 
 ## 9. Nhiều công ty, nhiều chi nhánh
 

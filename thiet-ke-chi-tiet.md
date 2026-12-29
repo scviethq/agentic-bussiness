@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Ngày | 21/12/2026, sửa 26/12/2026 |
-| Trạng thái | Đã chốt mô hình mỗi business một bản chạy. Chưa có code |
+| Ngày | 21/12/2026, sửa 29/12/2026 |
+| Trạng thái | Đã chốt mô hình mỗi business một bản chạy. Lát 0 đã chạy trên server. Lát 1a, bộ máy chạy luồng, đã chạy trên máy phát triển: [cách chạy thử](docs/van-hanh/lat-1a.md) |
 | Thiết kế lát 0 | [docs/superpowers/specs/2026-12-21-quan-ly-business-design.md](docs/superpowers/specs/2026-12-21-quan-ly-business-design.md) |
 | Dữ liệu cá nhân | [docs/superpowers/specs/2026-12-25-bo-chuyen-doi-du-lieu-ca-nhan-design.md](docs/superpowers/specs/2026-12-25-bo-chuyen-doi-du-lieu-ca-nhan-design.md) |
 | Kết nối phần mềm | [docs/superpowers/specs/2026-12-26-ket-noi-he-thong-design.md](docs/superpowers/specs/2026-12-26-ket-noi-he-thong-design.md) |
@@ -134,10 +134,10 @@ Bên trong một bản chạy:
 
 | Loại | Nằm ở | Ai chạy | Việc đang dở khi có bản mới |
 |---|---|---|---|
-| Quy tắc | `policy` | ZEN Engine | Dùng bản lúc bắt đầu, trừ quy tắc có `apply: immediately` |
-| Workflow | `workflow` | Temporal | Đi hết theo bản cũ |
+| Quy tắc | `design.release` | Thư viện `core` | Dùng bản lúc bắt đầu, trừ quy tắc có `apply: immediately` |
+| Workflow | `design.release` | Temporal | Đi hết theo bản cũ |
 | Hành vi agent | `agent` | LangGraph | Hội thoại cũ giữ bản cũ |
-| Quyền | `policy` | Cổng tool | Áp dụng ngay |
+| Quyền | `design.release` | Cổng tool | Áp dụng ngay |
 | Giá trị tham số | `config` | Nơi dùng tham số: quy tắc, workflow, agent | Dùng bản cấu hình lúc bắt đầu, trừ tham số có `apply: immediately` |
 
 ### 4.2. Vì sao LangGraph chỉ chạy agent
@@ -424,14 +424,14 @@ rules:
 - `at` là nơi tìm người giữ vai trò: đơn vị, chi nhánh, công ty hoặc cả nhóm, tính từ đơn vị của hồ sơ.
 - **`facts`:** số liệu quy tắc cần, luôn lấy từ tool đọc. Không lấy được thì chặn hoặc vào ngoại lệ, không có lựa chọn bỏ qua. Tổng theo ngày hay theo kỳ là việc của tool.
 - **Số liệu cũ.** Số lấy từ bản đồng bộ phải ghi `max_age`. Cũ hơn thì cổng tool đồng bộ lại ngay cho riêng khách đó; vẫn không được thì theo `on_missing`.
-- **Hai lệnh cùng lúc.** Quy tắc cứng cùng một khách được xét lần lượt, không song song. Quy tắc nợ còn cộng cả đơn đã nhận mà chưa ra hóa đơn. Nhờ hai điều này, đại lý đặt hai đơn liền nhau không lọt qua hạn mức.
+- **Hai lệnh cùng lúc.** Mỗi lúc chỉ một lệnh ghi cho một loại dữ liệu của một bản phân hệ, và quy tắc cứng được xét ngay trong lượt đó. Quy tắc nợ còn cộng cả đơn đã nhận mà chưa ra hóa đơn. Nhờ hai điều này, đại lý đặt hai đơn liền nhau không lọt qua hạn mức. Hai đơn tạo xong cùng lúc thì có thể cả hai cùng chờ giám đốc cho qua.
 - **Quy tắc trên từng dòng hàng,** như giá sàn, viết bằng một tool đọc trả ra đúng hoặc sai. Ví dụ `sales.quote_order` tính giá trị đơn và cho biết có dòng nào dưới giá sàn; `rule_floor_price` dùng kết quả đó. Giá trị đơn cũng lấy từ tool này, không lấy số người dùng gõ hay số AI đọc.
 - **Một quy tắc canh nhiều tool:** `on_tool` ghi được một danh sách.
 - **`calc`:** chỉ cộng, trừ, nhân. Phức tạp hơn thì viết trong tool.
 - **Cho qua một lần (`waiver`)** cần người duyệt và lý do, chỉ dùng cho một hồ sơ.
 - Quy tắc có thể có ngày bắt đầu và kết thúc.
 - **Khi nhiều quy tắc cùng khớp:** mọi quy tắc cứng đều chạy, một cái chặn là chặn, cấp duyệt thì cộng thêm. Quy tắc động thì luồng gọi một quy tắc chung; chi nhánh hay phân hệ nào cần khác thì khai quy tắc riêng có `replaces` trỏ về quy tắc chung đó, và cái cụ thể nhất thắng, theo thứ tự đơn vị, bản phân hệ, cả công ty. Bằng nhau thì K24 chặn từ lúc thiết kế.
-- Định dạng này được biên dịch sang định dạng của ZEN Engine. Đổi bộ máy sau này không phải sửa bản thiết kế.
+- Quy tắc do `core/rules.py` của nền tảng xét, chừng 100 dòng, vì chỉ có bảy phép so sánh và ba phép tính. Đổi bộ máy sau này không phải sửa bản thiết kế.
 
 ### Khi quy tắc cứng đòi duyệt
 
@@ -440,7 +440,7 @@ Quy tắc cứng chạy ở cổng tool, tức là sau khi đã có người b�
 1. Cổng tool **không ghi gì**. Nó tạo một hồ sơ duyệt gồm đúng lệnh sẽ ghi, quy tắc đã chặn, số liệu đã dùng, người yêu cầu; rồi trả `needs_approval` kèm mã hồ sơ duyệt.
 2. **Trong luồng,** bước đó đứng chờ. **Trên màn hình,** nút báo "Chờ Giám đốc công ty duyệt" và người bấm theo dõi ở "Việc của tôi".
 3. Người duyệt thấy hồ sơ trong Hộp duyệt, cùng chỗ với các bước duyệt khác. Cho qua thì phải ghi lý do.
-4. Duyệt xong, cổng tool gọi lại **đúng lệnh cũ với cùng khóa chống trùng**, kiểm lại quyền và mọi quy tắc cứng khác, rồi mới ghi. Mỗi lần cho qua chỉ dùng cho một hồ sơ.
+4. Duyệt xong, cổng tool gọi lại **đúng lệnh cũ với cùng khóa chống trùng**, kiểm lại quyền và mọi quy tắc cứng khác, rồi mới ghi. Mỗi lần cho qua chỉ dùng cho một hồ sơ với đúng các số đã xét; đơn giữ hàng mười dòng chỉ hỏi giám đốc một lần.
 5. Từ chối hoặc quá `expires_after` thì luồng đi theo `on_blocked` của bước đó. Không khai `on_blocked` thì hồ sơ vào hàng ngoại lệ.
 
 Quy tắc `block` không có `waiver` thì không qua bước 2 đến 4: luồng đi thẳng theo `on_blocked`.
@@ -510,11 +510,12 @@ workflows:
 - **Bắt đầu theo lịch hoặc theo sự kiện** thì chạy bằng quyền của vai trò được giao việc. Agent chạy nền chỉ được đọc.
 - **Giữ phiên bản.** Định nghĩa được truyền làm đầu vào khi hồ sơ bắt đầu, nên hồ sơ không phụ thuộc bản phát hành sau.
 - **Người thực hiện.** `as` là `requester`, `performer:<bước>`, `approver:<bước>` hoặc `system`. Hệ thống nguồn vì vậy ghi đúng tên người.
-- **Lỗi.** Tự thử lại với lỗi tạm thời. Hết lượt thì hồ sơ vào hàng ngoại lệ; người phụ trách chọn thử lại, bỏ qua có lý do, hoặc hủy. Bước giao cho một vai trò chưa có ai giữ cũng vào hàng này.
-- **Hoàn tác.** Khi kết thúc có `undo: true` hoặc hồ sơ bị hủy, bộ thông dịch gọi tool `undo` của các bước đã làm, theo thứ tự ngược. Việc không tự lùi được, như hóa đơn điện tử đã phát hành, thì `undo` là một việc giao cho người.
+- **Lỗi.** Tự thử lại với lỗi tạm thời. Hết lượt thì hồ sơ vào hàng ngoại lệ; chủ doanh nghiệp, tức người giữ vai trò ở `approval_policy.owner_role_id`, chọn thử lại, bỏ qua có lý do, hoặc hủy. Không biết phần mềm nguồn đã ghi hay chưa thì phải xác nhận đã xem ở nguồn mới được thử lại. Bước giao cho một vai trò chưa có ai giữ cũng vào hàng này.
+- **Hoàn tác.** Khi kết thúc có `undo: true` hoặc hồ sơ bị hủy, bộ thông dịch gọi tool `undo` của các bước đã làm, theo thứ tự ngược. Chỉ lùi lệnh đã ghi thật. Việc không tự lùi được, như hóa đơn điện tử đã phát hành, thì `undo` là một việc giao cho người.
+- **Bấm rồi thì không mất.** Quyết định của người được ghi vào CSDL trước, rồi mới nhắc luồng. Worker đang tắt thì bấm vẫn được; lúc lên lại nó tự đọc.
 - **Sự kiện đến sớm.** Khi bắt đầu chờ, bộ thông dịch tra các sự kiện đã nhận từ lúc hồ sơ bắt đầu, rồi mới đợi.
 
-Sửa code bộ thông dịch cũng là một dạng đổi phiên bản. Dùng Worker Versioning của Temporal để hồ sơ dở chạy tiếp trên worker cũ.
+Sửa code bộ thông dịch cũng là một dạng đổi phiên bản. Bộ kiểm thử giữ sẵn lịch sử của vài hồ sơ và cho mã mới chạy lại; lệch là báo ngay, khi đó mã phải giữ đường cũ cho hồ sơ đang dở. Worker Versioning của Temporal để dành khi cách này không đủ.
 
 ## 8. Phân hệ, component system và cổng tool
 
@@ -687,16 +688,14 @@ Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.h
 | `registry` | `instance_identity` (một dòng), `org_unit`, `app_user`, `user_role`, `system_connection`, `connection_probe` (kết quả tự dò phiên bản, trường, quyền), `entity_link`, `source_unit` (nối đơn vị với mã ở phần mềm nguồn), `delegation` (ủy quyền duyệt) |
 | `design` | `release` (bản sao đã kiểm chữ ký) |
 | `knowledge` | `document`, `document_version`, `chunk`, `term`, `metric` |
-| `policy` | `rule`, `permission` |
 | `config` | `version`, `param_value`, `holiday` (ngày nghỉ, cùng phiên bản với tham số) |
 | `privacy` | `subject`, `entry` (từ điển, giá trị đã mã hóa), `reveal_log`, `ai_call` |
-| `workflow` | `definition`, `event_subscription` |
 | `agent` | `spec`, `skill`, `eval_run` |
-| `runtime` | `event_inbox`, `event`, `workflow_run`, `task`, `approval` (gồm cả hồ sơ do quy tắc cứng đòi duyệt), `tool_call`, `trace`, `trace_step`, `conversation`, checkpoint của LangGraph |
+| `runtime` | `event`, `event_wait`, `workflow_run`, `task` (việc giao cho người, việc hoàn tác, hồ sơ bị kẹt), `approval` (gồm cả hồ sơ do quy tắc cứng đòi duyệt), `tool_call`, `notice`, `trace_step`, `conversation`, checkpoint của LangGraph |
 | `mirror` | Bản sao chỉ đọc của dữ liệu đồng bộ, dùng cho báo cáo và biểu đồ |
 | `audit` | `entry` |
 
-- `design.release` ở CSDL quản lý là bản gốc duy nhất. Mỗi lần gửi được ký số; bản chạy kiểm chữ ký, lưu bản sao rồi tách nội dung ra `policy`, `workflow` và `agent` để bộ máy đọc nhanh. Các bảng này không ai sửa tay.
+- `design.release` ở CSDL quản lý là bản gốc duy nhất. Mỗi lần gửi được ký số; bản chạy kiểm chữ ký, lưu bản sao rồi biên dịch trong bộ nhớ khi cần. Quy tắc, quyền và luồng không chép ra bảng riêng, nên không có chỗ nào lệch với bản phát hành.
 - CSDL bản chạy không có `tenant_id`, vì cả CSDL thuộc một business. CSDL quản lý có `business_id` ở mọi bảng gắn với business; riêng `design.deployment` và `registry.domain` đi qua `instance_id`.
 - CSDL bản chạy không mở port ra ngoài; mỗi bản chạy có mạng, volume, mật khẩu riêng. Trung tâm quản lý không giữ mật khẩu CSDL của bản chạy.
 - `design.release`, `config.version` đã áp dụng, `privacy.reveal_log` và `audit.entry` chặn sửa, xóa ngay ở CSDL.
@@ -763,12 +762,12 @@ Luật 134/2025/QH15 có hiệu lực từ 1/3/2026. Tôi chưa đối chiếu b
 |---|---|---|---|
 | Agent | LangGraph, LangChain | MIT | |
 | Workflow | Temporal | MIT | Worker Versioning cần server từ 1.29.1 |
-| Quy tắc | ZEN Engine | MIT ở kho mã chính | Gói Python trên PyPI không ghi giấy phép, cần xác nhận trước khi dùng |
+| Quy tắc | Tự viết, trong thư viện `core` | | Đã xét ZEN Engine (MIT): phải dịch mỗi quy tắc sang ngôn ngữ riêng của nó và kèm gói 9 MB, nên chưa dùng |
 | Giao thức tool | MCP | Mở | Đặc tả 28/07/2026 chuyển sang không giữ phiên và có thay đổi phá vỡ. Chọn SDK theo đặc tả này ngay từ đầu |
 | API | Python 3.12, FastAPI | MIT | |
 | Giao diện | React, TypeScript, Vite; React Flow cho canvas | MIT | |
 | CSDL | PostgreSQL, pgvector | Giấy phép PostgreSQL | |
-| Phân quyền | Bảng quyền trong `policy` | | Cân nhắc Cerbos (Apache 2.0) khi điều kiện phức tạp hơn vai trò và phạm vi |
+| Phân quyền | Quyền khai ở vai trò, đọc từ bản phát hành mới nhất | | Cân nhắc Cerbos (Apache 2.0) khi điều kiện phức tạp hơn vai trò và phạm vi |
 | Đóng gói bản chạy | Docker Compose | Apache 2.0 | Cùng một gói cho mọi nơi chạy |
 | Triển khai trên server của nền tảng | Coolify | Apache 2.0 | Cố định phiên bản; mọi lời gọi API nằm trong `CoolifyDriver`. Server ở xa cần SSH root hoặc sudo không mật khẩu, nên không dùng cho server của khách |
 | Nhận diện dữ liệu cá nhân trong văn bản | Từ điển và mẫu cố định (Presidio). Giai đoạn sau thêm model nhận diện tên | MIT (Presidio) | Chạy trong bản chạy. Model tiếng Việt chưa chọn: cần đo và kiểm giấy phép từng model |
@@ -789,6 +788,9 @@ Chưa dùng plugin LangGraph của Temporal: bài công bố tháng 7/2026 ghi l
 | **0c. Studio trên server** | Trung tâm quản lý thành một gói chạy trên server, mỗi BA một tài khoản, quyền theo từng doanh nghiệp. [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-0c-studio-tren-server.md) | BA mở Studio từ máy của mình và tự tạo được một doanh nghiệp thử. BA này không thấy doanh nghiệp của BA kia |
 | **T. Bốn phép thử, song song lát 0** | Đọc dữ liệu thật từ Odoo và NetSuite của khách đầu tiên; viết tay bản thiết kế cho khách đó và bấm giờ; 30 câu tiếng Việt với model trên dữ liệu giả đã chuyển mã; đo RAM một bản chạy có đủ PostgreSQL, Temporal và các tiến trình rỗng | Có số đo cho cả bốn. Kết quả kiểm chứng bản khai của adapter, không quyết định cấu trúc |
 | **1. Lõi** | Gói phân hệ, biên dịch, kiểm tra K01 đến K28, cổng tool, quy tắc động và cứng kể cả đường chờ duyệt, bộ thông dịch, adapter `fake` và bảng tính, `agb` | Luồng đơn bán buôn chạy từ dữ liệu qua ba phân hệ. Đổi quy tắc không khởi động lại. Tắt worker giữa chừng rồi bật lại, không ghi trùng |
+| 1a, đã làm | Bộ máy, chạy trên máy phát triển với phần mềm nguồn giả. [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-1a-bo-may-chay-luong.md) | Ba điều ở hàng trên |
+| 1b | Đưa bộ máy vào bản chạy trên server, phát hành được nhiều lần, Studio báo lỗi thiết kế trước khi phát hành, nâng cấp khi còn hồ sơ dở, đo RAM | Một doanh nghiệp trên server chạy trọn một đơn, đổi quy tắc bằng cách phát hành bản mới |
+| 1c | Đổi con số trên bản chạy, nạp Excel, luồng chạy theo lịch, phần còn lại của `agb` | Đổi mức tự duyệt có người thứ hai xác nhận; quy tắc nợ dùng công nợ từ file Excel |
 | **2a. Màn hình chỉ đọc** | Đăng nhập và kho bí mật bản tối thiểu, menu theo vai trò, các loại khối, màn hình nhân viên kinh doanh **chỉ xem** từ Odoo: lịch thăm, đơn, KPI. Chưa có AI, chưa ghi | Nhân viên kinh doanh của khách đầu tiên mở hằng ngày trong một tuần. Số trên màn hình khớp với Odoo. Người thiếu quyền bị chặn |
 | **2b. Ghi, duyệt và agent** | `privacy`, `ai-gateway`, hộp duyệt, ủy quyền, lên đơn nhanh qua luồng, chat, nhật ký agent, bộ đánh giá, adapter NetSuite | Hai vai trò xử lý trọn một hồ sơ, một phần qua chat. Mỗi con số AI nói đều bấm xem được nguồn. Không có giá trị thật của trường đã khai trong nội dung gửi AI. Đơn vượt mức không vào được Odoo khi chưa duyệt |
 | **3. Studio đăng ký** | Bước 1, 2, 3, 4a, 4d và 5; hai bộ màn hình còn lại | Tạo một doanh nghiệp mới mà không mở file nào. Lùi bản được |
@@ -852,6 +854,6 @@ Tra ngày 21/12/2026.
 - [Temporal: Worker Versioning](https://docs.temporal.io/production-deployment/worker-deployments/worker-versioning)
 - [Temporal: plugin LangGraph](https://temporal.io/blog/temporal-langgraph-plugin-durable-execution)
 - [MCP: đặc tả 28/07/2026](https://blog.modelcontextprotocol.io/posts/2026-07-28/)
-- [ZEN Engine](https://github.com/gorules/zen), [Cerbos](https://github.com/cerbos/cerbos)
+- [ZEN Engine](https://github.com/gorules/zen) (đã xét, chưa dùng), [Cerbos](https://github.com/cerbos/cerbos)
 - [Coolify: giấy phép](https://github.com/coollabsio/coolify/blob/HEAD/LICENSE), [API tạo service](https://coolify.io/docs/api-reference/api/services/create-service), [server ở xa và quyền](https://coolify.io/docs/core/infrastructure/servers/non-root-user)
 - [Temporal: bản tự chạy cỡ nhỏ](https://docs.temporal.io/self-hosted-guide/small-deployment)
