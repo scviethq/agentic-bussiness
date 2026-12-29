@@ -16,6 +16,7 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
       PREFIX: ghcr.io/${{ github.repository }}
+      DOCKER_DEFAULT_PLATFORM: linux/amd64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +33,11 @@ jobs:
         if: startsWith(github.ref_name, 'thu-')
         run: |
           bundle/build.sh test --prefix "$PREFIX" --platform linux/amd64
-          python3 -c 'import os, runpy; runpy.run_path("bundle/tests/broken_images.py")["build"](os.environ["PREFIX"])'
+          # Lý do hỏng ghi thành chú thích, để xem được mà không cần đăng nhập GitHub.
+          if ! python3 -c 'import os, runpy; runpy.run_path("bundle/tests/broken_images.py")["build"](os.environ["PREFIX"])' 2>err; then
+            echo "::error::$(tail -c 1500 err | tr '\n' ' ')"
+            exit 1
+          fi
           for tag in test next next-broken; do
             for name in web backup api; do docker push "$PREFIX/instance-$name:$tag"; done
           done
