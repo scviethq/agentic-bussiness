@@ -12,8 +12,8 @@ class Settings(BaseSettings):
     database_url: str
     temporal_address: str = "localhost:7233"
     studio_origin: str = "http://localhost:5173"
-    signing_private_key: str
-    signing_public_keys: Annotated[list[str], NoDecode]
+    signing_private_key: str = ""
+    signing_public_keys: Annotated[list[str], NoDecode] = []
     default_server: str = "local"
     bundle_dir: Path = Path("bundle")
     runtime_dir: Path = Path(".runtime/instances")
@@ -36,3 +36,8 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [k.strip() for k in v.split(",") if k.strip()]
         return v
+
+    def require_signing_keys(self) -> None:
+        """Chỉ worker gọi. api không ký gì nên chạy được mà không cầm khóa."""
+        if not self.signing_private_key or not self.signing_public_keys:
+            raise ValueError("Worker cần SIGNING_PRIVATE_KEY và SIGNING_PUBLIC_KEYS")

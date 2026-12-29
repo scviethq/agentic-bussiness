@@ -28,7 +28,8 @@ def test_published_version_is_never_rebuilt():
                                                     for x in ("api", "web", "backup")]], capture_output=True)
 
 
+@pytest.mark.parametrize("script", [BUILD, BUILD.parents[1] / "deploy/studio/build.sh"], ids=["bundle", "studio"])
 @pytest.mark.parametrize("version", ["", "có dấu", "-x", "a/b"])
-def test_bad_version_refused(version):
-    r = subprocess.run([str(BUILD), version], capture_output=True, text=True)
+def test_bad_version_refused(script, version):
+    r = subprocess.run([str(script), version], capture_output=True, text=True)
     assert r.returncode != 0 and "phiên bản" in r.stderr

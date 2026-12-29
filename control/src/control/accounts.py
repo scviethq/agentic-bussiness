@@ -3,6 +3,7 @@ import base64
 import hashlib
 import re
 import secrets
+import threading
 import unicodedata
 from datetime import UTC, datetime, timedelta
 
@@ -13,6 +14,7 @@ from control.models import LoginSession, PasswordLink, User
 
 MIN_PASSWORD, MAX_PASSWORD = 12, 200
 N, R, P = 2**15, 8, 3  # khoảng 0,3 giây và 32 MB trên server
+_HASHING = threading.BoundedSemaphore(4)  # nhiều người thử cùng lúc thì xếp hàng, không ăn hết bộ nhớ
 IDLE, LIFETIME = timedelta(hours=12), timedelta(days=7)
 SEEN_EVERY = timedelta(minutes=1)
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
@@ -45,7 +47,8 @@ def check_password_rules(password: str, email: str) -> None:
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     data = _normal(password).encode("utf-8", "surrogatepass")
-    return hashlib.scrypt(data, salt=salt, n=n, r=r, p=p, maxmem=2**26)
+    with _HASHING:
+        return hashlib.scrypt(data, salt=salt, n=n, r=r, p=p, maxmem=2**26)
 
 
 def hash_password(password: str) -> str:

@@ -1,0 +1,20 @@
+# Danh sách cho phép: mặc định chặn hết, chỉ mở những gì image control-api cần.
+*
+!pyproject.toml
+!uv.lock
+!schemas/blueprint/v1
+!libs
+!control/pyproject.toml
+!control/alembic.ini
+!control/migrations
+!control/src
+!bundle/compose.yaml
+# uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của bản chạy không vào.
+!bundle/api/pyproject.toml
+
+**/tests
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/.env
+**/.env.*

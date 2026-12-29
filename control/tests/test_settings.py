@@ -21,3 +21,11 @@ def test_unsafe_origin_refused(bad):
                                   "http://127.0.0.1:8080"])
 def test_good_origin(good):
     assert make(good).studio_origin == good
+
+
+def test_api_starts_without_signing_keys_but_worker_does_not(monkeypatch):
+    """Chỉ worker ký bản phát hành, nên chỉ worker được giữ khóa."""
+    settings = Settings(database_url="x")
+    with pytest.raises(ValueError, match="SIGNING_PRIVATE_KEY"):
+        settings.require_signing_keys()
+    Settings(database_url="x", signing_private_key="k", signing_public_keys=["p"]).require_signing_keys()

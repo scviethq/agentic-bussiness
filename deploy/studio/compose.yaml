@@ -1,0 +1,180 @@
+# Trung tâm điều khiển trên một server: Studio, api, worker, Temporal, database, sao lưu.
+#   docker compose up -d --wait        chạy hoặc nâng cấp (đổi STUDIO_VERSION trong .env trước)
+# Cạnh file này cần .env (sinh bằng control.new_env) và coolify.env (COOLIFY_TOKEN_<SERVER>=…, chỉ worker đọc).
+# Không dịch vụ nào mở port ra ngoài: người dùng vào qua Traefik, tới studio-web.
+# Ba dịch vụ nằm trên mạng chung với ứng dụng khác, nên mọi tên dùng để gọi nhau đều bắt đầu bằng "studio-".
+name: studio
+
+x-common: &common
+  restart: unless-stopped
+  networks: [inner]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
+x-once: &once
+  <<: *common
+  restart: "no"
+
+x-control-env: &control-env
+  DATABASE_URL: postgresql+psycopg://control:${DB_PASSWORD:?}@studio-db:5432/control
+  TEMPORAL_ADDRESS: studio-temporal:7233
+  STUDIO_ORIGIN: ${STUDIO_ORIGIN:?}
+  DEFAULT_SERVER: ${DEFAULT_SERVER:?}
+
+services:
+  studio-web:
+    <<: *common
+    image: ${IMAGE_PREFIX:?}/control-web:${STUDIO_VERSION:?}
+    networks: [inner, proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${PROXY_NETWORK:?}
+      - traefik.http.routers.agentic-studio.rule=Host(`${STUDIO_HOST:?}`)
+      - traefik.http.routers.agentic-studio.entrypoints=${PROXY_ENTRYPOINT:?}
+      - traefik.http.routers.agentic-studio.tls=true
+      - traefik.http.routers.agentic-studio.tls.certresolver=${PROXY_CERT_RESOLVER:?}
+      - traefik.http.services.agentic-studio.loadbalancer.server.port=80
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 64m
+
+  studio-api:
+    <<: *common
+    image: ${IMAGE_PREFIX:?}/control-api:${STUDIO_VERSION:?}
+    # Một tiến trình: số lần thử mật khẩu đếm trong bộ nhớ của nó.
+    command: ["uvicorn", "--factory", "control.api:build_app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *control-env
+    depends_on:
+      studio-migrate: {condition: service_completed_successfully}
+      studio-temporal-namespace: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 384m
+
+  studio-worker:
+    <<: *common
+    image: ${IMAGE_PREFIX:?}/control-api:${STUDIO_VERSION:?}
+    command: ["python", "-m", "control.worker"]
+    networks: [inner, coolify]
+    environment:
+      <<: *control-env
+      SIGNING_PRIVATE_KEY: ${SIGNING_PRIVATE_KEY:?}
+      SIGNING_PUBLIC_KEYS: ${SIGNING_PUBLIC_KEYS:?}
+    env_file: [coolify.env]
+    depends_on:
+      studio-migrate: {condition: service_completed_successfully}
+      studio-temporal-namespace: {condition: service_completed_successfully}
+    mem_limit: 384m
+
+  studio-migrate:
+    <<: *once
+    image: ${IMAGE_PREFIX:?}/control-api:${STUDIO_VERSION:?}
+    command: ["python", "-m", "control.migrate"]
+    environment: *control-env
+    depends_on:
+      studio-db: {condition: service_healthy}
+    mem_limit: 256m
+
+  studio-db:
+    <<: *common
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: control
+      POSTGRES_DB: control
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U control -d control"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+  studio-temporal-setup:
+    <<: *once
+    image: temporalio/admin-tools:1.33.0
+    environment: {SQL_PASSWORD: "${DB_PASSWORD:?}"}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        for pair in temporal:temporal temporal_visibility:visibility; do
+          tool="temporal-sql-tool --plugin postgres12 --ep studio-db -p 5432 -u control --db $${pair%:*}"
+          $$tool create
+          $$tool setup-schema -v 0.0 || echo "đã có schema"
+          $$tool update-schema -d "/etc/temporal/schema/postgresql/v12/$${pair#*:}/versioned"
+        done
+    depends_on:
+      studio-db: {condition: service_healthy}
+    mem_limit: 128m
+
+  studio-temporal:
+    <<: *common
+    image: temporalio/server:1.33.0
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: studio-db
+      POSTGRES_USER: control
+      POSTGRES_PWD: ${DB_PASSWORD:?}
+      BIND_ON_IP: 0.0.0.0
+      DYNAMIC_CONFIG_FILE_PATH: /dev/null
+    depends_on:
+      studio-temporal-setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "7233"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    mem_limit: 512m
+
+  studio-temporal-namespace:
+    <<: *once
+    image: temporalio/admin-tools:1.33.0
+    environment: {TEMPORAL_ADDRESS: "studio-temporal:7233"}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until temporal operator namespace describe -n default >/dev/null 2>&1; do
+          temporal operator namespace create -n default --retention 72h || true
+          sleep 1
+        done
+    depends_on:
+      studio-temporal: {condition: service_healthy}
+    mem_limit: 128m
+
+  studio-backup:
+    <<: *common
+    image: ${IMAGE_PREFIX:?}/instance-backup:${STUDIO_VERSION:?}
+    environment:
+      PGHOST: studio-db
+      PGUSER: control
+      PGDATABASE: control
+      PGPASSWORD: ${DB_PASSWORD:?}
+    volumes: [backups:/backups]
+    # Image postgres tự khai volume ở đây; dịch vụ này không cần, nên che đi để không sinh volume không tên.
+    tmpfs: [/var/lib/postgresql/data]
+    depends_on:
+      studio-db: {condition: service_healthy}
+    mem_limit: 64m
+
+networks:
+  inner:
+    internal: true
+  proxy:
+    name: ${PROXY_NETWORK:?}
+    external: true
+  coolify:
+    name: ${COOLIFY_NETWORK:-coolify}
+    external: true
+
+volumes:
+  pgdata:
+  backups:

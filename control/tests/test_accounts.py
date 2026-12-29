@@ -155,3 +155,27 @@ def test_migration_0004_keeps_people_and_lowers_email(empty_database_url):
     with pytest.raises(sa.exc.IntegrityError), engine.begin() as c:
         c.execute(sa.text("""INSERT INTO identity."user" (email) VALUES ('Hoa@example.vn')"""))
     engine.dispose()
+
+
+def test_many_logins_at_once_do_not_exhaust_memory(monkeypatch):
+    """Mỗi lần băm giữ 32 MB; 30 lần cùng lúc sẽ vượt mem_limit của api và làm nó bị giết."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    running, most, lock = 0, 0, threading.Lock()
+
+    def slow(*args, **kw):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+        return bytes(64)
+
+    monkeypatch.setattr(accounts.hashlib, "scrypt", slow)
+    with ThreadPoolExecutor(20) as pool:
+        list(pool.map(lambda _: accounts.verify_password("x", None), range(20)))
+    assert 1 < most <= 4

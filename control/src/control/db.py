@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -16,7 +17,12 @@ def make_session_factory(engine: sa.Engine) -> sessionmaker[Session]:
     return sessionmaker(engine, expire_on_commit=False)
 
 
-def run_migrations(database_url: str, revision: str = "head") -> None:
-    cfg = Config(str(_ALEMBIC_INI))
+def alembic_config(database_url: str) -> Config:
+    """Trong image, mã nằm ở site-packages còn migration nằm ở /app, nên image chỉ đường bằng ALEMBIC_CONFIG."""
+    cfg = Config(os.environ.get("ALEMBIC_CONFIG") or str(_ALEMBIC_INI))
     cfg.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
-    command.upgrade(cfg, revision)
+    return cfg
+
+
+def run_migrations(database_url: str, revision: str = "head") -> None:
+    command.upgrade(alembic_config(database_url), revision)

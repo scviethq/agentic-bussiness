@@ -40,6 +40,7 @@ async def serve(client: Client, workflows: list, activities: list, queue: str = 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = Settings()
+    settings.require_signing_keys()
     engine = make_engine(settings.database_url)
     activities = ProvisionActivities(make_session_factory(engine), lambda server: make_driver(server, settings), settings)
     client = await Client.connect(settings.temporal_address)

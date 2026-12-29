@@ -1,4 +1,4 @@
-# Đóng gói image của bản chạy và đẩy lên GHCR.
+# Đóng gói image của bản chạy và của trung tâm rồi đẩy lên GHCR.
 #   git tag v0.2.0 && git push origin v0.2.0    phiên bản 0.2.0; số đã có trên kho thì từ chối
 #   git tag thu-1  && git push origin thu-1     ba bản test, next, next-broken cho tests/e2e/test_coolify.py
 name: images
@@ -28,7 +28,9 @@ jobs:
         run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
       - name: Bản phát hành
         if: startsWith(github.ref_name, 'v')
-        run: bundle/build.sh "${TAG#v}" --prefix "$PREFIX" --platform linux/amd64 --push
+        run: |
+          bundle/build.sh "${TAG#v}" --prefix "$PREFIX" --platform linux/amd64 --push
+          deploy/studio/build.sh "${TAG#v}" --prefix "$PREFIX" --platform linux/amd64 --push
       - name: Bản thử
         if: startsWith(github.ref_name, 'thu-')
         run: |
