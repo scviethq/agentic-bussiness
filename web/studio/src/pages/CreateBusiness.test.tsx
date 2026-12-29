@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { CATALOG, business, mockFetch } from "../testing";
 import { CreateBusiness } from "./CreateBusiness";
 
-beforeEach(() => sessionStorage.setItem("controlToken", "tok"));
 
 test("create form suggests slug and shows 409 message", async () => {
   const { calls } = mockFetch([
@@ -22,7 +21,6 @@ test("create form suggests slug and shows 409 message", async () => {
   expect(post?.body).toEqual({
     name: "Công ty Đức Anh", slug: "cong-ty-duc-anh", business_types: ["wholesale"], modules: ["sales"],
   });
-  expect(post?.auth).toBe("Bearer tok");
 });
 
 test("slug edited by hand is no longer overwritten by the name", async () => {

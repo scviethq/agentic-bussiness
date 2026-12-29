@@ -1,14 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { business, mockFetch } from "../testing";
+import { LAN, business, mockFetch } from "../testing";
 import { BusinessDetail } from "./BusinessDetail";
 
 const URL_ = "/api/businesses/duc-anh";
-beforeEach(() => sessionStorage.setItem("controlToken", "tok"));
 
 function open(instance: Parameters<typeof business>[0], more: Parameters<typeof mockFetch>[0] = []) {
   const mock = mockFetch([{ path: URL_, body: business({ url: "http://127.0.0.1:20000", ...instance }) }, ...more]);
-  render(<BusinessDetail slug="duc-anh" />);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
   return { ...mock, user: userEvent.setup() };
 }
 
@@ -108,4 +107,11 @@ test("đã xóa hẳn thì không còn nút Xóa hẳn", async () => {
   open({ status: "removed", purged_at: "2027-01-31T03:00:00Z" });
   expect(await screen.findByText(/Dữ liệu đã được xóa hẳn/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Xóa hẳn" })).toBeNull();
+});
+
+test("BA không thấy Xóa hẳn", async () => {
+  mockFetch([{ path: URL_, body: { ...business({ status: "removed", purge_after: "2020-01-31T03:00:00Z" }), can_purge: false } }]);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
+  expect((await actions()).map((x) => x.textContent)).toEqual(["Dựng lại"]);
+  expect(screen.queryByText(/xóa hẳn được từ/)).toBeNull();
 });

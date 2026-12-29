@@ -1,9 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { business, mockFetch } from "../testing";
+import { LAN, business, mockFetch } from "../testing";
 import { BusinessDetail } from "./BusinessDetail";
 
-beforeEach(() => sessionStorage.setItem("controlToken", "tok"));
 afterEach(() => vi.useRealTimers());
 
 test("detail shows error reason and retry calls /retry", async () => {
@@ -11,7 +10,7 @@ test("detail shows error reason and retry calls /retry", async () => {
     { path: "/api/businesses/duc-anh", body: business({ status: "error", status_reason: "Cannot connect to the Docker daemon" }) },
     { method: "POST", path: "/api/businesses/duc-anh/retry", status: 202, body: business({ status: "provisioning" }) },
   ]);
-  render(<BusinessDetail slug="duc-anh" />);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
   expect(await screen.findByText("Lỗi")).toBeInTheDocument();
   expect(screen.getByText("Cannot connect to the Docker daemon")).toBeInTheDocument();
   await userEvent.setup().click(screen.getByRole("button", { name: "Thử lại" }));
@@ -24,7 +23,7 @@ test("draft shows publish button that posts /publish", async () => {
     { path: "/api/businesses/duc-anh", body: business({ status: "draft" }) },
     { method: "POST", path: "/api/businesses/duc-anh/publish", status: 202, body: business({ status: "provisioning" }) },
   ]);
-  render(<BusinessDetail slug="duc-anh" />);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
   await userEvent.setup().click(await screen.findByRole("button", { name: "Phát hành" }));
   expect(calls.some((c) => c.method === "POST" && c.path === "/api/businesses/duc-anh/publish")).toBe(true);
   expect(await screen.findByText("Đang tạo")).toBeInTheDocument();
@@ -34,7 +33,7 @@ test("detail polls every 2s while provisioning and shows link when running", asy
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const routes = [{ path: "/api/businesses/duc-anh", body: business({ status: "provisioning" }) as unknown }];
   const { calls } = mockFetch(routes);
-  render(<BusinessDetail slug="duc-anh" />);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
   expect(await screen.findByText("Đang tạo")).toBeInTheDocument();
   const gets = () => calls.filter((c) => c.path === "/api/businesses/duc-anh").length;
   const before = gets();

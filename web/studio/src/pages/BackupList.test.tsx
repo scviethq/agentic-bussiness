@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { business, mockFetch } from "../testing";
+import { LAN, business, mockFetch } from "../testing";
 import { BusinessDetail } from "./BusinessDetail";
 
 const URL_ = "/api/businesses/duc-anh";
@@ -8,7 +8,6 @@ const BACKUPS = [
   { name: "20261227T100000Z-nang-cap.sql.gz", size: 2 * 1024 * 1024, taken_at: "2026-12-27T10:00:00Z", label: "nang-cap" },
   { name: "20261226T190000Z.sql.gz", size: 900, taken_at: "2026-12-26T19:00:00Z", label: null },
 ];
-beforeEach(() => sessionStorage.setItem("controlToken", "tok"));
 
 test("chọn một bản sao lưu, thấy mốc giờ sẽ mất, gõ tên rồi khôi phục", async () => {
   const { calls } = mockFetch([
@@ -16,7 +15,7 @@ test("chọn một bản sao lưu, thấy mốc giờ sẽ mất, gõ tên rồi
     { path: `${URL_}/backups`, body: BACKUPS },
     { method: "POST", path: `${URL_}/restore`, status: 202, body: business({ status: "running", operation: "restore" }) },
   ]);
-  render(<BusinessDetail slug="duc-anh" />);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Khôi phục" }));
   const rows = (await screen.findAllByRole("row")).slice(1);
@@ -40,7 +39,7 @@ test("không đọc được danh sách thì nói lý do", async () => {
     { path: URL_, body: business({ status: "error" }) },
     { path: `${URL_}/backups`, status: 503, body: { detail: "Chưa đọc được danh sách sao lưu. hết giờ" } },
   ]);
-  render(<BusinessDetail slug="duc-anh" />);
+  render(<BusinessDetail slug="duc-anh" me={LAN} />);
   await userEvent.setup().click(await screen.findByRole("button", { name: "Khôi phục" }));
   expect(await screen.findByText(/hết giờ/)).toBeInTheDocument();
 });

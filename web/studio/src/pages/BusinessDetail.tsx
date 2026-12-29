@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type BusinessOut } from "../api";
+import { api, type BusinessOut, type Me } from "../api";
 import { InstanceActions } from "./InstanceActions";
+import { Members } from "./Members";
 import { StatusBadge } from "./StatusBadge";
 
 const POLL_MS = 2000;
 
-export function BusinessDetail({ slug, onBack }: { slug: string; onBack?: () => void }) {
+export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; me: Me; onBack?: () => void }) {
   const [b, setB] = useState<BusinessOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,7 @@ export function BusinessDetail({ slug, onBack }: { slug: string; onBack?: () => 
 
   return (
     <main className="narrow">
-      {onBack && <button className="link" onClick={onBack}>← Danh sách</button>}
+      <button className="link" onClick={onBack}>← Danh sách</button>
       {!b && !error && <p className="muted">Đang tải…</p>}
       {b && (
         <>
@@ -60,6 +61,7 @@ export function BusinessDetail({ slug, onBack }: { slug: string; onBack?: () => 
           )}
           {working && <p className="muted">Trang tự cập nhật, có thể đóng lại trong lúc chờ.</p>}
           <InstanceActions business={b} busy={busy} act={act} />
+          <Members slug={slug} me={me} onLeft={onBack} />
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}

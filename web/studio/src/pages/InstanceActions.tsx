@@ -39,7 +39,7 @@ export function InstanceActions({ business: b, busy, act }: Props) {
     removed: (
       <>
         {button("Dựng lại", () => run(() => api.rebuild(b.slug)), { primary: true })}
-        {!purged_at && button("Xóa hẳn", () => setOpen("purge"),
+        {b.can_purge && !purged_at && button("Xóa hẳn", () => setOpen("purge"),
           { disabled: !purge_after || new Date(purge_after) > new Date() })}
       </>
     ),
@@ -52,7 +52,7 @@ export function InstanceActions({ business: b, busy, act }: Props) {
         <p className="muted">
           {purged_at
             ? `Dữ liệu đã được xóa hẳn ngày ${day(purged_at)}. Dựng lại sẽ bắt đầu với dữ liệu trống.`
-            : purge_after && `Dữ liệu vẫn còn, dựng lại là dùng tiếp; xóa hẳn được từ ${day(purge_after)}.`}
+            : purge_after && `Dữ liệu vẫn còn, dựng lại là dùng tiếp${b.can_purge ? `; xóa hẳn được từ ${day(purge_after)}` : ""}.`}
         </p>
       )}
       {!operation && open === "remove" && (

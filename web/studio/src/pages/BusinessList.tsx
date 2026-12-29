@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type BusinessOut } from "../api";
+import { api, type BusinessOut, type Me } from "../api";
 import { Panel } from "./Panel";
 import { StatusBadge } from "./StatusBadge";
 
 const REFRESH_MS = 5000;
 
-export function BusinessList({ onOpen, onNew }: { onOpen: (slug: string) => void; onNew: () => void }) {
+type Props = { me: Me; onOpen: (slug: string) => void; onNew: () => void };
+
+export function BusinessList({ me, onOpen, onNew }: Props) {
   const [items, setItems] = useState<BusinessOut[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +41,7 @@ export function BusinessList({ onOpen, onNew }: { onOpen: (slug: string) => void
       <header className="row">
         <h1>Doanh nghiệp</h1>
         <div className="row">
-          {ready.length > 0 && <button onClick={() => setAsking(true)}>Nâng cấp tất cả</button>}
+          {me.is_admin && ready.length > 0 && <button onClick={() => setAsking(true)}>Nâng cấp tất cả</button>}
           <button className="primary" onClick={onNew}>Tạo doanh nghiệp</button>
         </div>
       </header>

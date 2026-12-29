@@ -16,6 +16,14 @@
   color: var(--ink);
 }
 body { margin: 0; }
+.top { padding: 0.7rem 1.25rem; border-bottom: 1px solid var(--line); gap: 1.1rem; }
+.top button.link { margin: 0; }
+.top + .error { margin: 1rem 1.25rem 0; }
+.brand { font-weight: 700; text-decoration: none; }
+.grow { flex: 1 1 12rem; }
+.section { margin-top: 2rem; }
+.section h2 { font-size: 1.1rem; margin: 0; }
+.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 main { max-width: 64rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
 main.narrow { max-width: 36rem; }
 h1 { font-size: 1.6rem; margin: 0 0 1.25rem; letter-spacing: -0.01em; }

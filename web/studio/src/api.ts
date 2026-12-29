@@ -18,6 +18,8 @@ export type BusinessOut = {
   business_types: string[];
   modules: string[];
   release_version: number;
+  /** Người đang xem có quyền xóa hẳn hay không; chưa tới hạn thì vẫn phải chờ. */
+  can_purge: boolean;
   instance: InstanceOut;
 };
 
@@ -36,12 +38,13 @@ export type BusinessIn = {
 export type Server = { key: string; name: string; country: string; is_default: boolean };
 export type Backup = { name: string; size: number; taken_at: string; label: string | null };
 
-const TOKEN_KEY = "controlToken";
-export const UNAUTHORIZED_EVENT = "control-unauthorized";
+export type Me = { email: string; name: string; is_admin: boolean };
+export type Account = Me & { id: string; active: boolean; has_password: boolean };
+export type Member = { email: string; name: string };
 
-export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
-export const setToken = (t: string) => sessionStorage.setItem(TOKEN_KEY, t);
-export const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
+/** Phiên đang dùng không còn nữa. Phiên nằm trong cookie mà mã trên trang không đọc được. */
+export const UNAUTHORIZED_EVENT = "control-unauthorized";
+const EXPECTS_401 = ["/api/login", "/api/me"];
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -65,14 +68,11 @@ function detailMessage(detail: unknown, status: number): string {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
-    headers: { Authorization: `Bearer ${getToken() ?? ""}`, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    clearToken();
-    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-  }
+  if (res.status === 401 && !EXPECTS_401.includes(path)) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   if (!res.ok) throw new ApiError(res.status, detailMessage((data as { detail?: unknown }).detail, res.status));
   return data as T;
 }
@@ -80,6 +80,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const at = (slug: string, action = "") => `/api/businesses/${encodeURIComponent(slug)}${action && `/${action}`}`;
 
 export const api = {
+  me: () => request<Me>("GET", "/api/me"),
+  login: (email: string, password: string) => request<Me>("POST", "/api/login", { email, password }),
+  logout: () => request<unknown>("POST", "/api/logout"),
+  setPassword: (token: string, password: string) => request<Me>("POST", "/api/password", { token, password }),
+  users: () => request<Account[]>("GET", "/api/users"),
+  addUser: (body: Me) => request<{ user: Account; link: string }>("POST", "/api/users", body),
+  newLink: (id: string) => request<{ link: string }>("POST", `/api/users/${id}/link`),
+  setActive: (id: string, active: boolean) => request<Account>("PATCH", `/api/users/${id}`, { active }),
+  members: (slug: string) => request<Member[]>("GET", at(slug, "members")),
+  setMembers: (slug: string, emails: string[]) => request<Member[]>("PUT", at(slug, "members"), { emails }),
   catalog: () => request<Catalog>("GET", "/api/catalog"),
   listBusinesses: () => request<BusinessOut[]>("GET", "/api/businesses"),
   getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),
