@@ -88,13 +88,35 @@ class Gateway:
             self._trace(c, call, "tool", tool=call.tool, args=args, result=result.data, by=call.caller.user_id, release=release.seq)
         return result
 
-    def allow_again(self, run_id: str, step: str, visit: int) -> None:
+    def allow_again(self, run_id: str, step: str, visit: int, undoing: bool = False) -> None:
         """Người bấm thử lại: bỏ kết quả của các lệnh chưa ghi gì để chúng được làm lại. Lệnh đã ghi giữ nguyên kết quả.
-        Lệnh không rõ kết quả cũng được làm lại, vì người bấm đã xác nhận là nguồn chưa có."""
+        Lệnh không rõ kết quả cũng được làm lại, vì người bấm đã xác nhận là nguồn chưa có. `undoing`: chỉ các lệnh lùi."""
         with self.engine.begin() as c:
             c.execute(sa.text("DELETE FROM runtime.tool_call WHERE run_id = :r AND step = :s AND visit = :v "
-                              "AND (status = 'unknown' OR status IN ('done', 'blocked') AND NOT wrote)"),
-                      {"r": run_id, "s": step, "v": visit})
+                              "AND (split_part(key, ':', -1) = 'undo') = :u AND (status = 'unknown' OR status IN ('done', 'blocked') AND NOT wrote)"),
+                      {"r": run_id, "s": step, "v": visit, "u": undoing})
+
+    def find_written(self, call: Call) -> dict | None:
+        """Lệnh hỏng giữa chừng này rốt cuộc đã ghi ở nguồn chưa? Đã ghi thì trả kết quả của nó, chắc chắn chưa thì None."""
+        release = current(self.engine)
+        writes = release.program.catalog.tools[call.tool]["writes"]
+        with self._one_at_a_time(f"key:{call.key}"):
+            with self.engine.connect() as c:
+                row = c.execute(sa.text("SELECT status, wrote, args, result FROM runtime.tool_call WHERE key = :k"), {"k": call.key}).mappings().one_or_none()
+            if row is None or row["status"] == "blocked":
+                return None
+            if row["status"] == "done":
+                return row["result"]["data"] if row["wrote"] else None
+            if writes["op"] != "create":
+                return {}  # có thể đã sửa hay hủy; lùi thừa thì không sao
+            source = self._source(release.program, call.module_instance_id, writes["entity"])
+            if not source.can_find_by_key:
+                raise ToolRefused("không biết phần mềm nguồn đã ghi chưa, và phần mềm này không cho tìm lại. "
+                                  "Hãy xem ở nguồn: có chứng từ thì hủy ở đó, xong chọn bỏ qua")
+            made = source.find_by_key(writes["entity"], call.key)
+            if made is None:
+                return None
+            return self._save(release, call, row["args"], "done", Result("ok", TOOLS[call.tool].result(made), wrote=True)).data
 
     # ---- quyền
 
@@ -308,7 +330,7 @@ class Gateway:
                 levels = [waiver["approvers"]] if waiver else rule["levels"]
                 due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"))
                 requester = c.execute(sa.text("SELECT requester FROM runtime.workflow_run WHERE id = :r"), {"r": who.run_id}).scalar_one()
-                if not all(people.eligible(c, release.program, level, who.org_unit_id, {requester, who.user_id or requester}) for level in levels):
+                if not all(people.eligible(c, release.program, level, who.org_unit_id, people.asking(c, who.run_id) | {who.user_id or requester}) for level in levels):
                     raise ToolRefused(f"{rule['message']} {people.nobody(release.program, levels)}")
                 c.execute(sa.text(
                     "INSERT INTO runtime.approval (id, run_id, step, visit, attempt, rule_id, input_hash, command, facts, levels, requested_by, due_at) "

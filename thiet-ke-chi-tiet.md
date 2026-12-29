@@ -448,7 +448,7 @@ Quy tắc `block` không có `waiver` thì không qua bước 2 đến 4: luồn
 ### Khi người duyệt đi vắng, khi công ty ít người
 
 - **Ủy quyền** do người duyệt tự làm trên Workspace: cho ai, vai trò nào, đơn vị nào, từ ngày nào tới ngày nào. Lưu ở bản chạy, có nhật ký. Người được ủy quyền không ủy quyền tiếp.
-- Người yêu cầu luôn bị loại khỏi danh sách duyệt. **Ngoại lệ duy nhất:** `approval_policy.owner_self_approve: true` cho chủ doanh nghiệp tự duyệt hồ sơ của mình, và hồ sơ ghi rõ là tự duyệt.
+- Người yêu cầu, và người đã nhập số liệu cho hồ sơ, luôn bị loại khỏi danh sách duyệt. **Ngoại lệ duy nhất:** `approval_policy.owner_self_approve: true` cho chủ doanh nghiệp tự duyệt hồ sơ của mình, và hồ sơ ghi rõ là tự duyệt.
 - Không tìm được ai thì hồ sơ vào hàng ngoại lệ, không tự duyệt.
 
 **Quyền không phải là quy tắc nghiệp vụ.** Quyền trả lời "ai được gọi tool nào, trên phạm vi nào" và cổng tool luôn kiểm ở bản mới nhất.
@@ -512,6 +512,8 @@ workflows:
 - **Người thực hiện.** `as` là `requester`, `performer:<bước>`, `approver:<bước>` hoặc `system`. Hệ thống nguồn vì vậy ghi đúng tên người.
 - **Lỗi.** Tự thử lại với lỗi tạm thời. Hết lượt thì hồ sơ vào hàng ngoại lệ; chủ doanh nghiệp, tức người giữ vai trò ở `approval_policy.owner_role_id`, chọn thử lại, bỏ qua có lý do, hoặc hủy. Không biết phần mềm nguồn đã ghi hay chưa thì phải xác nhận đã xem ở nguồn mới được thử lại. Bước giao cho một vai trò chưa có ai giữ cũng vào hàng này.
 - **Hoàn tác.** Khi kết thúc có `undo: true` hoặc hồ sơ bị hủy, bộ thông dịch gọi tool `undo` của các bước đã làm, theo thứ tự ngược. Chỉ lùi lệnh đã ghi thật. Việc không tự lùi được, như hóa đơn điện tử đã phát hành, thì `undo` là một việc giao cho người.
+- **Ai bắt đầu được luồng.** Vai trò có luồng đó trong phần việc, hoặc có nút chạy nó ở màn hình mở được từ menu. Luồng chưa gắn vào đâu thì chưa ai bắt đầu được.
+- **Mất câu trả lời thì tìm lại.** Lệnh ghi hỏng giữa chừng được tìm ở nguồn trước khi làm lại hoặc khi lùi. Nguồn không cho tìm thì hỏi chủ, không bao giờ báo "đã hủy" khi chưa rõ.
 - **Bấm rồi thì không mất.** Quyết định của người được ghi vào CSDL trước, rồi mới nhắc luồng. Worker đang tắt thì bấm vẫn được; lúc lên lại nó tự đọc.
 - **Sự kiện đến sớm.** Khi bắt đầu chờ, bộ thông dịch tra các sự kiện đã nhận từ lúc hồ sơ bắt đầu, rồi mới đợi.
 

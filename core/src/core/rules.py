@@ -73,8 +73,11 @@ def triggered(rule: dict, given: dict, facts: dict, params: dict) -> bool:
 
 
 def ancestors(org_units: dict, org_unit_id: str) -> Iterator[str]:
-    """Đơn vị này rồi các đơn vị cha, từ gần tới xa."""
+    """Đơn vị này rồi các đơn vị cha, từ gần tới xa. Đơn vị đã bỏ ở bản phát hành mới thì coi như nằm ngay dưới gốc."""
     unit: str | None = org_unit_id
+    if unit not in org_units:
+        yield unit
+        unit = next(u for u, x in org_units.items() if x["parent_id"] is None)
     while unit is not None:
         yield unit
         unit = org_units[unit]["parent_id"]

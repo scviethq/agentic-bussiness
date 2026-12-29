@@ -40,11 +40,22 @@ class Outcome:
 
 
 @dataclass(frozen=True)
+class Written:
+    """Một lệnh ghi có thể phải lùi. `sure` sai là lệnh hỏng giữa chừng: không rõ nguồn đã ghi chưa, lúc lùi phải tìm lại."""
+
+    v: Visit
+    step: dict
+    given: dict
+    line: int | None
+    sure: bool = True
+
+
+@dataclass(frozen=True)
 class FlowResult:
     end: str  # tên điểm kết thúc; bị hủy ở một điểm ngoại lệ thì là điểm đó, bị hủy chỗ khác thì trống
     result: str  # success, stopped, cancelled
     visits: list[Visit]
-    written: list[tuple] = field(default_factory=list)  # lệnh ghi còn nguyên, để luồng cha lùi khi cần
+    written: list[Written] = field(default_factory=list)  # lệnh ghi còn nguyên, để luồng cha lùi khi cần
 
 
 class StepFailed(Exception):
@@ -90,7 +101,8 @@ class Effects(Protocol):
     async def stuck(self, v: Visit, reason: str, needs: list[str] | None) -> Outcome:
         """Chờ người xử lý: retry, skip, cancel. `needs` là các trường phải kèm khi bỏ qua; None là không bỏ qua được."""
 
-    async def undo(self, v: Visit, how: str | dict, given: dict, line: int | None) -> None: ...
+    async def undo(self, v: Visit, step: dict, given: dict, line: int | None, sure: bool) -> None:
+        """Lùi một lệnh ghi theo `step["undo"]`. Không `sure` thì tìm ở nguồn trước; nguồn không có thì không làm gì."""
 
 
 class nested:
@@ -102,10 +114,6 @@ class nested:
     def __getattr__(self, name: str) -> Any:
         do = getattr(self._fx, name)
         return do if name in ("now", "cancelled") else lambda v, *args: do(replace(v, step=self._prefix + v.step), *args)
-
-    def outside(self, written: list[tuple]) -> list[tuple]:
-        """Các lệnh đã ghi, với tên bước như luồng cha nhìn thấy."""
-        return [(replace(v, step=self._prefix + v.step), *rest) for v, *rest in written]
 
 
 async def run_flow(definition: dict, start: dict, params: dict, working_time: dict | None, fx: Effects) -> FlowResult:
@@ -131,7 +139,9 @@ def _strings(node: Any) -> Iterator[str]:
 
 
 def _say(value: Any) -> str:
-    """Giá trị viết trong thông báo: số có dấu chấm hàng nghìn."""
+    """Giá trị viết trong thông báo: số có dấu chấm hàng nghìn, trống thì để trống."""
+    if value is None:
+        return ""
     return f"{value:,}".replace(",", ".") if isinstance(value, int) and not isinstance(value, bool) else str(value)
 
 
@@ -139,12 +149,14 @@ class _Run:
     def __init__(self, definition, start, params, working_time, fx):
         self.steps, self.ends, self.first = definition["steps"], definition["ends"], definition["first"]
         self.definition, self.working_time, self.fx = definition, working_time, fx
-        self.scope: dict[str, Any] = {"start": start, "params": params}
+        declared = definition.get("start", {}).get("manual", {}).get("input", {})
+        self.scope: dict[str, Any] = {"start": {**dict.fromkeys(declared), **start}, "params": params}  # ô không nhập là trống
         self.visits: list[Visit] = []
         self.counts: Counter[str] = Counter()
         self.rounds: Counter[str] = Counter()  # số lần mỗi bước duyệt đã trả lại
         self.notes: dict[str, str | None] = {}  # lời nhắn của người duyệt cho bước phải sửa
-        self.written: dict[tuple, tuple] = {}  # các lệnh ghi lùi được, theo thứ tự đã làm
+        self.written: dict[tuple, Written] = {}  # các lệnh ghi lùi được, theo thứ tự đã làm
+        self.why: dict[str, str] = {}  # vì sao bước rẽ sang nhánh không mong muốn
         self.stopped_at = ""  # điểm ngoại lệ đang chờ người xử lý
         self.asking = asyncio.Lock()  # hai nhánh cùng kẹt thì hỏi người từng việc một
 
@@ -174,19 +186,26 @@ class _Run:
         while True:
             v = Visit(name, self.counts[name], attempt)
             self.visits.append(v)
-            try:
-                to = await getattr(self, f"do_{step['type']}")(v, step)
-                if self.ends.get(to, {}).get("result") != "exception":
-                    return to
-                self.stopped_at = to
-                reason = self.ends[to].get("message", f"luồng dừng ở điểm “{to}”, cần người xem")
-            except (StepFailed, MissingValue, NoRule) as e:
-                reason = str(e)
-            choice = await self.ask(v, step, reason)
-            self.stopped_at = ""
-            if choice.name == "skip":
-                return self.skip(name, step, choice)
+            self.why.pop(name, None)
+            choice = None
+            while choice is None or choice.name == "skip":
+                try:
+                    to = self.skip(name, step, choice) if choice else await getattr(self, f"do_{step['type']}")(v, step)
+                    if self.ends.get(to, {}).get("result") != "exception":
+                        if choice:
+                            self.trust(v, step, choice.data)
+                        return to
+                    self.stopped_at = to
+                    reason = self.stop_reason(name, to)
+                except (StepFailed, MissingValue, NoRule) as e:
+                    reason = str(e)
+                choice = await self.ask(v, step, reason)
+                self.stopped_at = ""
             attempt += 1
+
+    def stop_reason(self, name: str, end: str) -> str:
+        said, why = self.ends[end].get("message"), self.why.get(name)
+        return f"{said} ({why})" if said and why else said or why or f"luồng dừng ở điểm “{end}”, cần người xem"
 
     async def ask(self, v: Visit, step: dict, reason: str) -> Outcome:
         """Chờ người chọn thử lại hay bỏ qua. Chọn bỏ qua mà không đủ điều kiện thì hỏi lại."""
@@ -195,7 +214,7 @@ class _Run:
             while True:
                 if self.fx.cancelled():
                     raise Cancelled
-                choice = await self.fx.stuck(v, f"{v.step}: {reason}", needs)
+                choice = await self.fx.stuck(v, f"{step.get('name', v.step)}: {reason}", needs)
                 if choice.name == "cancel":
                     raise Cancelled
                 if choice.name == "retry":
@@ -208,8 +227,27 @@ class _Run:
                     return choice
 
     def skip(self, name: str, step: dict, choice: Outcome) -> str:
-        self.scope[name] = choice.data
+        self.scope[name] = {**dict.fromkeys(step.get("output", {})), **choice.data}
         return step["on"][SKIPPED_AS[step["type"]]] if "on" in step else self.route(step, choice.data)
+
+    def trust(self, v: Visit, step: dict, data: dict) -> None:
+        """Chủ nói đã tự làm lệnh ghi này ở nguồn: sau này hồ sơ bị hủy thì lùi cả nó, theo số liệu chủ đã nhập."""
+        if step["type"] != "tool" or "undo" not in step:
+            return
+        try:
+            lines = list(enumerate(resolve(step["for_each"], self.scope))) if "for_each" in step else [(None, None)]
+        except (MissingValue, TypeError):
+            return
+        for line, item in lines:
+            key = v.step, v.n, line
+            old = self.written.get(key)
+            if old and old.sure:
+                continue
+            try:
+                given = self.given(step, item=item)
+            except MissingValue:
+                given = {}
+            self.written[key] = Written(v, step, {**given, **data}, line)
 
     def route(self, step: dict, data: dict) -> str:
         to = step["next"]
@@ -234,7 +272,9 @@ class _Run:
             raise StepFailed(f"luồng không có nhánh cho kết quả “{got.name}”")
         self.scope.pop(name, None)
         if got.name == good:
-            self.scope[name] = got.data
+            self.scope[name] = {**dict.fromkeys(step.get("output", {})), **got.data}
+        elif got.name == "expired":
+            self.why[name] = "quá hạn mà chưa có kết quả"
         return step["on"][got.name]
 
     # ---- từng loại khối
@@ -262,19 +302,35 @@ class _Run:
         flags = sorted({k for r in results for k, x in r.items() if isinstance(x, bool)})
         data = {"items": results, **{f"all_{k}": all(r.get(k) for r in results) for k in flags}}
         self.scope[v.step] = data
+        flag = step["next"]["field"].removeprefix("all_") if isinstance(step["next"], dict) else None
+        if short := [f"dòng {i} ({self.brief(line)})" for i, (line, got) in enumerate(zip(lines, results), 1) if got.get(flag) is False]:
+            self.why[v.step] = f"chưa xong {', '.join(short)}"
         return self.route(step, data)
+
+    @staticmethod
+    def brief(line: Any) -> str:
+        values = line.values() if isinstance(line, dict) else [line]
+        return ", ".join(_say(x) for x in values if isinstance(x, (str, int, float)))
 
     async def call(self, v: Visit, step: dict, given: dict, line: int | None) -> dict | None:
         """Gọi tool qua cổng. None là bị chặn và luồng có đường đi cho việc đó."""
-        got = await self.fx.tool(v, step, given, line)
+        key = v.step, v.n, line
+        try:
+            got = await self.fx.tool(v, step, given, line)
+        except StepFailed:
+            if "undo" in step and key not in self.written:
+                self.written[key] = Written(v, step, given, line, sure=False)
+            raise
         if got.name == "cancelled":
             raise Cancelled
+        if (old := self.written.get(key)) and not old.sure:
+            del self.written[key]  # giờ đã rõ
         if got.name == "blocked":
             if "on_blocked" in step:
                 return None
             raise StepFailed(got.reason or "bị quy tắc chặn")
         if "undo" in step and got.wrote:
-            self.written[v.step, v.n, line] = (v, step["undo"], {**given, **got.data}, line)
+            self.written[key] = Written(v, step, {**given, **got.data}, line)
         return got.data
 
     async def do_rule(self, v: Visit, step: dict) -> str:
@@ -282,7 +338,7 @@ class _Run:
         return self.route(step, data)
 
     async def do_agent(self, v: Visit, step: dict) -> str:
-        self.scope[v.step] = data = await self.fx.agent(v, step, self.given(step))
+        self.scope[v.step] = data = {**dict.fromkeys(step.get("output", {})), **await self.fx.agent(v, step, self.given(step))}
         return self.route(step, data)
 
     async def do_human_task(self, v: Visit, step: dict) -> str:
@@ -326,8 +382,8 @@ class _Run:
         child = await self.fx.subflow(v, step, self.given(step))
         if child.result == "cancelled":
             raise Cancelled
-        for i, entry in enumerate(child.written):
-            self.written[v.step, v.n, f"child {i}"] = entry
+        for i, w in enumerate(child.written):
+            self.written[v.step, v.n, f"child {i}"] = replace(w, v=replace(w.v, step=f"{v.step}.{v.n}/{w.v.step}"))
         self.scope[v.step] = data = {"end": child.end}
         return self.route(step, data)
 
@@ -343,11 +399,11 @@ class _Run:
 
     async def undo_all(self) -> None:
         """Lùi các lệnh đã ghi, theo thứ tự ngược. Hồ sơ đang đóng nên chỉ còn thử lại, hoặc để người tự lùi ở nguồn."""
-        for v, how, given, line in reversed(self.written.values()):
+        for w in reversed(self.written.values()):
             while True:
                 try:
-                    await self.fx.undo(v, how, given, line)
+                    await self.fx.undo(w.v, w.step, w.given, w.line, w.sure)
                     break
                 except StepFailed as e:
-                    if (await self.fx.stuck(v, f"Hoàn tác {v.step}: {e}", [])).name != "retry":
+                    if (await self.fx.stuck(w.v, f"Hoàn tác {w.step.get('name', w.v.step)}: {e}", [])).name != "retry":
                         break

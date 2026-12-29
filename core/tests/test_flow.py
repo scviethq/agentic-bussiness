@@ -1,6 +1,5 @@
 import asyncio
 from copy import deepcopy
-from dataclasses import replace
 
 import pytest
 
@@ -50,7 +49,7 @@ async def test_returned_for_changes_at_most_twice(play):
     fx, r = await play("wf_wholesale_order", start=None, answers={
         "review": Outcome("done", {**ORDER, "discount": 8}, by="u"), "approve": [Outcome("returned", reason="sửa lại giá")] * 3})
     assert steps(r).count("review") == 3 and r.result == "cancelled"
-    assert fx.stuck_reasons == ["approve: đã trả lại 2 lần, không trả lại được nữa"]
+    assert fx.stuck_reasons == ["Theo cấp của quy tắc: đã trả lại 2 lần, không trả lại được nữa"]
     assert fx.notes == [None, "sửa lại giá", "sửa lại giá"]
     assert [v.n for v in r.visits if v.step == "review"] == [1, 2, 3]
 
@@ -88,7 +87,7 @@ async def test_retry_after_reaching_an_exception_end(play):
     fx, r = await play(answers={"reserve": [*short, *[Outcome("ok", {"reserved": True})] * 3]}, decisions=[Outcome("retry")])
     assert r.end == "done"
     assert [(v.n, v.attempt) for v in r.visits if v.step == "reserve"] == [(1, 1), (1, 2)]
-    assert "reserve" in fx.stuck_reasons[0]
+    assert "Giữ hàng" in fx.stuck_reasons[0]
 
 
 async def test_lines_written_before_a_retry_are_undone_once(play):
@@ -99,12 +98,12 @@ async def test_lines_written_before_a_retry_are_undone_once(play):
 
 async def test_blocked_without_on_blocked_is_stuck(play):
     fx, _ = await play(answers={"order": Outcome("blocked", reason="Đơn có mặt hàng bán dưới giá sàn.")}, change=lambda d: d["steps"]["order"].pop("on_blocked"))
-    assert fx.stuck_reasons == ["order: Đơn có mặt hàng bán dưới giá sàn."]
+    assert fx.stuck_reasons == ["Tạo đơn bán: Đơn có mặt hàng bán dưới giá sàn."]
 
 
 async def test_failed_step_then_skip_with_data(play):
     fx, r = await play(answers={"quote": StepFailed("Phần mềm bán hàng đang ngừng")}, decisions=[Outcome("skip", {"total": 1000}, by="u_owner")])
-    assert r.end == "done" and fx.stuck_reasons == ["quote: Phần mềm bán hàng đang ngừng"]
+    assert r.end == "done" and fx.stuck_reasons == ["Tính giá trị đơn: Phần mềm bán hàng đang ngừng"]
 
 
 async def test_skip_needs_the_data_later_steps_read(play, minh_phat):
@@ -194,18 +193,69 @@ async def test_parent_undoes_what_the_child_wrote():
     fx = Scripted({"s.1/make": Outcome("ok", {"id": 7}), "t": Outcome("blocked")})
 
     async def subflow(v, step, given):
-        inside = nested(fx, v)
-        r = await run_flow(CHILD, given, {}, None, inside)
-        return replace(r, written=inside.outside(r.written))
+        return await run_flow(CHILD, given, {}, None, nested(fx, v))
 
     fx.subflow = subflow
     seen = []
     real = fx.undo
 
-    async def undo(v, how, given, line):
+    async def undo(v, step, given, line, sure):
         seen.append(v.step)
-        await real(v, how, given, line)
+        await real(v, step, given, line, sure)
 
     fx.undo = undo
     r = await run_flow(PARENT, {}, {}, None, fx)
     assert r.end == "no" and seen == ["s.1/make"] and fx.undone == [("x.unmake", None, {"id": 7})]
+
+
+async def test_undo_through_two_levels_of_subflow():
+    """Mỗi tầng chỉ thêm tên của mình một lần."""
+    middle = {**PARENT, "ends": {"yes": {"result": "success"}, "no": {"result": "success"}}}
+    flows = {"wf_c": middle, "wf_inner": CHILD}
+    middle = flows["wf_c"] = {**middle, "steps": {**middle["steps"], "s": {**middle["steps"]["s"], "workflow_id": "wf_inner"}}}
+    fx = Scripted({"s.1/s.1/make": Outcome("ok", {"id": 7}), "s.1/t": Outcome("ok"), "t": Outcome("blocked")})
+    seen = []
+
+    async def subflow(v, step, given):
+        return await run_flow(flows[step["workflow_id"]], given, {}, None, nested(fx, v))
+
+    async def undo(v, step, given, line, sure):
+        seen.append(v.step)
+
+    fx.subflow, fx.undo = subflow, undo
+    assert (await run_flow(PARENT, {}, {}, None, fx)).end == "no"
+    assert seen == ["s.1/s.1/make"]
+
+
+async def test_skipping_into_an_exception_end_asks_again(play):
+    """Chủ bỏ qua bước giữ hàng và nói thật là chưa đủ hàng: vẫn là hồ sơ kẹt, không phải luồng đã xong."""
+    fx, r = await play(answers={"reserve": [Outcome("ok", {"reserved": x}) for x in (True, False, True)]},
+                       decisions=[Outcome("skip", {"all_reserved": False}), Outcome("skip", {"all_reserved": True})])
+    assert r.result == "success" and len(fx.stuck_reasons) == 2
+
+
+async def test_reason_names_the_step_and_the_line(play):
+    fx, _ = await play(answers={"reserve": [Outcome("ok", {"reserved": x}) for x in (True, False, True)]})
+    assert fx.stuck_reasons == ["Giữ hàng từng dòng: chưa xong dòng 2 (SP-1, 1)"]
+    fx, _ = await play(answers={"deliver": Outcome("expired")})
+    assert fx.stuck_reasons == ["Chờ kho giao xong: quá hạn mà chưa có kết quả"]
+
+
+async def test_write_without_an_answer_is_checked_when_undoing(play):
+    fx, r = await play(answers={"order": StepFailed("nguồn đang ngừng")})
+    assert r.result == "cancelled" and fx.undone == [] and fx.unsure == [("order", None)]
+
+
+async def test_skipped_write_is_undone_with_what_the_owner_entered(play):
+    fx, r = await play(answers={"order": StepFailed("không rõ"), "deliver": Outcome("cancelled")}, decisions=[Outcome("skip", {"order_id": "DH-9"})])
+    how, line, given = fx.undone[-1]
+    assert (how, given["order_id"], fx.unsure) == ("sales.cancel_order", "DH-9", [])
+
+
+async def test_optional_field_left_out_is_empty(play):
+    def add_note(d):
+        d["start"]["manual"]["input"]["note"] = {"type": "string"}
+        d["steps"]["order"]["with"]["note"] = "$start.note"
+
+    fx, r = await play(change=add_note)
+    assert r.result == "success" and next(c for c in fx.calls if c.step == "order").given["note"] is None

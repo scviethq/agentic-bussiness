@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from .workflow import BusinessRun
 
 ACTIVITIES = 10  # số bước chạm ra ngoài làm cùng lúc
 SWEEP_EVERY = 30.0
+WATCH_EVERY = 10  # cứ mấy lần quét thì hỏi Temporal có hồ sơ nào đang đứng không
 log = logging.getLogger(__name__)
 
 
@@ -32,7 +34,7 @@ def make_worker(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
                 task_queue: str = TASK_QUEUE) -> Worker:
     a = Activities(engine, Gateway(engine, adapters), agent_runner)
     return Worker(client, task_queue=task_queue, workflows=[BusinessRun],
-                  activities=[a.begin, a.finish, a.call_tool, a.undo_with_tool, a.ask_rule, a.run_agent, a.allow_again,
+                  activities=[a.begin, a.finish, a.call_tool, a.undo_with_tool, a.find_written, a.ask_rule, a.run_agent, a.allow_again,
                               a.open_task, a.open_approval, a.open_wait, a.look, a.remind, a.notify],
                   activity_executor=ThreadPoolExecutor(ACTIVITIES), max_concurrent_activities=ACTIVITIES,
                   graceful_shutdown_timeout=timedelta(seconds=10))
@@ -43,9 +45,11 @@ async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
     """Chạy tới khi bị hủy."""
     desk = Desk(engine, client, task_queue)
     async with make_worker(client, engine, adapters, agent_runner, task_queue):
-        while True:
+        for turn in itertools.count():
             try:
                 await desk.sweep()
+                if turn % WATCH_EVERY == 0:
+                    await desk.watch()
             except Exception:
                 log.exception("quét hồ sơ lỡ bị lỗi, lần sau làm lại")
             await asyncio.sleep(SWEEP_EVERY)

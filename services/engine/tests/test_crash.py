@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 from temporalio.client import Client
 
-from engine.desk import Desk
+from engine.desk import Desk, NotAllowed
+from engine.worker import make_worker
 
 pytestmark = pytest.mark.slow
 LINES = [{"product_id": f"SP-{i}", "quantity": 1} for i in (1, 2, 3)]
@@ -85,3 +86,34 @@ async def test_kill_while_waiting_for_approval(crash, world):
     assert world.rows("order") == []
     workers.start()
     assert await finish(office, run_id) == {"order": 1, "reservation": 3, "einvoice": 1}
+
+
+async def test_frozen_run_is_reported(world, engine, database_url, new_office, monkeypatch):
+    """Lỗi trong mã làm Temporal chạy lại mãi: hồ sơ phải hiện là có lỗi, và tự hết khi mã đã sửa."""
+    from core import flow
+
+    client = await Client.connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
+    queue = database_url.rsplit("/", 1)[1]
+    office = new_office(RealTime(), Desk(engine, client, queue), world)
+    async with make_worker(client, engine, world.sources, task_queue=queue):
+        run_id = await office.order(discount=8)
+        ask = await office.approval(run_id)
+        await office.desk.watch()
+        assert office.run(run_id)["status"] == "running"
+        monkeypatch.setattr(flow._Run, "undo_all", lambda self: {}["lỗi trong mã"])
+        await office.desk.decide(str(ask["id"]), "u_head", "rejected", "Không")
+
+        async def watched(status):
+            for _ in range(60):
+                await office.desk.watch()
+                if office.run(run_id)["status"] == status:
+                    return office.run(run_id)
+                await asyncio.sleep(1)
+            raise AssertionError(office.run(run_id))
+
+        assert "Lỗi trong hệ thống" in (await watched("exception"))["reason"]
+        with pytest.raises(NotAllowed, match="người vận hành"):
+            await office.desk.resolve(run_id, "u_owner", "retry", "Thử")
+        monkeypatch.undo()
+        assert (await watched("stopped"))["reason"] is None
+    assert any("hồ sơ đang đứng" in x.text for x in await office.desk.explain(run_id))

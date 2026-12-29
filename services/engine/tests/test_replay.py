@@ -22,7 +22,7 @@ HISTORIES = Path(__file__).parent / "histories"
 LINES = [{"product_id": "SP-1", "quantity": 2}, {"product_id": "SP-2", "quantity": 1}]
 
 
-@pytest.mark.parametrize("name", ["straight", "approved", "undone"])
+@pytest.mark.parametrize("name", ["straight", "approved", "undone", "lost", "nested"])
 async def test_saved_runs_still_replay(name):
     text = (HISTORIES / f"{name}.json").read_text(encoding="utf-8")
     await Replayer(workflows=[BusinessRun]).replay_workflow(WorkflowHistory.from_json(f"run-{name}", text))
@@ -60,8 +60,44 @@ async def undone(office):
     return run_id, "cancelled"
 
 
+async def lost(office):
+    """Nguồn đã ghi đơn mà mất câu trả lời rồi ngừng; chủ hủy, luồng tìm lại đơn và hủy nó."""
+    office.world.fail("order", "create", "after", "unknown")
+    office.world.fail("order", "read", "before", "down", times=4)
+    run_id = await office.order()
+    await office.status(run_id, "exception")
+    await office.desk.resolve(run_id, "u_owner", "cancel", "Khách đổi ý")
+    return run_id, "cancelled"
+
+
+async def nested(office):
+    """Hai luồng con chạy song song, mỗi cái một lần duyệt; hủy trong lúc luồng cha đang chờ giờ."""
+    doc = json.loads((Path(__file__).resolve().parents[3] / "schemas/blueprint/v1/examples/minh-phat.json").read_text(encoding="utf-8"))
+    child = doc["workflows"]["wf_quick_order"]
+    child["steps"]["order"]["next"] = "done"
+    child["steps"] = {k: child["steps"][k] for k in ("quote", "decide", "approve", "order")}
+    child["ends"].pop("stuck")
+    call = {"type": "subflow", "workflow_id": "wf_quick_order", "with": {k: f"$start.{k}" for k in ("customer_id", "items", "discount")}, "next": "rest"}
+    doc["workflows"]["wf_parent"] = {
+        "name": "Hai đơn", "start": child["start"], "first": "both", "cancel_by": ["requester"], "steps": {
+            "both": {"type": "parallel", "branches": ["one", "two"], "join": "rest"}, "one": call, "two": call,
+            "rest": {"type": "timer", "wait": "24h", "next": "done"}}, "ends": {"done": {"result": "success"}}}
+    doc["roles"]["role_sales_admin"]["duties"]["duty_parent"] = {
+        "name": "Hai đơn", "module_instance_ids": ["mi_ban1"], "writes": True, "performed_by": "person", "workflow_id": "wf_parent", "start": {"manual": {}}}
+    office.world.publish(doc)
+    run_id = await office.desk.start("wf_parent", "u_admin", "ou_trade_sales", {"customer_id": "KH-2", "items": LINES, "discount": 8}, "r1")
+    for _ in range(2):
+        await office.desk.decide(str((await office.approval(run_id))["id"]), "u_head", "approved")
+    await office.until(lambda: len(office.world.rows("order")) == 2)
+    await office.env.sleep(5)
+    await office.desk.cancel(run_id, "u_admin", "Khách đổi ý")
+    await office.status(run_id, "cancelled")
+    assert [o["status"] for o in office.world.rows("order")] == ["cancelled"] * 2
+    return run_id, "cancelled"
+
+
 @pytest.mark.skipif("RECORD_HISTORIES" not in os.environ, reason="chỉ chạy khi cần lưu thêm lịch sử")
-@pytest.mark.parametrize("play", [straight, approved, undone], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("play", [straight, approved, undone, lost, nested], ids=lambda f: f.__name__)
 async def test_record(office, play):
     file = HISTORIES / f"{play.__name__}.json"
     if file.exists():

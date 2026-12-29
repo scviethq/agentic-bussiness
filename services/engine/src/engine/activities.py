@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextvars
+import logging
 import threading
 import uuid
 from collections.abc import Callable
@@ -36,6 +37,9 @@ class Refused(Exception):
     """Làm lại cũng vô ích: hồ sơ vào hàng ngoại lệ với lời này."""
 
 
+log = logging.getLogger(__name__)
+#: Lỗi trong mã, không phải sự cố: thử lại ngay cũng vậy. Hồ sơ vào hàng ngoại lệ thay vì chạy lại mãi mà không ai hay.
+BUGS = (LookupError, TypeError, ValueError, AttributeError)
 FINAL = (Refused, ToolRefused, Denied, NoRule, MissingValue, CompileError, NoRelease)
 
 
@@ -55,6 +59,9 @@ def step(fn: Callable) -> Callable:
             return fn(*args)
         except FINAL as e:
             raise ApplicationError(str(e), type="Refused", non_retryable=True) from e
+        except BUGS as e:
+            log.exception("lỗi trong bước %s", fn.__name__)
+            raise ApplicationError(repr(e), type="Bug") from e
         finally:
             done.set()
 
@@ -137,6 +144,10 @@ class Activities:
         return self.gateway.call(Call(call.tool, call.module_instance_id, args, call.key, call.caller))
 
     @step
+    def find_written(self, call: Call) -> dict | None:
+        return self.gateway.find_written(call)
+
+    @step
     def ask_rule(self, place: Place, rule_id: str, given: dict, release_seq: int) -> dict:
         begun = at(self.engine, release_seq)
         newest = current(self.engine)
@@ -164,8 +175,8 @@ class Activities:
         return got
 
     @step
-    def allow_again(self, run_id: str, step: str, visit: int) -> None:
-        self.gateway.allow_again(run_id, step, visit)
+    def allow_again(self, run_id: str, step: str, visit: int, undoing: bool) -> None:
+        self.gateway.allow_again(run_id, step, visit, undoing)
 
     # ---- mở ra những thứ phải chờ
 
@@ -179,7 +190,7 @@ class Activities:
             elif new.kind == "undo":  # giao cho người giữ vai trò ở gần nhất, tính ngược lên
                 unit = next((u for u in ancestors(program.doc["org_units"], unit) if people.holders(c, program, role_id, "unit", u)), None)
             if new.kind != "stuck" and (unit is None or not people.holders(c, program, role_id, where, unit)):
-                raise Refused(f"Chưa có ai giữ vai trò {program.roles[role_id]['label']} để giao việc")
+                raise Refused(f"Chưa có ai giữ vai trò {people.label(program, role_id)} để giao việc")
             made = c.execute(sa.text(
                 "INSERT INTO runtime.task (id, run_id, step, visit, attempt, kind, role_id, at, org_unit_id, fields, note, due_at) "
                 "VALUES (:i, :r, :s, :v, :a, :k, :role, :at, :o, CAST(:f AS jsonb), :n, :d) ON CONFLICT (id) DO NOTHING RETURNING id"),
@@ -196,7 +207,7 @@ class Activities:
         program, p = current(self.engine).program, new.place
         with self.engine.begin() as c:
             requester = c.execute(sa.text("SELECT requester FROM runtime.workflow_run WHERE id = :r"), {"r": p.run_id}).scalar_one()
-            if not all(people.eligible(c, program, level, p.org_unit_id, {requester}) for level in new.levels):
+            if not all(people.eligible(c, program, level, p.org_unit_id, people.asking(c, p.run_id)) for level in new.levels):
                 raise Refused(people.nobody(program, new.levels))
             if c.execute(sa.text(
                     "INSERT INTO runtime.approval (id, run_id, step, visit, attempt, levels, requested_by, due_at, can_return) "
@@ -207,7 +218,7 @@ class Activities:
 
     @step
     def open_wait(self, new: NewWait) -> Outcome | None:
-        """Bắt đầu chờ một sự kiện. Sự kiện có thể đã tới trước, từ lúc hồ sơ bắt đầu."""
+        """Bắt đầu chờ một sự kiện. Sự kiện có thể đã tới trước, từ lúc hồ sơ bắt đầu; sự kiện một bước khác đã nhận thì không tính lại."""
         p = new.place
         with self.engine.begin() as c:
             waits.lock_event(c, new.event)
@@ -215,7 +226,7 @@ class Activities:
                 "INSERT INTO runtime.event_wait (id, run_id, step, visit, attempt, name, module_instance_id, match, event_id) "
                 "VALUES (:i, :r, :s, :v, :a, :n, :m, CAST(:match AS jsonb), (SELECT e.id FROM runtime.event e, runtime.workflow_run w "
                 "WHERE w.id = :r AND e.name = :n AND e.module_instance_id = :m AND e.payload @> CAST(:match AS jsonb) "
-                "AND e.received_at >= w.started_at ORDER BY e.at LIMIT 1)) ON CONFLICT (id) DO NOTHING"),
+                "AND e.received_at >= w.started_at AND NOT EXISTS (SELECT 1 FROM runtime.event_wait o WHERE o.run_id = :r AND o.event_id = e.id) ORDER BY e.at LIMIT 1)) ON CONFLICT (id) DO NOTHING"),
                 {"i": new.id, "r": p.run_id, "s": p.step, "v": p.visit, "a": p.attempt, "n": new.event, "m": new.module_instance_id,
                  "match": trace.as_json(new.match)})
             return waits.look(c, waits.EVENT, new.id)
@@ -232,14 +243,14 @@ class Activities:
         """Nhắc những người đang giữ được việc này, tính tại lúc nhắc."""
         program = current(self.engine).program
         with self.engine.begin() as c:
-            row = c.execute(sa.text(f"SELECT t.*, w.workflow_id, w.requester, w.org_unit_id AS run_unit FROM runtime.{waits.TASK if kind == waits.TASK else waits.APPROVAL} t "
+            row = c.execute(sa.text(f"SELECT t.*, w.workflow_id, w.org_unit_id AS run_unit FROM runtime.{waits.TASK if kind == waits.TASK else waits.APPROVAL} t "
                                     "JOIN runtime.workflow_run w ON w.id = t.run_id WHERE t.id = :i"), {"i": row_id}).mappings().one()
             if row["status"] != "open":
                 return
             if kind == waits.TASK:
                 who = people.holders(c, program, row["role_id"], row["at"], row["org_unit_id"])
             else:
-                who = people.eligible(c, program, row["levels"][row["level"]], row["run_unit"], {row["requested_by"], row["requester"]})
+                who = people.eligible(c, program, row["levels"][row["level"]], row["run_unit"], people.asking(c, row["run_id"]) | {row["requested_by"]})
             name = program.workflows.get(row["workflow_id"], {}).get("name", row["workflow_id"])
             self._send(c, notice_id, str(row["run_id"]), who, None, f"Nhắc việc: “{name}” đang chờ bạn, hạn {row['due_at'].astimezone(LOCAL):%H:%M ngày %d/%m}.")
 

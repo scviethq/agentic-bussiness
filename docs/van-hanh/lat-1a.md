@@ -38,10 +38,12 @@ Phần mềm nguồn ngừng, thiếu hàng, hoặc không có ai giữ vai trò
 | Chọn | Khi nào |
 |---|---|
 | Thử lại | Đã sửa xong nguyên nhân. Lệnh nào đã ghi vào nguồn thì giữ nguyên, không ghi lần hai |
-| Bỏ qua | Đã tự làm bước đó ở phần mềm nguồn. Phải nhập các số mà bước sau cần, ví dụ mã đơn |
-| Hủy | Không làm nữa. Các lệnh đã ghi được lùi theo thứ tự ngược; hóa đơn đã phát hành thì giao cho Kế toán trưởng |
+| Bỏ qua | Đã tự làm bước đó ở phần mềm nguồn. Phải nhập các số mà bước sau cần, ví dụ mã đơn. Sau này hồ sơ bị hủy thì chứng từ đó cũng được lùi |
+| Hủy | Không làm nữa. Các lệnh đã ghi được lùi theo thứ tự ngược, kể cả lệnh bị mất câu trả lời: hệ thống tìm ở nguồn, không tìm được thì hỏi lại chủ; hóa đơn đã phát hành thì giao cho Kế toán trưởng |
 
-Nếu báo "Phần mềm nguồn có thể đã ghi rồi" thì phải mở phần mềm nguồn xem trước, chắc chắn chưa có chứng từ mới xác nhận và thử lại.
+Nếu báo "Phần mềm nguồn có thể đã ghi rồi" thì phải mở phần mềm nguồn xem trước. Chưa có chứng từ thì thử lại; có rồi thì bỏ qua và nhập số của chứng từ đó.
+
+**"Lỗi trong hệ thống nên hồ sơ đang đứng"** là lỗi trong mã, không phải lỗi nghiệp vụ. Bấm gì cũng không gỡ được: người vận hành xem nhật ký của worker và luồng ở Temporal. Cập nhật bản đã sửa thì hồ sơ tự chạy tiếp. Worker kiểm việc này năm phút một lần.
 
 ## Thêm một tool
 

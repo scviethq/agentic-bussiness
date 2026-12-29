@@ -64,6 +64,65 @@ async def test_requester_cannot_approve_their_own_order(office, world, minh_phat
     assert any("tự duyệt hồ sơ của mình" in x.text for x in await office.desk.explain(own))
 
 
+async def test_person_who_entered_the_figures_cannot_approve_them(office, world):
+    """Hoa lập hồ sơ, Bình (vừa là sale admin vừa là trưởng phòng) nhập chiết khấu 8%: Bình không tự duyệt được."""
+    world.sql("INSERT INTO registry.user_role VALUES ('u_head', 'role_sales_admin', 'ou_trade_sales')")
+    world.sql("INSERT INTO registry.app_user (id, name) VALUES ('u_head2', 'Dũng')")
+    world.sql("INSERT INTO registry.user_role VALUES ('u_head2', 'role_dept_head', 'ou_trade_sales')")
+    run_id = await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "x"}, "r1")
+    await office.status(run_id, "exception")
+    await office.desk.resolve(run_id, "u_owner", "skip", "Nhập tay")
+    await office.desk.complete_task(str((await office.task(run_id))["id"]), "u_head",
+                                    {"customer_id": "KH-2", "items": [{"product_id": "SP-1", "quantity": 2}], "discount": 8})
+    ask = str((await office.approval(run_id))["id"])
+    with pytest.raises(NotAllowed, match="không được tự duyệt"):
+        await office.desk.decide(ask, "u_head", "approved")
+    await office.desk.decide(ask, "u_head2", "approved")
+
+
+async def test_same_request_with_other_figures_is_refused(office, world):
+    """Mạng chậm, nhân viên sửa số lượng rồi gửi lại: không được lặng lẽ giữ số cũ."""
+    await office.order(discount=3, request_id="r1")
+    with pytest.raises(NotAllowed, match="nội dung khác"):
+        await office.order(discount=4, request_id="r1")
+
+
+async def test_workflow_nobody_was_given_cannot_be_started(office, world, minh_phat):
+    del minh_phat["roles"]["role_sales_admin"]["duties"]["duty_enter_order"]["workflow_id"]
+    world.publish(minh_phat)
+    with pytest.raises(NotAllowed, match="không có quyền bắt đầu"):
+        await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "x"}, "r1")
+
+
+async def test_owner_still_acts_when_the_unit_is_gone(engine, world, minh_phat):
+    from core.catalog import load_catalog
+    from core.compiler import compile_blueprint
+
+    from engine import people
+
+    program = compile_blueprint(minh_phat, load_catalog())
+    with engine.connect() as c:
+        assert people.is_owner(c, program, "u_owner", "ou_da_bo") and not people.is_owner(c, program, "u_head", "ou_da_bo")
+        assert people.holders(c, program, "role_dept_head", "company", "ou_da_bo") == []
+
+
+async def test_signals_are_sent_once(temporal, engine, world, new_office):
+    """Quét bao nhiêu lần cũng chỉ nhắc một lần, vì Temporal giới hạn số signal của một hồ sơ."""
+    from engine.desk import Desk
+    from engine.worker import make_worker
+
+    office = new_office(temporal, Desk(engine, temporal.client), world)
+    async with make_worker(temporal.client, engine, world.sources):
+        run_id = await office.order(discount=8)
+        ask = str((await office.approval(run_id))["id"])
+    await office.desk.decide(ask, "u_head", "approved")  # worker đã tắt
+    await office.desk.cancel(run_id, "u_sale", "Đổi ý")
+    for _ in range(3):
+        await office.desk.sweep()
+    events = [e async for e in temporal.client.get_workflow_handle(f"run-{run_id}").fetch_history_events()]
+    assert sum(e.HasField("workflow_execution_signaled_event_attributes") for e in events) == 2
+
+
 async def test_two_people_decide_at_once_and_it_expires(office, world):
     world.sql("INSERT INTO registry.app_user (id, name) VALUES ('u_head2', 'Dũng')")
     world.sql("INSERT INTO registry.user_role VALUES ('u_head2', 'role_dept_head', 'ou_trade_sales')")
@@ -208,3 +267,29 @@ async def test_clicks_survive_a_lost_signal(temporal, engine, world, new_office)
         assert world.rows("order") == []
         await Desk(engine, temporal.client).sweep()
         await office.waiting_delivery(run_id)
+
+
+async def test_finishing_and_cancelling_a_task_at_once_never_deadlocks(world, engine):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from engine.desk import Desk
+
+    desk, run_id = Desk(engine, None), world.new_run()
+
+    def close(task_id):
+        with engine.begin() as c:
+            return waits.look(c, waits.TASK, task_id, "cancelled")
+
+    def finish(task_id):
+        try:
+            desk._complete(task_id, "u_admin", {})
+        except NotAllowed as e:
+            assert "đã bị hủy" in str(e)
+
+    with ThreadPoolExecutor(8) as pool:
+        ids = [str(uuid.uuid4()) for _ in range(40)]
+        for i in ids:
+            world.sql("INSERT INTO runtime.task (id, run_id, step, visit, attempt, kind, role_id, at, org_unit_id, fields) "
+                      "VALUES (:i, :r, 'x', 1, 1, 'human', 'role_sales_admin', 'unit', 'ou_trade_sales', '{}')", i=i, r=run_id)
+        for job in [pool.submit(f, i) for i in ids for f in (finish, close)]:
+            job.result()

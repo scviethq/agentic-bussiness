@@ -17,7 +17,7 @@ def place(program: Program, at: str, org_unit_id: str) -> str | None:
         return chain[0]
     if at == "group":
         return chain[-1]
-    return next((u for u in chain if units[u]["kind"] in KINDS[at]), None)
+    return next((u for u in chain if u in units and units[u]["kind"] in KINDS[at]), None)
 
 
 def holders(conn: sa.Connection, program: Program, role_id: str, at: str, org_unit_id: str) -> list[str]:
@@ -44,8 +44,22 @@ def eligible(conn: sa.Connection, program: Program, level: list[dict], org_unit_
     return sorted(u for u in found if u not in asking or self_ok and is_owner(conn, program, u, org_unit_id))
 
 
+def asking(conn: sa.Connection, run_id: str) -> set[str]:
+    """Những người đứng sau một hồ sơ: người lập, và ai đã nhập số liệu cho nó. Họ không được duyệt chính hồ sơ này."""
+    return set(conn.execute(sa.text(
+        "SELECT requester FROM runtime.workflow_run WHERE id = :r UNION SELECT done_by FROM runtime.task "
+        "WHERE run_id = :r AND kind = 'human' AND status = 'done' AND fields <> '{}'"), {"r": run_id}).scalars())
+
+
+def label(program: Program, role_id: str) -> str:
+    """Tên vai trò. Bản phát hành mới có thể đã bỏ vai trò mà hồ sơ cũ còn nhắc tới."""
+    role = program.roles.get(role_id)
+    return role["label"] if role else f"{role_id} (đã bỏ khỏi bản phát hành mới nhất)"
+
+
 def nobody(program: Program, levels: list[list[dict]]) -> str:
-    return "Không có ai duyệt được: cần " + ", rồi ".join(" hoặc ".join(program.roles[a["role_id"]]["label"] for a in level) for level in levels)
+    need = ", rồi ".join(" hoặc ".join(label(program, a["role_id"]) for a in level) for level in levels)
+    return f"Không có ai duyệt được: cần {need}, không tính người lập hồ sơ và người nhập số liệu"
 
 
 def is_owner(conn: sa.Connection, program: Program, user_id: str, org_unit_id: str) -> bool:
@@ -71,11 +85,9 @@ def starters(program: Program, workflow_id: str) -> set[str]:
 
 
 def may_start(conn: sa.Connection, program: Program, user_id: str, workflow_id: str, org_unit_id: str) -> bool:
-    """Luồng chưa gắn vào phần việc hay màn hình nào thì ai có vai trò ở đơn vị đó cũng bắt đầu được."""
+    """Luồng chưa gắn vào phần việc hay màn hình nào thì chưa ai bắt đầu được."""
     above = set(ancestors(program.doc["org_units"], org_unit_id))
-    here = {role for role, unit in _roles(conn, user_id) if unit in above}
-    allowed = starters(program, workflow_id)
-    return bool(here & allowed if allowed else here)
+    return bool({role for role, unit in _roles(conn, user_id) if unit in above} & starters(program, workflow_id))
 
 
 def may_write(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str) -> bool:

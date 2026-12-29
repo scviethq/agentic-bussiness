@@ -80,7 +80,8 @@ class _Say:
         return f"Đã được duyệt cho qua quy tắc {self.rule_name(d['rule_id'])}"
 
     def tool(self, d: dict) -> str:
-        text = f"{self.who(d['by'])} gọi {d['tool']}: {CALLED[d.get('status', 'ok')]}"
+        done = "chạy xong nhưng không ghi gì" if d.get("status") == "ok" and d.get("wrote") is False else CALLED[d.get("status", "ok")]
+        text = f"{self.who(d['by'])} gọi {d['tool']}: {done}"
         return f"{text}. {d['reason']}" if d.get("reason") else text
 
     def agent(self, d: dict) -> str:
@@ -94,6 +95,9 @@ class _Say:
 
     def stuck(self, d: dict) -> str:
         return f"Cần người xử lý: {d['note']}"
+
+    def halted(self, d: dict) -> str:
+        return d["reason"]
 
     def approval(self, d: dict) -> str:
         return f"Chờ {self.levels(d['levels'])} duyệt"

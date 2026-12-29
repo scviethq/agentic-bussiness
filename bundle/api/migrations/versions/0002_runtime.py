@@ -38,6 +38,7 @@ CREATE TABLE runtime.workflow_run (
     reason text,                              -- vì sao đang kẹt, hoặc vì sao đã hủy
     cancel_by text,                           -- người đã bấm hủy; luồng sẽ dừng ở chỗ an toàn gần nhất
     cancel_reason text,
+    cancel_sent_at timestamptz,               -- Temporal đã nhận lời báo hủy
     started_at timestamptz NOT NULL DEFAULT now(),
     ended_at timestamptz
 );
@@ -60,6 +61,7 @@ CREATE TABLE runtime.task (
     done_by text,
     data jsonb,
     seen_at timestamptz,                      -- luồng đã nhận kết quả
+    sent_at timestamptz,                      -- Temporal đã nhận lời nhắc, không cần nhắc lại
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX task_open ON runtime.task (role_id, org_unit_id) WHERE status = 'open';
@@ -84,6 +86,7 @@ CREATE TABLE runtime.approval (
     decisions jsonb NOT NULL DEFAULT '[]',
     can_return boolean NOT NULL DEFAULT false,
     seen_at timestamptz,
+    sent_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (run_id, step, visit, attempt, rule_id, input_hash)
 );
@@ -107,12 +110,14 @@ CREATE TABLE runtime.tool_call (
 CREATE INDEX tool_call_by_run ON runtime.tool_call (run_id);
 
 CREATE TABLE runtime.event (
-    id text PRIMARY KEY,                      -- mã do bên phát đặt: nhận trùng thì bỏ qua
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    source_key text NOT NULL,                 -- mã do bên phát đặt: nhận trùng thì bỏ qua
     name text NOT NULL,
     module_instance_id text NOT NULL,
     payload jsonb NOT NULL,
     at timestamptz NOT NULL,
-    received_at timestamptz NOT NULL DEFAULT now()
+    received_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (module_instance_id, name, source_key)
 );
 CREATE INDEX event_by_name ON runtime.event (name, module_instance_id, at);
 CREATE TABLE runtime.event_wait (
@@ -124,7 +129,8 @@ CREATE TABLE runtime.event_wait (
     name text NOT NULL,
     module_instance_id text NOT NULL,
     match jsonb NOT NULL,
-    event_id text REFERENCES runtime.event,
+    event_id uuid REFERENCES runtime.event,
+    sent_at timestamptz,
     seen_at timestamptz                       -- luồng đã nhận sự kiện, hoặc thôi chờ
 );
 CREATE INDEX event_wait_open ON runtime.event_wait (name, module_instance_id) WHERE seen_at IS NULL;

@@ -5,8 +5,10 @@ Luồng không giữ quyết định nào của người. Có gì mới thì nó
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -60,9 +62,9 @@ class BusinessRun:
     @workflow.run
     async def run(self, inp: RunInput) -> str:
         fx = TemporalEffects(self, inp)
-        self.cancel |= await fx.act(Activities.begin, inp.run_id)
+        self.cancel |= await fx.act(Activities.begin, inp.run_id, must=True)
         r = await run_flow(inp.definition, inp.start, inp.params, inp.working_time, fx)
-        await fx.act(Activities.finish, inp.run_id, RESULTS[r.result], r.end)
+        await fx.act(Activities.finish, inp.run_id, RESULTS[r.result], r.end, must=True)
         return RESULTS[r.result]
 
 
@@ -71,13 +73,15 @@ class TemporalEffects:
         self.run, self.inp = run, inp
         self.by: dict[str, str | None] = {}  # bước giao việc hay duyệt → người đã làm
         self.undoing: set[str] = set()  # các bước đang được lùi: hồ sơ đã đóng nên bấm hủy không còn tác dụng
-        self.modules: dict[str, str] = {}  # bước gọi tool → bản phân hệ, để hoàn tác ở đúng chỗ
+        self.asking = asyncio.Lock()  # nhiều luồng con cùng kẹt thì hỏi chủ từng việc một
 
-    async def act(self, fn: Callable, *args: Any, tries: int = 0) -> Any:
+    async def act(self, fn: Callable, *args: Any, tries: int = 0, must: bool = False) -> Any:
+        """Chạy một activity. `must`: không có nó thì hồ sơ không đi đâu được, nên thử mãi kể cả khi mã có lỗi."""
         try:
             return await workflow.execute_activity_method(
                 fn, args=args, start_to_close_timeout=ONE_TRY, heartbeat_timeout=HEARTBEAT_TIMEOUT,
-                retry_policy=RetryPolicy(initial_interval=timedelta(seconds=1), maximum_interval=timedelta(seconds=30), maximum_attempts=tries))
+                retry_policy=RetryPolicy(initial_interval=timedelta(seconds=1), maximum_interval=timedelta(seconds=30), maximum_attempts=tries,
+                                         non_retryable_error_types=[] if must else ["Bug"]))
         except ActivityError as e:
             why = e.cause
             if isinstance(why, ApplicationError) and why.type == "Refused":
@@ -109,15 +113,16 @@ class TemporalEffects:
                 await workflow.wait_condition(lambda: row_id in self.run.poked or cancelled(), timeout=timeout)
             except TimeoutError:
                 if until and workflow.now() >= until:
-                    return await self.act(Activities.look, kind, row_id, "expired")
-                await self.act(Activities.remind, kind, row_id, str(workflow.uuid4()))
+                    return await self.act(Activities.look, kind, row_id, "expired", must=True)
+                with suppress(StepFailed):  # không nhắc được thì vẫn chờ tiếp
+                    await self.act(Activities.remind, kind, row_id, str(workflow.uuid4()))
                 remind_at = add_wait(workflow.now(), every, self.inp.working_time) if every else None
                 continue
             if cancelled():
-                await self.act(Activities.look, kind, row_id, "cancelled")
+                await self.act(Activities.look, kind, row_id, "cancelled", must=True)
                 return Outcome("cancelled")
             self.run.poked.discard(row_id)
-            if got := await self.act(Activities.look, kind, row_id, None):
+            if got := await self.act(Activities.look, kind, row_id, None, must=True):
                 return got
 
     # ---- giao diện Effects
@@ -132,7 +137,6 @@ class TemporalEffects:
         return f"{self.inp.run_id}:{v.step}:{v.n}" + ("" if line is None else f":{line}")
 
     async def tool(self, v: Visit, step: dict, given: dict, line: int | None) -> Outcome:
-        self.modules[v.step] = step["module_instance_id"]
         call = Call(step["tool"], step["module_instance_id"], given, self.key(v, line), caller(self.place(v), self.person(v, step["as"])))
         while True:
             got = await self.act(Activities.call_tool, call, tries=SOURCE_TRIES)
@@ -186,29 +190,36 @@ class TemporalEffects:
     async def subflow(self, v: Visit, step: dict, given: dict) -> FlowResult:
         if v.step.count("/") >= MAX_DEPTH:
             raise StepFailed("luồng gọi luồng con quá nhiều tầng")
-        inside = nested(self, v)
-        r = await run_flow(self.inp.subflows[step["workflow_id"]], given, self.inp.params, self.inp.working_time, inside)
-        return replace(r, written=inside.outside(r.written))
+        return await run_flow(self.inp.subflows[step["workflow_id"]], given, self.inp.params, self.inp.working_time, nested(self, v))
 
     async def stuck(self, v: Visit, reason: str, needs: list[str] | None) -> Outcome:
-        row_id = str(workflow.uuid4())
-        await self.act(Activities.open_task, NewTask(row_id, self.place(v), "stuck", fields={"needs": needs}, note=reason))
-        got = await self.settle(TASK, row_id, closing=v.step in self.undoing)
+        closing, row_id = v.step in self.undoing, str(workflow.uuid4())
+        async with self.asking:
+            if self.run.cancel and not closing:
+                return Outcome("cancel")
+            await self.act(Activities.open_task, NewTask(row_id, self.place(v), "stuck", fields={"needs": needs}, note=reason), must=True)
+            got = await self.settle(TASK, row_id, closing=closing)
         if got.name in ("cancel", "cancelled"):
             self.run.cancel = True
             return Outcome("cancel", by=got.by, reason=got.reason)
         if got.name == "retry":
-            await self.act(Activities.allow_again, self.inp.run_id, v.step, v.n)
+            await self.act(Activities.allow_again, self.inp.run_id, v.step, v.n, closing, must=True)
         else:
             self.by[v.step] = got.by
         return got
 
-    async def undo(self, v: Visit, how: str | dict, given: dict, line: int | None) -> None:
+    async def undo(self, v: Visit, step: dict, given: dict, line: int | None, sure: bool) -> None:
         self.undoing.add(v.step)
+        how, module, who = step["undo"], step["module_instance_id"], caller(self.place(v), None)
+        if not sure:
+            found = await self.act(Activities.find_written, Call(step["tool"], module, {}, self.key(v, line), who), tries=SOURCE_TRIES)
+            if found is None:
+                return
+            given = {**given, **found}
         if isinstance(how, dict):
             await self.act(Activities.open_task, NewTask(str(workflow.uuid4()), self.place(v), "undo", how["role_id"], fields={}, note=how["instruction"]))
             return
-        call = Call(how, self.modules[v.step], given, self.key(v, line) + ":undo", caller(self.place(v), None))
+        call = Call(how, module, given, self.key(v, line) + ":undo", who)
         got = await self.act(Activities.undo_with_tool, call, tries=SOURCE_TRIES)
         if got.status != "ok":
             raise StepFailed(got.reason or "phần mềm nguồn không cho lùi")

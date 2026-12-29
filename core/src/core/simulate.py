@@ -35,6 +35,7 @@ class Scripted:
         self.stop = False
         self.calls: list[Call] = []
         self.undone: list[tuple] = []
+        self.unsure: list[tuple] = []  # lệnh không rõ đã ghi chưa mà luồng nhờ tìm lại lúc lùi
         self.sent: list[tuple[Any, str]] = []
         self.notes: list[str | None] = []
         self.stuck_reasons: list[str] = []
@@ -98,11 +99,14 @@ class Scripted:
         self.stop |= choice.name == "cancel"
         return choice
 
-    async def undo(self, v: Visit, how: str | dict, given: dict, line: int | None) -> None:
+    async def undo(self, v: Visit, step: dict, given: dict, line: int | None, sure: bool) -> None:
         if self.undo_fails:
             self.undo_fails -= 1
             raise StepFailed("phần mềm nguồn đang ngừng")
-        self.undone.append((how, line, given))
+        if sure:
+            self.undone.append((step["undo"], line, given))
+        else:
+            self.unsure.append((v.step, line))
 
 
 class _Sample(Scripted):

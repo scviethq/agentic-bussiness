@@ -15,10 +15,10 @@ from typing import Any
 
 import sqlalchemy as sa
 from core.compiler import Program
-from temporalio.client import Client
+from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
-from temporalio.service import RPCError
+from temporalio.service import RPCError, RPCStatusCode
 
 from . import forms, people, trace, waits
 from .explain import TraceLine, explain
@@ -27,6 +27,7 @@ from .workflow import BusinessRun, RunInput, subflows_of
 
 TASK_QUEUE = "engine"
 TAKEN = "Đã có người xử lý"
+HALTED = "Lỗi trong hệ thống nên hồ sơ đang đứng. Cần người vận hành xem nhật ký"
 log = logging.getLogger(__name__)
 
 
@@ -67,14 +68,17 @@ class Desk:
                 trace.audit(c, user_id, "run.start", run_id=run_id, workflow_id=workflow_id)
                 return str(run_id)
         with self.engine.connect() as c:  # bấm lần hai: trả lại hồ sơ của lần một
-            old = c.execute(sa.text("SELECT id, workflow_id, requester FROM runtime.workflow_run WHERE request_id = :q"), {"q": request_id}).mappings().one()
+            old = c.execute(sa.text("SELECT id, workflow_id, requester, org_unit_id = :o AND input = CAST(:d AS jsonb) AS same FROM runtime.workflow_run WHERE request_id = :q"),
+                            {"q": request_id, "o": org_unit_id, "d": trace.as_json(data)}).mappings().one()
         if (old["workflow_id"], old["requester"]) != (workflow_id, user_id):
             raise NotAllowed("Mã yêu cầu này đã dùng cho một hồ sơ khác")
+        if not old["same"]:
+            raise NotAllowed("Lần gửi trước đã tạo hồ sơ rồi, với nội dung khác. Hãy mở hồ sơ đó, hoặc gửi lại như một hồ sơ mới")
         return str(old["id"])
 
     async def cancel(self, run_id: str, user_id: str, reason: str) -> None:
         await asyncio.to_thread(self._cancel, run_id, user_id, reason)
-        await self._signal(run_id, BusinessRun.request_cancel)
+        await self._tell_cancel(run_id)
 
     def _cancel(self, run_id: str, user_id: str, reason: str) -> None:
         _need_reason(reason)
@@ -107,12 +111,13 @@ class Desk:
     # ---- việc được giao
 
     async def complete_task(self, task_id: str, user_id: str, data: dict) -> None:
-        await self._poke(await asyncio.to_thread(self._complete, task_id, user_id, data), task_id)
+        await self._poke(await asyncio.to_thread(self._complete, task_id, user_id, data), waits.TASK, task_id)
 
     def _complete(self, task_id: str, user_id: str, data: dict) -> str:
+        program = current(self.engine).program
         with self.engine.begin() as c:
+            waits.lock_run_of_task(c, _uuid(task_id))
             row = _locked(c, waits.TASK, task_id)
-            program = current(self.engine).program
             if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"]):
                 raise NotAllowed("Việc này không giao cho bạn")
             _still_open(row)
@@ -128,18 +133,19 @@ class Desk:
     async def decide(self, approval_id: str, user_id: str, decision: str, reason: str | None = None) -> None:
         run_id, settled = await asyncio.to_thread(self._decide, approval_id, user_id, decision, reason)
         if settled:
-            await self._poke(run_id, approval_id)
+            await self._poke(run_id, waits.APPROVAL, approval_id)
 
     def _decide(self, approval_id: str, user_id: str, decision: str, reason: str | None) -> tuple[str, bool]:
         if decision not in ("approved", "rejected", "returned"):
             raise NotAllowed("Chỉ có duyệt, từ chối hoặc trả lại")
+        program = current(self.engine).program
         with self.engine.begin() as c:
             row = _locked(c, waits.APPROVAL, approval_id)
             run = c.execute(sa.text("SELECT * FROM runtime.workflow_run WHERE id = :r"), {"r": row["run_id"]}).mappings().one()
-            level, asking = row["levels"][row["level"]], {row["requested_by"], run["requester"]}
+            level, asking = row["levels"][row["level"]], people.asking(c, run["id"]) | {row["requested_by"]}
             _still_open(row)
-            if user_id not in people.eligible(c, current(self.engine).program, level, run["org_unit_id"], asking):
-                raise NotAllowed("Người yêu cầu không được tự duyệt" if user_id in asking else "Hồ sơ này không chờ bạn duyệt")
+            if user_id not in people.eligible(c, program, level, run["org_unit_id"], asking):
+                raise NotAllowed("Người lập hồ sơ hoặc nhập số liệu cho nó không được tự duyệt" if user_id in asking else "Hồ sơ này không chờ bạn duyệt")
             if decision == "returned" and not row["can_return"]:
                 raise NotAllowed("Bước này không cho trả lại để sửa")
             if decision != "approved" or row["rule_id"]:  # cho qua một quy tắc cứng cũng phải nói vì sao
@@ -154,7 +160,7 @@ class Desk:
 
     async def resolve(self, run_id: str, user_id: str, action: str, reason: str, data: dict | None = None, source_checked: bool = False) -> None:
         """Chủ gỡ một hồ sơ kẹt: thử lại, bỏ qua bước (kèm dữ liệu bước sau cần), hoặc hủy."""
-        await self._poke(run_id, await asyncio.to_thread(self._resolve, run_id, user_id, action, reason, data or {}, source_checked))
+        await self._poke(run_id, waits.TASK, await asyncio.to_thread(self._resolve, run_id, user_id, action, reason, data or {}, source_checked))
 
     def _resolve(self, run_id: str, user_id: str, action: str, reason: str, data: dict, source_checked: bool) -> str:
         if action not in ("retry", "skip", "cancel"):
@@ -166,6 +172,8 @@ class Desk:
             _need_reason(reason)
             task = c.execute(sa.text("SELECT * FROM runtime.task WHERE run_id = :r AND kind = 'stuck' AND status = 'open' ORDER BY created_at LIMIT 1 FOR UPDATE"),
                              {"r": run_id}).mappings().first()
+            if task is None and run["reason"] == HALTED:
+                raise NotAllowed(HALTED.replace("Cần người", "Bấm ở đây không gỡ được, cần người"))
             if task is None:
                 raise NotAllowed("Hồ sơ này không bị kẹt, hoặc đã có người xử lý")
             needs = task["fields"]["needs"]
@@ -173,10 +181,13 @@ class Desk:
                 raise NotAllowed("Bước này không bỏ qua được, hãy thử lại hoặc hủy")
             if action == "skip" and (missing := [k for k in needs if k not in data]):
                 raise NotAllowed(f"Muốn bỏ qua thì phải nhập {', '.join(missing)}, vì bước sau cần")
-            if action == "retry" and not source_checked and c.execute(sa.text(
-                    "SELECT 1 FROM runtime.tool_call WHERE run_id = :r AND step = :s AND visit = :v AND status = 'unknown'"),
-                    {"r": run_id, "s": task["step"], "v": task["visit"]}).first():
-                raise NotAllowed("Phần mềm nguồn có thể đã ghi rồi. Hãy xem ở nguồn, chắc chắn chưa có thì xác nhận rồi mới thử lại")
+            # Thử lại một lệnh `started` thì cổng tool tự tìm ở nguồn. Bỏ qua thì không ai tìm nữa, nên phải có người xem.
+            unclear = {"retry": ["unknown"], "skip": ["unknown", "started"], "cancel": []}[action]
+            if not source_checked and c.execute(sa.text(
+                    "SELECT 1 FROM runtime.tool_call WHERE run_id = :r AND step = :s AND visit = :v AND status = ANY(:u)"),
+                    {"r": run_id, "s": task["step"], "v": task["visit"], "u": unclear}).first():
+                raise NotAllowed("Phần mềm nguồn có thể đã ghi rồi. Hãy xem ở nguồn, rồi đánh dấu đã xem: "
+                                 "chưa có chứng từ thì thử lại, có rồi thì bỏ qua và nhập số của chứng từ đó")
             if action == "cancel":
                 self._mark_cancel(c, run_id, user_id, reason)
             said = {"action": action, "reason": reason, "data": data}
@@ -201,16 +212,17 @@ class Desk:
     # ---- sự kiện từ phần mềm nguồn
 
     async def receive_event(self, id: str, name: str, module_instance_id: str, payload: dict, at: datetime) -> None:
-        """Nhận trùng thì bỏ qua: `id` do bên phát đặt."""
+        """Nhận trùng thì bỏ qua: `id` do bên phát đặt, không trùng trong cùng một phân hệ và tên sự kiện."""
         for run_id, wait_id in await asyncio.to_thread(self._receive, id, name, module_instance_id, payload, at):
-            await self._poke(run_id, wait_id)
+            await self._poke(run_id, waits.EVENT, wait_id)
 
     def _receive(self, id: str, name: str, module_instance_id: str, payload: dict, at: datetime) -> list[tuple[str, str]]:
         with self.engine.begin() as c:
             waits.lock_event(c, name)
-            said = {"i": id, "n": name, "m": module_instance_id, "p": trace.as_json(payload)}
-            if not c.execute(sa.text("INSERT INTO runtime.event (id, name, module_instance_id, payload, at) VALUES (:i, :n, :m, CAST(:p AS jsonb), :at) "
-                                     "ON CONFLICT (id) DO NOTHING RETURNING id"), {**said, "at": at}).first():
+            said = {"n": name, "m": module_instance_id, "p": trace.as_json(payload)}
+            said["i"] = c.execute(sa.text("INSERT INTO runtime.event (source_key, name, module_instance_id, payload, at) VALUES (:k, :n, :m, CAST(:p AS jsonb), :at) "
+                                          "ON CONFLICT DO NOTHING RETURNING id"), {**said, "k": id, "at": at}).scalar()
+            if said["i"] is None:
                 return []
             woken = c.execute(sa.text("UPDATE runtime.event_wait SET event_id = :i WHERE name = :n AND module_instance_id = :m AND event_id IS NULL "
                                       "AND seen_at IS NULL AND CAST(:p AS jsonb) @> match RETURNING run_id, id, step, visit"), said).all()
@@ -239,36 +251,72 @@ class Desk:
                         release_seq=run["release_seq"], params=program.params, working_time=program.doc["business"].get("working_time"),
                         start=run["input"], requester=run["requester"], org_unit_id=run["org_unit_id"])
 
-    async def _poke(self, run_id: str, row_id: str) -> None:
-        await self._signal(run_id, BusinessRun.poke, row_id)
+    async def _poke(self, run_id: str, kind: str, row_id: str) -> None:
+        if await self._signal(run_id, BusinessRun.poke, row_id):
+            await asyncio.to_thread(self._sent, f"UPDATE runtime.{kind} SET sent_at = now() WHERE id = :i", row_id)
 
-    async def _signal(self, run_id: str, signal: Callable, *args: Any) -> None:
+    async def _tell_cancel(self, run_id: str) -> None:
+        if await self._signal(run_id, BusinessRun.request_cancel):
+            await asyncio.to_thread(self._sent, "UPDATE runtime.workflow_run SET cancel_sent_at = now() WHERE id = :i", run_id)
+
+    def _sent(self, sql: str, row_id: str) -> None:
+        """Temporal đã nhận thì không mất nữa. Nhắc mãi sẽ chạm mức 10.000 signal của một hồ sơ."""
+        with self.engine.begin() as c:
+            c.execute(sa.text(sql), {"i": row_id})
+
+    async def _signal(self, run_id: str, signal: Callable, *args: Any) -> bool:
         try:
             await self.client.get_workflow_handle(f"run-{run_id}").signal(signal, args=args)
         except RPCError as e:
             log.warning("chưa nhắc được hồ sơ %s, sẽ nhắc lại: %s", run_id, e)
+            return False
+        return True
 
     async def sweep(self, older_than: float = 60) -> None:
-        """Nhắc lại những gì luồng chưa đọc. Nhắc thừa thì không sao."""
+        """Nhắc lại những gì chưa tới được luồng. Một hồ sơ hỏng không làm lỡ các hồ sơ khác."""
         starting, unseen, cancelling = await asyncio.to_thread(self._unseen, older_than)
-        for run_id in starting:
-            await self.launch(run_id)
-        for run_id, row_id in unseen:
-            await self._poke(run_id, row_id)
-        for run_id in cancelling:
-            await self._signal(run_id, BusinessRun.request_cancel)
+        for again, *about in [*((self.launch, r) for r in starting), *((self._poke, *x) for x in unseen), *((self._tell_cancel, r) for r in cancelling)]:
+            try:
+                await again(*about)
+            except Exception:
+                log.exception("không nhắc lại được %s", about)
 
-    def _unseen(self, older_than: float) -> tuple[list[str], list[tuple[str, str]], list[str]]:
+    async def watch(self) -> None:
+        """Hỏi Temporal có hồ sơ nào đang đứng vì lỗi trong mã không: khi đó luồng không tự báo được, nên báo thay nó."""
+        for run_id in await asyncio.to_thread(self._open_runs):
+            try:
+                seen = await self.client.get_workflow_handle(f"run-{run_id}").describe()
+                halted = seen.status != WorkflowExecutionStatus.RUNNING or seen.raw_description.pending_workflow_task.attempt >= 3
+            except RPCError as e:
+                if e.status != RPCStatusCode.NOT_FOUND:
+                    continue
+                halted = True
+            await asyncio.to_thread(self._mark_halted, run_id, halted)
+
+    def _open_runs(self) -> list[str]:
+        with self.engine.connect() as c:
+            return list(c.execute(sa.text("SELECT id::text FROM runtime.workflow_run WHERE ended_at IS NULL AND status <> 'starting'")).scalars())
+
+    def _mark_halted(self, run_id: str, halted: bool) -> None:
+        with self.engine.begin() as c:
+            if not halted:
+                c.execute(sa.text("UPDATE runtime.workflow_run SET status = 'running', reason = NULL WHERE id = :r AND ended_at IS NULL AND reason = :n"), {"r": run_id, "n": HALTED})
+            elif c.execute(sa.text("UPDATE runtime.workflow_run SET status = 'exception', reason = :n WHERE id = :r AND ended_at IS NULL AND status = 'running' RETURNING id"),
+                           {"r": run_id, "n": HALTED}).first():
+                log.error("hồ sơ %s đang đứng vì lỗi trong mã, xem luồng run-%s ở Temporal", run_id, run_id)
+                trace.add(c, run_id, None, None, "halted", reason=HALTED)
+
+    def _unseen(self, older_than: float) -> tuple[list[str], list[tuple[str, str, str]], list[str]]:
         with self.engine.connect() as c:
             starting = c.execute(sa.text("SELECT id::text FROM runtime.workflow_run WHERE status = 'starting' AND started_at < now() - make_interval(secs => :s)"),
                                  {"s": older_than}).scalars().all()
             unseen = c.execute(sa.text(
-                "SELECT x.run_id::text, x.id::text FROM ("
-                "SELECT run_id, id FROM runtime.task WHERE status <> 'open' AND seen_at IS NULL "
-                "UNION ALL SELECT run_id, id FROM runtime.approval WHERE status <> 'open' AND seen_at IS NULL "
-                "UNION ALL SELECT run_id, id FROM runtime.event_wait WHERE event_id IS NOT NULL AND seen_at IS NULL"
+                "SELECT x.run_id::text, x.kind, x.id::text FROM ("
+                "SELECT run_id, 'task' AS kind, id FROM runtime.task WHERE status <> 'open' AND seen_at IS NULL AND sent_at IS NULL "
+                "UNION ALL SELECT run_id, 'approval', id FROM runtime.approval WHERE status <> 'open' AND seen_at IS NULL AND sent_at IS NULL "
+                "UNION ALL SELECT run_id, 'event_wait', id FROM runtime.event_wait WHERE event_id IS NOT NULL AND seen_at IS NULL AND sent_at IS NULL"
                 ") x JOIN runtime.workflow_run w ON w.id = x.run_id WHERE w.ended_at IS NULL")).all()
-            cancelling = c.execute(sa.text("SELECT id::text FROM runtime.workflow_run WHERE cancel_by IS NOT NULL AND ended_at IS NULL")).scalars().all()
+            cancelling = c.execute(sa.text("SELECT id::text FROM runtime.workflow_run WHERE cancel_by IS NOT NULL AND cancel_sent_at IS NULL AND ended_at IS NULL")).scalars().all()
         return list(starting), [tuple(r) for r in unseen], list(cancelling)
 
 

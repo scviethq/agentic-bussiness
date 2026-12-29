@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from core.flow import Outcome
 
-TASK, APPROVAL, EVENT = "task", "approval", "event"
+TASK, APPROVAL, EVENT = "task", "approval", "event_wait"  # cũng là tên bảng
 
 
 def look(c: sa.Connection, kind: str, row_id: str, close: str | None = None) -> Outcome | None:
@@ -17,9 +17,13 @@ def look(c: sa.Connection, kind: str, row_id: str, close: str | None = None) -> 
     return {TASK: _task, APPROVAL: _approval, EVENT: _event}[kind](c, row_id, close)
 
 
+def lock_run_of_task(c: sa.Connection, task_id: str) -> None:
+    """Ai đụng tới một việc cũng khóa hồ sơ trước, việc sau; ngược nhau thì hai bên khóa chéo."""
+    c.execute(sa.text("SELECT 1 FROM runtime.workflow_run WHERE id = (SELECT run_id FROM runtime.task WHERE id = :i) FOR UPDATE"), {"i": task_id})
+
+
 def _task(c: sa.Connection, row_id: str, close: str | None) -> Outcome | None:
-    # Khóa hồ sơ trước, việc sau, đúng thứ tự của `Desk.resolve`; ngược nhau thì hai bên khóa chéo.
-    c.execute(sa.text("SELECT 1 FROM runtime.workflow_run WHERE id = (SELECT run_id FROM runtime.task WHERE id = :i) FOR UPDATE"), {"i": row_id})
+    lock_run_of_task(c, row_id)
     row = c.execute(sa.text("SELECT run_id, kind, status, done_by, data FROM runtime.task WHERE id = :i FOR UPDATE"), {"i": row_id}).mappings().one()
     status = row["status"]
     if status == "open":
