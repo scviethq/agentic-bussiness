@@ -1,9 +1,10 @@
 import asyncio
 from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 
-from core.flow import Outcome, StepFailed, needed_fields, run_flow
+from core.flow import Outcome, StepFailed, needed_fields, nested, run_flow
 from core.simulate import Scripted
 
 LINES = [{"product_id": f"SP-{i}", "quantity": 1} for i in range(3)]
@@ -160,13 +161,13 @@ async def test_two_stuck_branches_are_asked_one_at_a_time():
     asking, most = 0, 0
     real = fx.stuck
 
-    async def slow(v, reason):
+    async def slow(v, reason, needs):
         nonlocal asking, most
         asking += 1
         most = max(most, asking)
         await asyncio.sleep(0.01)
         asking -= 1
-        return await real(v, reason)
+        return await real(v, reason, needs)
 
     fx.stuck = slow
     r = await run_flow(BOTH, {}, {}, None, fx)
@@ -180,3 +181,31 @@ async def test_timer_and_subflow():
     fx = Scripted({"s": Outcome("ok", {"end": "good"})})
     r = await run_flow(flow, {}, {"w": "2d"}, None, fx)
     assert r.end == "yes" and fx.deadlines["t"].isoformat() == "2026-12-28T16:30:00+07:00"
+
+
+CHILD = {"first": "make", "steps": {"make": {"type": "tool", "tool": "x.make", "with": {}, "undo": "x.unmake", "next": "good"}},
+         "ends": {"good": {"result": "success"}}}
+PARENT = {"first": "s", "steps": {"s": {"type": "subflow", "workflow_id": "wf_c", "next": "t"},
+                                  "t": {"type": "tool", "tool": "x.t", "with": {}, "on_blocked": "no", "next": "yes"}},
+          "ends": {"yes": {"result": "success"}, "no": {"result": "stopped", "undo": True}}}
+
+
+async def test_parent_undoes_what_the_child_wrote():
+    fx = Scripted({"s.1/make": Outcome("ok", {"id": 7}), "t": Outcome("blocked")})
+
+    async def subflow(v, step, given):
+        inside = nested(fx, v)
+        r = await run_flow(CHILD, given, {}, None, inside)
+        return replace(r, written=inside.outside(r.written))
+
+    fx.subflow = subflow
+    seen = []
+    real = fx.undo
+
+    async def undo(v, how, given, line):
+        seen.append(v.step)
+        await real(v, how, given, line)
+
+    fx.undo = undo
+    r = await run_flow(PARENT, {}, {}, None, fx)
+    assert r.end == "no" and seen == ["s.1/make"] and fx.undone == [("x.unmake", None, {"id": 7})]

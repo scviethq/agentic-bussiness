@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from .flow import Outcome, StepFailed, Visit, run_flow
+from .flow import FlowResult, Outcome, StepFailed, Visit, run_flow
 from .refs import MissingValue
 from .rules import NoRule, decide, triggered
 from .worktime import LOCAL
@@ -89,10 +89,10 @@ class Scripted:
     async def notify(self, v: Visit, step: dict, to: Any, text: str) -> None:
         self.sent.append((to, text))
 
-    async def subflow(self, v: Visit, step: dict, given: dict) -> str:
-        return self.answer(v.step).data["end"]
+    async def subflow(self, v: Visit, step: dict, given: dict) -> FlowResult:
+        return FlowResult(self.answer(v.step).data["end"], "success", [])
 
-    async def stuck(self, v: Visit, reason: str) -> Outcome:
+    async def stuck(self, v: Visit, reason: str, needs: list[str] | None) -> Outcome:
         self.stuck_reasons.append(reason)
         choice = self.decisions.pop(0) if self.decisions else Outcome("cancel")
         self.stop |= choice.name == "cancel"

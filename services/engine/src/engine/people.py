@@ -37,11 +37,45 @@ def _roles(conn: sa.Connection, user_id: str) -> list[tuple[str, str]]:
         "WHERE u.id = :u AND u.active"), {"u": user_id})]
 
 
+def eligible(conn: sa.Connection, program: Program, level: list[dict], org_unit_id: str, asking: set[str]) -> list[str]:
+    """Ai duyệt được một cấp. Người đang xin (`asking`) luôn bị loại, trừ khi là chủ và bản thiết kế cho chủ tự duyệt."""
+    found = {u for a in level for u in holders(conn, program, a["role_id"], a["at"], org_unit_id)}
+    self_ok = program.doc["business"].get("approval_policy", {}).get("owner_self_approve", False)
+    return sorted(u for u in found if u not in asking or self_ok and is_owner(conn, program, u, org_unit_id))
+
+
+def nobody(program: Program, levels: list[list[dict]]) -> str:
+    return "Không có ai duyệt được: cần " + ", rồi ".join(" hoặc ".join(program.roles[a["role_id"]]["label"] for a in level) for level in levels)
+
+
 def is_owner(conn: sa.Connection, program: Program, user_id: str, org_unit_id: str) -> bool:
     """Chủ doanh nghiệp, khai ở approval_policy.owner_role_id: người xử lý hồ sơ bị kẹt."""
     owner = program.doc["business"].get("approval_policy", {}).get("owner_role_id")
     above = set(ancestors(program.doc["org_units"], org_unit_id))
     return any(role == owner and unit in above for role, unit in _roles(conn, user_id))
+
+
+def starters(program: Program, workflow_id: str) -> set[str]:
+    """Các vai trò có luồng này trong phần việc, hoặc có nút chạy nó ở một màn hình mở được từ menu."""
+    views = program.doc.get("views", {})
+
+    def reaches(view_id: str, hidden: list[str], seen: set[str]) -> bool:
+        if view_id in seen or view_id not in views:
+            return False
+        runs = [m["run"] for name, m in views[view_id].get("methods", {}).items() if name not in hidden]
+        return any(run.get("workflow_id") == workflow_id or "open_view_id" in run and reaches(run["open_view_id"], [], seen | {view_id}) for run in runs)
+
+    return {rid for rid, role in program.roles.items()
+            if any(d.get("workflow_id") == workflow_id for d in role.get("duties", {}).values())
+            or any(reaches(v, m.get("hide_methods", []), set()) for v, m in role.get("menu", {}).items())}
+
+
+def may_start(conn: sa.Connection, program: Program, user_id: str, workflow_id: str, org_unit_id: str) -> bool:
+    """Luồng chưa gắn vào phần việc hay màn hình nào thì ai có vai trò ở đơn vị đó cũng bắt đầu được."""
+    above = set(ancestors(program.doc["org_units"], org_unit_id))
+    here = {role for role, unit in _roles(conn, user_id) if unit in above}
+    allowed = starters(program, workflow_id)
+    return bool(here & allowed if allowed else here)
 
 
 def may_write(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str) -> bool:

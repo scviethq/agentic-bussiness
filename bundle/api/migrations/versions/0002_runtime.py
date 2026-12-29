@@ -35,8 +35,9 @@ CREATE TABLE runtime.workflow_run (
     requester text NOT NULL REFERENCES registry.app_user,
     input jsonb NOT NULL,
     status text NOT NULL CHECK (status IN ('starting', 'running', 'exception', 'done', 'stopped', 'cancelled')),
-    step text,                                -- bước đang kẹt, khi status là exception
-    reason text,
+    reason text,                              -- vì sao đang kẹt, hoặc vì sao đã hủy
+    cancel_by text,                           -- người đã bấm hủy; luồng sẽ dừng ở chỗ an toàn gần nhất
+    cancel_reason text,
     started_at timestamptz NOT NULL DEFAULT now(),
     ended_at timestamptz
 );
@@ -48,8 +49,7 @@ CREATE TABLE runtime.task (
     step text NOT NULL,
     visit integer NOT NULL,
     attempt integer NOT NULL,
-    line integer NOT NULL DEFAULT -1,         -- dòng hàng, khi việc là lùi một dòng của for_each
-    kind text NOT NULL CHECK (kind IN ('human', 'undo')),
+    kind text NOT NULL CHECK (kind IN ('human', 'undo', 'stuck')),
     role_id text NOT NULL,
     at text NOT NULL,
     org_unit_id text NOT NULL,
@@ -59,9 +59,11 @@ CREATE TABLE runtime.task (
     status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'expired', 'cancelled')),
     done_by text,
     data jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (run_id, step, visit, attempt, line, kind)
+    seen_at timestamptz,                      -- luồng đã nhận kết quả
+    created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX task_open ON runtime.task (role_id, org_unit_id) WHERE status = 'open';
+CREATE INDEX task_unseen ON runtime.task (id) WHERE status <> 'open' AND seen_at IS NULL;
 
 CREATE TABLE runtime.approval (
     id uuid PRIMARY KEY,
@@ -69,8 +71,8 @@ CREATE TABLE runtime.approval (
     step text NOT NULL,
     visit integer NOT NULL,
     attempt integer NOT NULL,
-    rule_id text NOT NULL DEFAULT '',         -- quy tắc cứng đã đòi duyệt; trống là bước duyệt trong luồng
-    input_hash text NOT NULL DEFAULT '',      -- mã băm của các số liệu quy tắc đó đã xét
+    rule_id text,                             -- quy tắc cứng đã đòi duyệt; trống là bước duyệt trong luồng
+    input_hash text,                          -- mã băm của các số liệu quy tắc đó đã xét
     command jsonb,
     facts jsonb,
     levels jsonb NOT NULL,
@@ -80,6 +82,8 @@ CREATE TABLE runtime.approval (
     status text NOT NULL DEFAULT 'open'
         CHECK (status IN ('open', 'approved', 'rejected', 'expired', 'returned', 'cancelled')),
     decisions jsonb NOT NULL DEFAULT '[]',
+    can_return boolean NOT NULL DEFAULT false,
+    seen_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (run_id, step, visit, attempt, rule_id, input_hash)
 );
@@ -121,10 +125,9 @@ CREATE TABLE runtime.event_wait (
     module_instance_id text NOT NULL,
     match jsonb NOT NULL,
     event_id text REFERENCES runtime.event,
-    closed_at timestamptz,                    -- luồng đã nhận sự kiện, hoặc thôi chờ
-    UNIQUE (run_id, step, visit, attempt)
+    seen_at timestamptz                       -- luồng đã nhận sự kiện, hoặc thôi chờ
 );
-CREATE INDEX event_wait_open ON runtime.event_wait (name, module_instance_id) WHERE closed_at IS NULL;
+CREATE INDEX event_wait_open ON runtime.event_wait (name, module_instance_id) WHERE seen_at IS NULL;
 
 CREATE TABLE runtime.notice (
     id uuid PRIMARY KEY,

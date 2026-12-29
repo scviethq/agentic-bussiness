@@ -1,0 +1,184 @@
+"""Đơn hàng chạy trọn trên Temporal, từ lúc bấm gửi tới hóa đơn, kể cả khi phần mềm nguồn trục trặc."""
+
+import pytest
+
+from engine.desk import NotAllowed
+
+LINES = [{"product_id": "SP-1", "quantity": 2}, {"product_id": "SP-2", "quantity": 1}]
+
+
+async def test_quick_order_within_the_limit_runs_to_the_invoice(office, world):
+    run_id = await office.order(discount=3, items=LINES)
+    order_id = await office.waiting_delivery(run_id)
+    await office.deliver(order_id)
+    await office.status(run_id, "done")
+    [order] = world.rows("order")
+    assert (order["discount"], order["amount"]) == (3, 29_100_000)
+    assert [(r["product_id"], r["quantity"]) for r in world.rows("reservation")] == [("SP-1", 2), ("SP-2", 1)]
+    [invoice] = world.rows("einvoice")
+    [notice] = world.sql("SELECT to_user, text FROM runtime.notice")
+    assert notice["to_user"] == "u_sale" and invoice["invoice_no"] in notice["text"]
+    assert not world.sql("SELECT 1 FROM runtime.approval")
+
+
+async def test_double_click_starts_one_run(office, world):
+    import asyncio
+
+    ids = await asyncio.gather(*(office.order(request_id="lan-bam-1") for _ in range(4)))
+    assert len(set(ids)) == 1
+    await office.waiting_delivery(ids[0])
+    assert len(world.rows("order")) == 1
+    with pytest.raises(NotAllowed, match="hồ sơ khác"):
+        await office.order(request_id="lan-bam-1", user="u_admin")
+
+
+async def test_source_down_then_retry(office, world):
+    world.fail("order", "create", "before", "down", times=5)
+    run_id = await office.order()
+    stuck = await office.status(run_id, "exception")
+    assert stuck["reason"].startswith("order: ") and "đã thử 5 lần" in stuck["reason"]
+    await office.desk.resolve(run_id, "u_owner", "retry", "Đã bật lại Odoo")
+    await office.deliver(await office.waiting_delivery(run_id))
+    assert (await office.status(run_id, "done"))["reason"] is None
+    assert len(world.rows("order")) == 1
+
+
+async def test_answer_lost_and_source_down_then_retry(office, world):
+    """Nguồn đã ghi rồi mới mất kết nối, sau đó ngừng hẳn. Thử lại vẫn là một đơn."""
+    world.fail("order", "create", "after", "unknown")
+    world.fail("order", "read", "before", "down", times=4)
+    run_id = await office.order()
+    await office.status(run_id, "exception")
+    assert len(world.rows("order")) == 1
+    await office.desk.resolve(run_id, "u_owner", "retry", "Đã bật lại Odoo")
+    await office.waiting_delivery(run_id)
+    assert len(world.rows("order")) == 1
+
+
+async def test_unknown_result_needs_a_confirmed_retry(office, world):
+    world.sources["sys_3"].can_find_by_key = False
+    world.fail("order", "create", "before", "unknown")
+    run_id = await office.order()
+    assert "không cho tìm lại" in (await office.status(run_id, "exception"))["reason"]
+    with pytest.raises(NotAllowed, match="Hãy xem ở nguồn"):
+        await office.desk.resolve(run_id, "u_owner", "retry", "Thử lại xem")
+    await office.desk.resolve(run_id, "u_owner", "retry", "Đã xem Odoo, chưa có đơn", source_checked=True)
+    await office.waiting_delivery(run_id)
+    assert len(world.rows("order")) == 1
+
+
+async def test_skip_needs_what_later_steps_read(office, world):
+    world.sources["sys_3"].can_find_by_key = False
+    world.fail("order", "create", "after", "unknown")
+    run_id = await office.order()
+    await office.status(run_id, "exception")
+    with pytest.raises(NotAllowed, match="phải nhập order_id"):
+        await office.desk.resolve(run_id, "u_owner", "skip", "Đơn đã có ở Odoo")
+    made = world.rows("order")[0]["order_id"]
+    await office.desk.resolve(run_id, "u_owner", "skip", "Đơn đã có ở Odoo", {"order_id": made})
+    await office.deliver(await office.waiting_delivery(run_id))
+    await office.status(run_id, "done")
+    assert len(world.rows("order")) == 1
+
+
+async def test_only_the_owner_resolves_a_stuck_run(office, world):
+    world.fail("order", "create", "before", "down", times=5)
+    run_id = await office.order()
+    await office.status(run_id, "exception")
+    for user in ("u_sale", "u_head", "u_director"):
+        with pytest.raises(NotAllowed, match="Chỉ chủ doanh nghiệp"):
+            await office.desk.resolve(run_id, user, "retry", "Cho chạy tiếp")
+    with pytest.raises(NotAllowed, match="lý do"):
+        await office.desk.resolve(run_id, "u_owner", "retry", " ")
+    await office.desk.resolve(run_id, "u_owner", "cancel", "Khách đổi ý")
+    ended = await office.status(run_id, "cancelled")
+    assert (ended["cancel_by"], ended["reason"]) == ("u_owner", "Khách đổi ý")
+    with pytest.raises(NotAllowed, match="đã kết thúc"):
+        await office.desk.resolve(run_id, "u_owner", "retry", "Muộn rồi")
+
+
+async def test_rejected_after_partial_reserve_releases_and_cancels(office, world):
+    """Dòng một giữ được hàng, dòng hai thiếu hàng, chủ hủy: nhả dòng một rồi hủy đơn."""
+    run_id = await office.order(items=[{"product_id": "SP-1", "quantity": 2}, {"product_id": "SP-2", "quantity": 11}])
+    await office.status(run_id, "exception")
+    assert len(world.rows("reservation")) == 1
+    await office.desk.resolve(run_id, "u_owner", "cancel", "Hết hàng, khách không đợi")
+    await office.status(run_id, "cancelled")
+    assert world.rows("order")[0]["status"] == "cancelled"
+    assert world.rows("reservation") == []
+    undone = [r["tool"] for r in world.sql("SELECT tool FROM runtime.tool_call WHERE split_part(key, ':', -1) = 'undo' ORDER BY started_at")]
+    assert undone == ["inventory.release", "sales.cancel_order"]
+
+
+async def test_undo_that_fails_waits_for_a_person_even_after_cancel(office, world):
+    run_id = await office.order()
+    await office.waiting_delivery(run_id)
+    world.fail("order", "cancel", "before", "down", times=5)
+    await office.desk.cancel(run_id, "u_sale", "Khách đổi ý")
+    assert "Hoàn tác order" in (await office.status(run_id, "exception"))["reason"]
+    await office.desk.resolve(run_id, "u_owner", "retry", "Đã bật lại Odoo")
+    assert (await office.status(run_id, "cancelled"))["reason"] == "Khách đổi ý"
+    assert world.rows("order")[0]["status"] == "cancelled"
+
+
+async def test_issued_invoice_is_undone_by_a_person(office, world, minh_phat):
+    """Hóa đơn đã phát hành thì không tự hủy: giao việc cho Kế toán trưởng rồi đóng hồ sơ."""
+    steps = minh_phat["workflows"]["wf_quick_order"]["steps"]
+    steps["invoice"]["next"] = "stuck"
+    del steps["tell"]
+    minh_phat["workflows"]["wf_quick_order"]["ends"].pop("done")
+    world.publish(minh_phat)
+    run_id = await office.order()
+    await office.deliver(await office.waiting_delivery(run_id))
+    await office.status(run_id, "exception")
+    await office.desk.resolve(run_id, "u_owner", "cancel", "Xuất nhầm")
+    await office.status(run_id, "cancelled")
+    task = await office.task(run_id, "undo")
+    assert (task["role_id"], task["org_unit_id"]) == ("role_chief_accountant", "ou_trade")
+    assert "điều chỉnh hoặc thay thế" in task["note"]
+    assert len(world.rows("einvoice")) == 1
+    await office.desk.complete_task(str(task["id"]), "u_accountant", {})
+    assert world.sql("SELECT status, done_by FROM runtime.task WHERE id = :i", i=task["id"]) == [{"status": "done", "done_by": "u_accountant"}]
+
+
+async def test_cancel_only_by_the_requester_or_the_owner(office, world):
+    run_id = await office.order()
+    await office.waiting_delivery(run_id)
+    with pytest.raises(NotAllowed, match="không có quyền hủy"):
+        await office.desk.cancel(run_id, "u_admin", "Hủy giúp")
+    await office.desk.cancel(run_id, "u_sale", "Khách đổi ý")
+    await office.status(run_id, "cancelled")
+    assert world.rows("order")[0]["status"] == "cancelled" and world.rows("reservation") == []
+
+
+async def test_agent_step_without_ai_asks_a_person(office, world):
+    run_id = await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "Lấy 2 máy bơm"}, "r1")
+    assert "Chưa bật AI" in (await office.status(run_id, "exception"))["reason"]
+
+
+async def test_subflow_runs_inside_its_parent_and_is_undone_with_it(office, world, minh_phat):
+    child = minh_phat["workflows"]["wf_quick_order"]
+    child["steps"]["order"]["next"] = "done"
+    child["steps"] = {k: child["steps"][k] for k in ("quote", "decide", "approve", "order")}
+    child["ends"].pop("stuck")
+    start = child["start"]
+    minh_phat["workflows"]["wf_parent"] = {
+        "name": "Đơn có bước con", "start": start, "first": "make", "cancel_by": ["requester"],
+        "steps": {"make": {"type": "subflow", "name": "Tạo đơn", "workflow_id": "wf_quick_order",
+                           "with": {k: f"$start.{k}" for k in ("customer_id", "items", "discount")}, "next": "rest"},
+                  "rest": {"type": "timer", "name": "Chờ một ngày", "wait": "24h", "next": "done"}},
+        "ends": {"done": {"result": "success"}}}
+    minh_phat["roles"]["role_sales_admin"]["duties"]["duty_parent"] = {
+        "name": "Đơn có bước con", "module_instance_ids": ["mi_ban1"], "writes": True, "performed_by": "person", "workflow_id": "wf_parent", "start": {"manual": {}}}
+    world.publish(minh_phat)
+    run_id = await office.desk.start("wf_parent", "u_admin", "ou_trade_sales",
+                                     {"customer_id": "KH-2", "items": LINES, "discount": 8}, "r1")
+    ask = await office.approval(run_id)
+    assert ask["step"] == "make.1/approve"
+    await office.desk.decide(str(ask["id"]), "u_head", "approved")
+    await office.until(lambda: world.rows("order"), "đơn")
+    await office.env.sleep(5)
+    await office.desk.cancel(run_id, "u_admin", "Khách đổi ý")
+    await office.status(run_id, "cancelled")
+    assert world.rows("order")[0]["status"] == "cancelled"
+    assert any(x.step == "Tạo đơn bán" for x in await office.desk.explain(run_id))

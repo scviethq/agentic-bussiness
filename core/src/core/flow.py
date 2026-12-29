@@ -10,7 +10,7 @@ import asyncio
 import re
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -36,6 +36,7 @@ class Outcome:
     data: dict = field(default_factory=dict)
     by: str | None = None
     reason: str | None = None
+    wrote: bool = True  # tool ghi chạy xong mà không ghi gì, như hết hàng để giữ, thì không có gì để lùi
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class FlowResult:
     end: str  # tên điểm kết thúc; bị hủy ở một điểm ngoại lệ thì là điểm đó, bị hủy chỗ khác thì trống
     result: str  # success, stopped, cancelled
     visits: list[Visit]
+    written: list[tuple] = field(default_factory=list)  # lệnh ghi còn nguyên, để luồng cha lùi khi cần
 
 
 class StepFailed(Exception):
@@ -82,13 +84,28 @@ class Effects(Protocol):
 
     async def notify(self, v: Visit, step: dict, to: Any, text: str) -> None: ...
 
-    async def subflow(self, v: Visit, step: dict, given: dict) -> str:
-        """Tên điểm kết thúc của luồng con."""
+    async def subflow(self, v: Visit, step: dict, given: dict) -> FlowResult:
+        """Chạy trọn luồng con. Dùng `nested` để các bước của nó mang tên riêng."""
 
-    async def stuck(self, v: Visit, reason: str) -> Outcome:
-        """Chờ người xử lý: retry, skip, cancel"""
+    async def stuck(self, v: Visit, reason: str, needs: list[str] | None) -> Outcome:
+        """Chờ người xử lý: retry, skip, cancel. `needs` là các trường phải kèm khi bỏ qua; None là không bỏ qua được."""
 
     async def undo(self, v: Visit, how: str | dict, given: dict, line: int | None) -> None: ...
+
+
+class nested:
+    """Cùng những việc đó, cho một luồng con: tên bước thêm đầu `<bước gọi>.<lần>/`."""
+
+    def __init__(self, fx: Effects, v: Visit):
+        self._fx, self._prefix = fx, f"{v.step}.{v.n}/"
+
+    def __getattr__(self, name: str) -> Any:
+        do = getattr(self._fx, name)
+        return do if name in ("now", "cancelled") else lambda v, *args: do(replace(v, step=self._prefix + v.step), *args)
+
+    def outside(self, written: list[tuple]) -> list[tuple]:
+        """Các lệnh đã ghi, với tên bước như luồng cha nhìn thấy."""
+        return [(replace(v, step=self._prefix + v.step), *rest) for v, *rest in written]
 
 
 async def run_flow(definition: dict, start: dict, params: dict, working_time: dict | None, fx: Effects) -> FlowResult:
@@ -139,7 +156,7 @@ class _Run:
             end, result, undo = self.stopped_at, "cancelled", True
         if undo:
             await self.undo_all()
-        return FlowResult(end, result, self.visits)
+        return FlowResult(end, result, self.visits, [] if undo else list(self.written.values()))
 
     async def walk(self, name: str, join: str | None) -> str:
         """Đi tới một điểm kết thúc, hoặc tới điểm gộp của nhánh."""
@@ -173,20 +190,20 @@ class _Run:
 
     async def ask(self, v: Visit, step: dict, reason: str) -> Outcome:
         """Chờ người chọn thử lại hay bỏ qua. Chọn bỏ qua mà không đủ điều kiện thì hỏi lại."""
+        needs = None if step["type"] in ("approval", "parallel") else sorted(needed_fields(self.definition, v.step))
         async with self.asking:
             while True:
                 if self.fx.cancelled():
                     raise Cancelled
-                choice = await self.fx.stuck(v, f"{v.step}: {reason}")
+                choice = await self.fx.stuck(v, f"{v.step}: {reason}", needs)
                 if choice.name == "cancel":
                     raise Cancelled
                 if choice.name == "retry":
                     return choice
-                missing = needed_fields(self.definition, v.step) - set(choice.data)
-                if step["type"] in ("approval", "parallel"):
+                if needs is None:
                     reason = "bước này không bỏ qua được, hãy thử lại hoặc hủy"
-                elif missing:
-                    reason = f"muốn bỏ qua thì phải nhập {', '.join(sorted(missing))}, vì bước sau cần"
+                elif missing := [k for k in needs if k not in choice.data]:
+                    reason = f"muốn bỏ qua thì phải nhập {', '.join(missing)}, vì bước sau cần"
                 else:
                     return choice
 
@@ -256,7 +273,7 @@ class _Run:
             if "on_blocked" in step:
                 return None
             raise StepFailed(got.reason or "bị quy tắc chặn")
-        if "undo" in step:
+        if "undo" in step and got.wrote:
             self.written[v.step, v.n, line] = (v, step["undo"], {**given, **got.data}, line)
         return got.data
 
@@ -306,7 +323,12 @@ class _Run:
         return self.route(step, {})
 
     async def do_subflow(self, v: Visit, step: dict) -> str:
-        self.scope[v.step] = data = {"end": await self.fx.subflow(v, step, self.given(step))}
+        child = await self.fx.subflow(v, step, self.given(step))
+        if child.result == "cancelled":
+            raise Cancelled
+        for i, entry in enumerate(child.written):
+            self.written[v.step, v.n, f"child {i}"] = entry
+        self.scope[v.step] = data = {"end": child.end}
         return self.route(step, data)
 
     async def do_parallel(self, v: Visit, step: dict) -> str:
@@ -327,5 +349,5 @@ class _Run:
                     await self.fx.undo(v, how, given, line)
                     break
                 except StepFailed as e:
-                    if (await self.fx.stuck(v, f"Hoàn tác {v.step}: {e}")).name != "retry":
+                    if (await self.fx.stuck(v, f"Hoàn tác {v.step}: {e}", [])).name != "retry":
                         break

@@ -54,7 +54,9 @@ def database_url(admin, template):
 
 @pytest.fixture
 def engine(database_url):
-    e = sa.create_engine(database_url)
+    from engine.worker import open_database
+
+    e = open_database(database_url)
     yield e
     e.dispose()
 
@@ -151,3 +153,72 @@ def world(engine, database_url, publish, staff, minh_phat):
     yield w
     for s in w.sources.values():
         s.close()
+
+
+class Office:
+    """Một ngày làm việc: luồng chạy trên Temporal tua giờ, người dùng bấm qua `Desk`."""
+
+    def __init__(self, env, desk, world):
+        self.env, self.desk, self.world = env, desk, world
+
+    async def order(self, discount=3, customer="KH-2", items=None, user="u_sale", request_id=None):
+        items = items or [{"product_id": "SP-1", "quantity": 2}]
+        return await self.desk.start("wf_quick_order", user, "ou_trade_sales", {"customer_id": customer, "items": items, "discount": discount},
+                                     request_id or str(uuid.uuid4()))
+
+    async def until(self, look, what="điều đang chờ"):
+        """Chờ tới khi `look()` có kết quả, mỗi lần tua một giây."""
+        import time
+
+        give_up = time.monotonic() + 30
+        while time.monotonic() < give_up:
+            if got := look():
+                return got
+            await self.env.sleep(1)
+        raise AssertionError(f"Chờ mãi không thấy {what}: {self.world.sql('SELECT status, reason FROM runtime.workflow_run')}")
+
+    def run(self, run_id):
+        return self.world.sql("SELECT * FROM runtime.workflow_run WHERE id = :r", r=run_id)[0]
+
+    async def status(self, run_id, want):
+        await self.until(lambda: self.run(run_id)["status"] == want, f"trạng thái {want}")
+        return self.run(run_id)
+
+    async def approval(self, run_id, level=0):
+        rows = await self.until(lambda: self.world.sql("SELECT * FROM runtime.approval WHERE run_id = :r AND status = 'open' AND level = :l", r=run_id, l=level), "hồ sơ duyệt")
+        return rows[0]
+
+    async def task(self, run_id, kind="human"):
+        rows = await self.until(lambda: self.world.sql("SELECT * FROM runtime.task WHERE run_id = :r AND status = 'open' AND kind = :k", r=run_id, k=kind), f"việc {kind}")
+        return rows[0]
+
+    async def waiting_delivery(self, run_id):
+        await self.until(lambda: self.world.sql("SELECT 1 FROM runtime.event_wait WHERE run_id = :r AND seen_at IS NULL", r=run_id), "bước chờ giao hàng")
+        return self.world.rows("order")[-1]["order_id"]
+
+    async def deliver(self, order_id, event_id=None):
+        from datetime import UTC, datetime
+
+        await self.desk.receive_event(event_id or str(uuid.uuid4()), "inventory.delivered", "mi_kho1", {"order_id": order_id}, datetime.now(UTC))
+
+
+@pytest.fixture
+async def temporal():
+    from temporalio.testing import WorkflowEnvironment
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        yield env
+
+
+@pytest.fixture
+def office_for(temporal, world):
+    return lambda desk: Office(temporal, desk, world)
+
+
+@pytest.fixture
+async def office(temporal, engine, world):
+    from engine.desk import Desk
+    from engine.worker import make_worker
+
+    async with make_worker(temporal.client, engine, world.sources):
+        yield Office(temporal, Desk(engine, temporal.client), world)

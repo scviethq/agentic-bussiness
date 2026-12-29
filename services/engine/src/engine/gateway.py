@@ -56,6 +56,8 @@ class Result:
     reason: str | None = None
     rule_id: str | None = None
     approval_id: str | None = None
+    due_at: datetime | None = None  # hạn của hồ sơ duyệt
+    wrote: bool = False
 
 
 class Denied(Exception):
@@ -169,7 +171,7 @@ class Gateway:
                     return self._save(release, call, args, "unknown", Result("unknown", reason=(
                         "Không biết phần mềm nguồn đã ghi chưa, và phần mềm này không cho tìm lại. Hãy xem ở nguồn rồi chọn thử lại hoặc bỏ qua")))
                 if made := source.find_by_key(entity, call.key):
-                    return self._save(release, call, args, "done", Result("ok", tool.result(made)), wrote=True)
+                    return self._save(release, call, args, "done", Result("ok", tool.result(made), wrote=True))
             if stop := self._check_rules(release, call, args, rules):
                 return stop if stop.status == "needs_approval" else self._save(release, call, args, "blocked", stop)
             data = tool.prepare(self._reader(program, call.module_instance_id), args)
@@ -182,7 +184,7 @@ class Gateway:
                 with self.engine.begin() as c:
                     c.execute(sa.text("DELETE FROM runtime.tool_call WHERE key = :k"), {"k": call.key})
                 raise
-            return self._save(release, call, args, "done", Result("ok", tool.result(made)), wrote=True)
+            return self._save(release, call, args, "done", Result("ok", tool.result(made), wrote=True))
 
     @contextmanager
     def _one_at_a_time(self, *names: str) -> Iterator[None]:
@@ -199,25 +201,25 @@ class Gateway:
 
     def _earlier(self, call: Call, args: dict) -> sa.RowMapping | None:
         with self.engine.connect() as c:
-            row = c.execute(sa.text("SELECT status, args_hash, result FROM runtime.tool_call WHERE key = :k"), {"k": call.key}).mappings().one_or_none()
+            row = c.execute(sa.text("SELECT status, args_hash, wrote, result FROM runtime.tool_call WHERE key = :k"), {"k": call.key}).mappings().one_or_none()
         if row and row["args_hash"] != _hash([call.tool, call.module_instance_id, args]):
             raise Denied(f"Khóa {call.key} đã dùng cho một lệnh khác")
         return row
 
     @staticmethod
     def _stored(row: sa.RowMapping) -> Result:
-        return Result("ok" if row["status"] == "done" else row["status"], **row["result"])
+        return Result("ok" if row["status"] == "done" else row["status"], wrote=row["wrote"], **row["result"])
 
     def _mark_started(self, call: Call, args: dict) -> None:
         with self.engine.begin() as c:
             self._put(c, call, args, "started", False, None)
 
-    def _save(self, release: Release, call: Call, args: dict, status: str, result: Result, wrote: bool = False) -> Result:
+    def _save(self, release: Release, call: Call, args: dict, status: str, result: Result) -> Result:
         with self.engine.begin() as c:
-            self._put(c, call, args, status, wrote, {"data": result.data, "reason": result.reason, "rule_id": result.rule_id})
+            self._put(c, call, args, status, result.wrote, {"data": result.data, "reason": result.reason, "rule_id": result.rule_id})
             self._trace(c, call, "tool", tool=call.tool, args=args, status=result.status, result=result.data, reason=result.reason,
-                        rule_id=result.rule_id, by=call.caller.user_id, wrote=wrote, release=release.seq)
-            if wrote:
+                        rule_id=result.rule_id, by=call.caller.user_id, wrote=result.wrote, release=release.seq)
+            if result.wrote:
                 trace.audit(c, call.caller.user_id or "system", "tool.write", tool=call.tool, module_instance_id=call.module_instance_id,
                             key=call.key, args=args, result=result.data)
         return result
@@ -244,14 +246,14 @@ class Gateway:
         for rid in rules:
             rule = release.program.rules[rid]
             given = {k: args.get(k) for k in rule["input"]}
-            facts, missing = self._facts(release.program, rule, given)
+            facts, missing = self.facts(release.program, rule, given)
             if missing and any(rule["facts"][n]["on_missing"] == "exception" for n in missing):
-                raise ToolRefused(self._no_figure(rule, missing))
+                raise ToolRefused(self.no_figure(rule, missing))
             hit = bool(missing) or self._hit(rule, given, facts, release.program)
             with self.engine.begin() as c:
                 self._trace(c, call, "hard_rule", rule_id=rid, input=given, facts=facts, hit=hit, release=release.seq)
             if missing:
-                return Result("blocked", reason=self._no_figure(rule, missing), rule_id=rid)
+                return Result("blocked", reason=self.no_figure(rule, missing), rule_id=rid)
             if hit and rule["effect"] == "block" and "waiver" not in rule:
                 return Result("blocked", reason=rule["message"], rule_id=rid)
             if hit:
@@ -269,11 +271,11 @@ class Gateway:
             raise ToolRefused(f"Quy tắc “{rule['name']}” thiếu số để xét: {e}") from e
 
     @staticmethod
-    def _no_figure(rule: dict, missing: list[str]) -> str:
+    def no_figure(rule: dict, missing: list[str]) -> str:
         where = ", ".join(f"{n} (từ {rule['facts'][n]['tool']})" for n in missing)
         return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”"
 
-    def _facts(self, program: Program, rule: dict, given: dict) -> tuple[dict, list[str]]:
+    def facts(self, program: Program, rule: dict, given: dict) -> tuple[dict, list[str]]:
         facts: dict[str, Any] = {}
         for name, f in rule.get("facts", {}).items():
             tool = TOOLS.get(f["tool"])
@@ -295,19 +297,21 @@ class Gateway:
             if c.execute(sa.text("SELECT 1 FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h AND status = 'approved'"), key).first():
                 return None
             here = {**key, "s": who.step, "v": who.visit, "a": who.attempt}
-            row = c.execute(sa.text("SELECT id, status FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h "
+            row = c.execute(sa.text("SELECT id, status, due_at FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h "
                                     "AND step = :s AND visit = :v AND attempt = :a"), here).mappings().one_or_none()
             if row and row["status"] != "open":
                 why = {"rejected": "bị từ chối", "expired": "quá hạn mà chưa ai duyệt"}.get(row["status"], "không được duyệt")
                 return Result("blocked", reason=f"{rule['message']} Đề nghị cho qua {why}.", rule_id=rid)
-            approval_id = str(row["id"]) if row else str(uuid.uuid4())
+            approval_id, due = (str(row["id"]), row["due_at"]) if row else (str(uuid.uuid4()), None)
             if row is None:
                 levels = [waiver["approvers"]] if waiver else rule["levels"]
                 due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"))
                 requester = c.execute(sa.text("SELECT requester FROM runtime.workflow_run WHERE id = :r"), {"r": who.run_id}).scalar_one()
+                if not all(people.eligible(c, release.program, level, who.org_unit_id, {requester, who.user_id or requester}) for level in levels):
+                    raise ToolRefused(f"{rule['message']} {people.nobody(release.program, levels)}")
                 c.execute(sa.text(
                     "INSERT INTO runtime.approval (id, run_id, step, visit, attempt, rule_id, input_hash, command, facts, levels, requested_by, due_at) "
                     "VALUES (:id, :r, :s, :v, :a, :rule, :h, CAST(:cmd AS jsonb), CAST(:f AS jsonb), CAST(:l AS jsonb), :by, :due)"),
                     {**here, "id": approval_id, "cmd": trace.as_json({"tool": call.tool, "module_instance_id": call.module_instance_id, "args": args}),
                      "f": trace.as_json(facts), "l": trace.as_json(levels), "by": who.user_id or requester, "due": due})
-        return Result("needs_approval", reason=rule["message"], rule_id=rid, approval_id=approval_id)
+        return Result("needs_approval", reason=rule["message"], rule_id=rid, approval_id=approval_id, due_at=due)

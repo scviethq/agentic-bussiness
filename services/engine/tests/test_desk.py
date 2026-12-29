@@ -1,0 +1,208 @@
+"""Người dùng bấm: ai được làm gì, hai người cùng bấm, quá hạn, và kể lại hồ sơ."""
+
+import asyncio
+import uuid
+
+import pytest
+
+from engine import waits
+from engine.desk import TAKEN, NotAllowed
+
+
+async def test_eight_percent_waits_for_the_department_head(office, world):
+    run_id = await office.order(discount=8)
+    ask = await office.approval(run_id)
+    with pytest.raises(NotAllowed, match="không chờ bạn"):
+        await office.desk.decide(str(ask["id"]), "u_head_eng", "approved")  # trưởng phòng của phòng khác
+    assert world.rows("order") == []
+    await office.desk.decide(str(ask["id"]), "u_head", "approved")
+    await office.waiting_delivery(run_id)
+    assert world.rows("order")[0]["discount"] == 8
+
+
+async def test_rejecting_needs_a_reason_and_stops_the_run(office, world):
+    run_id = await office.order(discount=8)
+    ask = str((await office.approval(run_id))["id"])
+    with pytest.raises(NotAllowed, match="lý do"):
+        await office.desk.decide(ask, "u_head", "rejected")
+    with pytest.raises(NotAllowed, match="không cho trả lại"):
+        await office.desk.decide(ask, "u_head", "returned", "Sửa lại")
+    await office.desk.decide(ask, "u_head", "rejected", "Khách này đang nợ")
+    await office.status(run_id, "stopped")
+    assert world.rows("order") == []
+
+
+async def test_two_levels_in_order(office, world):
+    """Đơn 291 triệu: trưởng phòng rồi mới tới giám đốc."""
+    run_id = await office.order(discount=3, items=[{"product_id": f"SP-{i}", "quantity": 10} for i in (1, 2, 3)])
+    ask = str((await office.approval(run_id))["id"])
+    with pytest.raises(NotAllowed, match="không chờ bạn"):
+        await office.desk.decide(ask, "u_director", "approved")
+    await office.desk.decide(ask, "u_head", "approved")
+    await office.approval(run_id, level=1)
+    with pytest.raises(NotAllowed, match="không chờ bạn"):
+        await office.desk.decide(ask, "u_head", "approved")
+    assert world.rows("order") == []
+    await office.desk.decide(ask, "u_director", "approved")
+    await office.waiting_delivery(run_id)
+
+
+async def test_requester_cannot_approve_their_own_order(office, world, minh_phat):
+    world.sql("INSERT INTO registry.user_role VALUES ('u_sale', 'role_dept_head', 'ou_trade_sales'), ('u_owner', 'role_sales_rep', 'ou_trade_sales'), "
+              "('u_owner', 'role_dept_head', 'ou_trade_sales')")
+    ask = str((await office.approval(await office.order(discount=8)))["id"])
+    with pytest.raises(NotAllowed, match="không được tự duyệt"):
+        await office.desk.decide(ask, "u_sale", "approved")
+
+    own = await office.order(discount=8, user="u_owner")
+    ask = str((await office.approval(own))["id"])
+    with pytest.raises(NotAllowed, match="không được tự duyệt"):
+        await office.desk.decide(ask, "u_owner", "approved")
+    minh_phat["business"]["approval_policy"]["owner_self_approve"] = True
+    world.publish(minh_phat)
+    await office.desk.decide(ask, "u_owner", "approved")
+    assert any("tự duyệt hồ sơ của mình" in x.text for x in await office.desk.explain(own))
+
+
+async def test_two_people_decide_at_once_and_it_expires(office, world):
+    world.sql("INSERT INTO registry.app_user (id, name) VALUES ('u_head2', 'Dũng')")
+    world.sql("INSERT INTO registry.user_role VALUES ('u_head2', 'role_dept_head', 'ou_trade_sales')")
+    run_id = await office.order(discount=8)
+    ask = str((await office.approval(run_id))["id"])
+
+    def expire():
+        with world.engine.begin() as c:
+            return waits.look(c, waits.APPROVAL, ask, "expired")
+
+    got = await asyncio.gather(office.desk.decide(ask, "u_head", "approved"), office.desk.decide(ask, "u_head2", "rejected", "Không"),
+                               asyncio.to_thread(expire), return_exceptions=True)
+    row = world.sql("SELECT status, decisions FROM runtime.approval WHERE id = :i", i=ask)[0]
+    assert got[2].name == row["status"] if row["status"] == "expired" else len(row["decisions"]) == 1
+    assert sum(x is None for x in got[:2]) == len(row["decisions"])
+    assert all(x is None or isinstance(x, NotAllowed) for x in got[:2])
+    with pytest.raises(NotAllowed, match="quá hạn" if row["status"] == "expired" else TAKEN):
+        await office.desk.decide(ask, "u_head", "approved")
+
+
+async def test_nobody_decides_in_time(office, world):
+    run_id = await office.order(discount=8)
+    ask = await office.approval(run_id)
+    await office.env.sleep(49 * 3600)
+    await office.status(run_id, "stopped")
+    with pytest.raises(NotAllowed, match="quá hạn"):
+        await office.desk.decide(str(ask["id"]), "u_head", "approved")
+    assert world.rows("order") == []
+
+
+async def test_approver_who_lost_the_role_is_refused(office, world):
+    ask = str((await office.approval(await office.order(discount=8)))["id"])
+    world.sql("DELETE FROM registry.user_role WHERE user_id = 'u_head'")
+    with pytest.raises(NotAllowed, match="không chờ bạn"):
+        await office.desk.decide(ask, "u_head", "approved")
+
+
+async def test_nobody_can_approve_goes_to_exception(office, world):
+    world.sql("UPDATE registry.app_user SET active = false WHERE id = 'u_head'")
+    run_id = await office.order(discount=8)
+    assert "Không có ai duyệt được: cần Trưởng phòng" in (await office.status(run_id, "exception"))["reason"]
+    assert world.rows("order") == []
+
+
+async def test_over_the_credit_limit_the_director_may_waive(office, world):
+    """KH-1 có hạn mức 100 triệu. Một lần cho qua dùng cho mọi dòng của đơn."""
+    items = [{"product_id": "SP-1", "quantity": 6}, {"product_id": "SP-2", "quantity": 6}]
+    run_id = await office.order(customer="KH-1", items=items)
+    ask = await office.approval(run_id)
+    assert ask["rule_id"] == "rule_credit_limit" and world.rows("reservation") == []
+    with pytest.raises(NotAllowed, match="lý do"):
+        await office.desk.decide(str(ask["id"]), "u_director", "approved")
+    await office.desk.decide(str(ask["id"]), "u_director", "approved", "Khách quen, trả tiền thứ sáu")
+    await office.waiting_delivery(run_id)
+    assert len(world.rows("reservation")) == 2
+    assert len(world.sql("SELECT 1 FROM runtime.approval")) == 1
+
+
+async def test_reminder_reaches_the_approver(office, world):
+    run_id = await office.order(discount=8)
+    await office.approval(run_id)
+    assert not world.sql("SELECT 1 FROM runtime.notice")
+    await office.env.sleep(47 * 3600)
+    told = world.sql("SELECT to_user, text FROM runtime.notice")
+    assert told and {t["to_user"] for t in told} == {"u_head"} and "đang chờ bạn" in told[0]["text"]
+
+
+async def test_who_may_start(office, world):
+    for user, unit in (("u_accountant", "ou_trade_sales"), ("u_sale", "ou_mfg_eng"), ("u_sale", "ou_khong_co")):
+        with pytest.raises(NotAllowed):
+            await office.desk.start("wf_quick_order", user, unit, {"customer_id": "KH-1", "items": [{}], "discount": 0}, str(uuid.uuid4()))
+    assert not world.sql("SELECT 1 FROM runtime.workflow_run")
+
+
+@pytest.mark.parametrize(("change", "said"), [
+    ({"customer_id": ""}, "Chưa nhập Đại lý"),
+    ({"discount": "nhiều"}, "Chiết khấu, ghi 0 nếu không có phải là số từ 0 đến 100"),
+    ({"discount": 120}, "từ 0 đến 100"),
+    ({"items": []}, "phải có ít nhất một dòng"),
+    ({"gia_dac_biet": 1}, "Không có ô gia_dac_biet"),
+])
+async def test_start_data_must_match_the_declared_fields(office, world, change, said):
+    data = {"customer_id": "KH-1", "items": [{"product_id": "SP-1", "quantity": 1}], "discount": 0, **change}
+    with pytest.raises(NotAllowed, match=said):
+        await office.desk.start("wf_quick_order", "u_sale", "ou_trade_sales", data, "r1")
+
+
+async def test_task_data_must_match_the_declared_fields(office, world):
+    """Việc kiểm tra đơn ở luồng bán buôn; bước AI trước đó do chủ bỏ qua."""
+    run_id = await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "Lấy 2 máy bơm"}, "r1")
+    await office.status(run_id, "exception")
+    await office.desk.resolve(run_id, "u_owner", "skip", "Nhập tay")
+    task = str((await office.task(run_id))["id"])
+    good = {"customer_id": "KH-2", "items": [{"product_id": "SP-1", "quantity": 2}], "discount": 8}
+    with pytest.raises(NotAllowed, match="Chưa nhập Đại lý"):
+        await office.desk.complete_task(task, "u_admin", {**good, "customer_id": None})
+    with pytest.raises(NotAllowed, match="không giao cho bạn"):
+        await office.desk.complete_task(task, "u_sale", good)
+    await office.desk.complete_task(task, "u_admin", good)
+    with pytest.raises(NotAllowed, match=TAKEN):
+        await office.desk.complete_task(task, "u_admin", good)
+
+    ask = await office.approval(run_id)  # trả lại để sửa: việc mới kèm lời nhắn của người duyệt
+    await office.desk.decide(str(ask["id"]), "u_head", "returned", "Giảm còn 5%")
+    again = await office.task(run_id)
+    assert again["note"] == "Giảm còn 5%" and again["visit"] == 2
+    await office.desk.complete_task(str(again["id"]), "u_admin", {**good, "discount": 5})
+    await office.waiting_delivery(run_id)
+    assert world.sql("SELECT acting_user FROM runtime.tool_call WHERE tool = 'sales.create_order'") == [{"acting_user": "u_admin"}]
+
+
+async def test_explain_names_rule_row_release_and_person(office, world):
+    run_id = await office.order(discount=8)
+    await office.desk.decide(str((await office.approval(run_id))["id"]), "u_head", "approved", "Khách quen")
+    await office.deliver(await office.waiting_delivery(run_id))
+    await office.status(run_id, "done")
+    lines = await office.desk.explain(run_id)
+    text = [f"{x.step}: {x.text}" if x.step else x.text for x in lines]
+    assert text[0] == "Lan bắt đầu “Đơn nhân viên nhập tay”, theo bản phát hành số 1"
+    assert "Xét chiết khấu: Quy tắc “Thẩm quyền duyệt chiết khấu” (Quy chế bán hàng, mục 4.2), dòng 3, bản phát hành số 1: cần Trưởng phòng duyệt" in text
+    assert "Theo cấp của quy tắc: Bình duyệt: Khách quen" in text
+    assert "Tạo đơn bán: Lan gọi sales.create_order: xong" in text
+    assert text[-1] == "Hồ sơ hoàn tất"
+
+
+async def test_clicks_survive_a_lost_signal(temporal, engine, world, office_for):
+    """Lời nhắc tới luồng bị mất. Lần quét sau nhắc lại, và hồ sơ đi tiếp."""
+    from engine.desk import Desk
+    from engine.worker import make_worker
+
+    class Deaf(Desk):
+        async def _signal(self, *a):
+            pass
+
+    office = office_for(Deaf(engine, temporal.client))
+    async with make_worker(temporal.client, engine, world.sources):
+        run_id = await office.order(discount=8)
+        await office.desk.decide(str((await office.approval(run_id))["id"]), "u_head", "approved")
+        await temporal.sleep(60)
+        assert world.rows("order") == []
+        await Desk(engine, temporal.client).sweep()
+        await office.waiting_delivery(run_id)
