@@ -49,32 +49,25 @@ unset TOKEN
 
 ## Kho image
 
-Image của bản chạy nằm ở một kho riêng tư. Image chỉ chứa phần mềm, không chứa dữ liệu khách. Cần hai quyền tách nhau:
+GitHub tự đóng gói image mỗi khi có tag phiên bản, và cất ở `ghcr.io/scviethq/agentic-bussiness`. Kho code và image đều công khai, nên **server kéo về không cần đăng nhập**. Image chỉ chứa phần mềm. Không bao giờ đưa dữ liệu khách, mật khẩu hay token vào code hoặc image.
 
-| Ở đâu | Quyền |
-|---|---|
-| Máy đóng gói | Ghi. Với GHCR là token `write:packages` |
-| Server | Chỉ đọc. Với GHCR là token `read:packages` |
-
-Trên server phải đăng nhập bằng tài khoản mà Coolify dùng để vào server (thường là `root`):
+Ra một phiên bản mới:
 
 ```bash
-docker login ghcr.io -u <tài khoản>     # dán token khi được hỏi
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
-Đóng gói và đẩy lên, một lệnh cho mỗi phiên bản:
+Theo dõi ở https://github.com/scviethq/agentic-bussiness/actions. Số phiên bản đã có trên kho thì bị từ chối; sửa thêm thì tăng số.
 
-```bash
-bundle/build.sh 0.2.0 --prefix ghcr.io/<tài khoản> --platform linux/amd64 --push
-```
+Lần đầu tiên, GitHub có thể để image ở chế độ riêng tư. Khi đó vào trang Packages của tài khoản, mở từng image `instance-api`, `instance-web`, `instance-backup` → Package settings → Change visibility → Public.
 
-Số phiên bản đã có trên kho thì lệnh từ chối. Sửa thêm thì tăng số.
+Muốn đổi sang kho riêng tư thì mỗi server phải đăng nhập bằng token classic chỉ có quyền `read:packages`, dưới tài khoản mà Coolify dùng để vào server (thường là `root`): `docker login ghcr.io -u <tài khoản>`.
 
 ## Thêm server vào phần mềm
 
 ```bash
 uv run python -m control.servers add <khóa> --name "<tên hiển thị>" --driver coolify --country VN \
-  --base-domain chay.example.vn --image-prefix ghcr.io/<tài khoản> \
+  --base-domain chay.example.vn --image-prefix ghcr.io/scviethq/agentic-bussiness \
   --coolify-url http://127.0.0.1:8000 --coolify-server-uuid <mã server> \
   --coolify-project-uuid <mã dự án> --coolify-environment production \
   --proxy-network <mạng> --proxy-entrypoint <entrypoint> --proxy-cert-resolver <resolver>
@@ -99,7 +92,7 @@ Mỗi trung tâm dùng một Coolify riêng. Hai trung tâm dùng chung một Co
 
 ## Nâng cấp
 
-1. Đóng gói và đẩy phiên bản mới lên kho.
+1. Đẩy tag phiên bản mới lên GitHub, chờ đóng gói xong.
 2. Sửa `BUNDLE_VERSION` trong `.env.control`, khởi động lại trung tâm và worker.
 3. Bấm Nâng cấp ở một doanh nghiệp, hoặc Nâng cấp tất cả ở trang danh sách.
 
@@ -146,7 +139,7 @@ Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có
 | `Worker chưa có biến môi trường COOLIFY_TOKEN_…` | Thêm biến vào `.env.control`, khởi động lại worker, bấm Thử lại |
 | `Không gọi được Coolify ở …` | Mở lại đường hầm SSH, kiểm Coolify còn chạy: `docker ps --filter name=coolify` trên server |
 | `Coolify từ chối …` kèm (401) hoặc (403) | Token sai, hết hạn hoặc thiếu quyền. Tạo token mới |
-| `Coolify không đưa được phiên bản … lên` | Mở đường dẫn log ghi trong lý do. Hay gặp: số phiên bản chưa đẩy lên kho, hoặc server chưa đăng nhập kho |
+| `Coolify không đưa được phiên bản … lên` | Mở đường dẫn log ghi trong lý do. Hay gặp: số phiên bản chưa đẩy lên kho, hoặc image đang ở chế độ riêng tư |
 | Trình duyệt báo chứng chỉ không hợp lệ | Xem log Traefik. Thường do tên miền chưa trỏ về server hoặc đã chạm giới hạn Let's Encrypt |
 
 ## Điều đã kiểm trên Coolify 4.7.13
@@ -187,4 +180,4 @@ uv run pytest -q -m coolify -n 3 --dist loadgroup tests/e2e/test_coolify.py
 dev/coolify-lab/lab.sh down
 ```
 
-Trên server thật thì đặt các biến `COOLIFY_TEST_*` ghi ở đầu [test_coolify.py](../../tests/e2e/test_coolify.py), và đẩy image `test`, `next`, `next-broken` lên kho trước. Test chỉ tạo và xóa dịch vụ có tên bắt đầu bằng `biz-e2e-`.
+Trên server thật thì đặt các biến `COOLIFY_TEST_*` ghi ở đầu [test_coolify.py](../../tests/e2e/test_coolify.py), và đẩy tag `thu-<số>` để GitHub đóng gói image `test`, `next`, `next-broken` trước. Coolify chỉ kéo image còn thiếu, nên chạy lại với code mới thì xóa ba image đó trên server. Test chỉ tạo và xóa dịch vụ có tên bắt đầu bằng `biz-e2e-`.

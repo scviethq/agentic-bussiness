@@ -1,0 +1,38 @@
+# Đóng gói image của bản chạy và đẩy lên GHCR.
+#   git tag v0.2.0 && git push origin v0.2.0    phiên bản 0.2.0; số đã có trên kho thì từ chối
+#   git tag thu-1  && git push origin thu-1     ba bản test, next, next-broken cho tests/e2e/test_coolify.py
+name: images
+on:
+  push:
+    tags: ["v[0-9]*", "thu-*"]
+permissions:
+  contents: read
+  packages: write
+concurrency: images
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.ref_name }}
+      PREFIX: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Đăng nhập kho image
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Bản phát hành
+        if: startsWith(github.ref_name, 'v')
+        run: bundle/build.sh "${TAG#v}" --prefix "$PREFIX" --platform linux/amd64 --push
+      - name: Bản thử
+        if: startsWith(github.ref_name, 'thu-')
+        run: |
+          bundle/build.sh test --prefix "$PREFIX" --platform linux/amd64
+          python3 -c 'import os, runpy; runpy.run_path("bundle/tests/broken_images.py")["build"](os.environ["PREFIX"])'
+          for tag in test next next-broken; do
+            for name in web backup api; do docker push "$PREFIX/instance-$name:$tag"; done
+          done
