@@ -4,6 +4,7 @@ Bản nào cũng thêm một migration, nên khi lùi bản thì CSDL đã ở p
 9999_next bằng một migration khác tên: CSDL đã qua next-broken thì không nhận bản này được.
 """
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 LAST = max(p.stem for p in (Path(__file__).parents[1] / "api/migrations/versions").glob("*.py"))
@@ -19,11 +20,11 @@ EXTRA = {
 }
 
 
-def build(prefix: str = "agentic") -> None:
-    for tag, extra in EXTRA.items():
+def build(prefix: str = "agentic", tags: Iterable[str] = EXTRA) -> None:
+    for tag in tags:
         dockerfile = (f"FROM {prefix}/instance-api:test\nUSER root\n"
                       f"RUN printf '{MIGRATION}' > /app/bundle/api/migrations/versions/9999_next.py\n"
-                      f"{extra}\nUSER app\nENV BUNDLE_VERSION={tag}\n")
+                      f"{EXTRA[tag]}\nUSER app\nENV BUNDLE_VERSION={tag}\n")
         r = subprocess.run(["docker", "build", "-q", "-t", f"{prefix}/instance-api:{tag}", "-"], input=dockerfile,
                            capture_output=True, text=True)
         assert r.returncode == 0, r.stderr[-3000:]

@@ -93,6 +93,10 @@ class TestContract(_contract.DriverContract):
         return CoolifyProbe(coolify, spec.project, spec.url)
 
     @pytest.fixture
+    def newer(self) -> str:
+        return "next"
+
+    @pytest.fixture
     def engineless(self) -> str:
         return "0.3.0"  # bản đã phát hành, có thật trên kho
 

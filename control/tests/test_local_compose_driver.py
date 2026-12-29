@@ -1,4 +1,5 @@
 import dataclasses
+import importlib.util
 import json
 import os
 import re
@@ -81,7 +82,7 @@ def spec(driver):
 
 class LocalProbe:
     def __init__(self, spec):
-        self.spec = spec
+        self.spec, self.url = spec, f"http://127.0.0.1:{spec.port}"
 
     def sql(self, query: str) -> str:
         return psql(self.spec.project, query)
@@ -92,12 +93,21 @@ class LocalProbe:
                               check=True).stdout
 
     def health(self) -> dict:
-        return httpx.get(f"http://127.0.0.1:{self.spec.port}/api/health", timeout=10).json()
+        return httpx.get(f"{self.url}/api/health", timeout=10).json()
 
 
 @pytest.fixture
 def probe(spec):
     return LocalProbe(spec)
+
+
+@pytest.fixture(scope="session")
+def newer() -> str:
+    spec = importlib.util.spec_from_file_location("broken_images", BUNDLE / "tests/broken_images.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.build(tags=["next"])
+    return "next"
 
 
 @pytest.fixture(scope="session")
