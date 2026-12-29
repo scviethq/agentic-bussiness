@@ -16,7 +16,7 @@ from control.provisioning.lifecycle import (
     UpgradeFleet,
     UpgradeInstance,
 )
-from control.provisioning.release import PublishRelease
+from control.provisioning.release import PublishRelease, RunTrial
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 
 WORKFLOWS: dict[str, type] = {
@@ -29,7 +29,7 @@ WORKFLOWS: dict[str, type] = {
     "purge": PurgeInstance,
     "release": PublishRelease,
 }
-ALL_WORKFLOWS = [*set(WORKFLOWS.values()), UpgradeFleet, ListBackups]
+ALL_WORKFLOWS = [*set(WORKFLOWS.values()), UpgradeFleet, ListBackups, RunTrial]
 
 
 class AlreadyRunning(Exception):
@@ -38,6 +38,13 @@ class AlreadyRunning(Exception):
 
 class BackupsUnavailable(Exception):
     """Chưa đọc được danh sách sao lưu; nội dung là lý do."""
+
+
+class TrialFailed(Exception):
+    """Không chạy thử được; nội dung là lý do."""
+
+
+SILENT = "Bộ phận triển khai không trả lời, hãy thử lại sau ít phút."
 
 
 class ProvisionStarter(Protocol):
@@ -53,12 +60,16 @@ class ProvisionStarter(Protocol):
         """Hỏi worker, chờ có hạn. raise BackupsUnavailable."""
         ...
 
+    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+        """Chạy thử một đơn, chờ có hạn. raise TrialFailed."""
+        ...
+
 
 class TemporalStarter:
     """Gọi đồng bộ từ luồng khác (endpoint sync, bộ quét qua to_thread); chạy lời gọi trên event loop của client."""
 
     START_TIMEOUT_SECONDS = 10
-    LIST_TIMEOUT_SECONDS = 55  # qua Coolify mỗi lần hỏi mất vài giây
+    LIST_TIMEOUT_SECONDS = 55  # qua Coolify mỗi lần hỏi mất vài giây; nginx của Studio cắt ở 60
 
     def __init__(self, client: Client, loop: asyncio.AbstractEventLoop | None = None,
                  fleet_id: str = "fleet-upgrade", task_queue: str = TASK_QUEUE):
@@ -83,14 +94,27 @@ class TemporalStarter:
     def start_fleet(self, slugs: list[str], target: str) -> None:
         self._call(self._start(UpgradeFleet, [slugs, target], self.fleet_id))
 
-    def list_backups(self, instance_id: str) -> list[dict]:
+    def _ask(self, workflow: type, args: list, name: str) -> dict:
+        """Chạy một workflow rồi chờ câu trả lời."""
         limit = self.LIST_TIMEOUT_SECONDS
+        return self._call(self.client.execute_workflow(
+            workflow.run, args=args, id=f"{name}-{uuid.uuid4()}", task_queue=self.task_queue,
+            execution_timeout=timedelta(seconds=limit)), timeout=limit + 5)
+
+    def list_backups(self, instance_id: str) -> list[dict]:
         try:
-            answer = self._call(self.client.execute_workflow(
-                ListBackups.run, instance_id, id=f"backups-{instance_id}-{uuid.uuid4()}", task_queue=self.task_queue,
-                execution_timeout=timedelta(seconds=limit)), timeout=limit + 5)
+            answer = self._ask(ListBackups, [instance_id], f"backups-{instance_id}")
         except Exception as e:
-            raise BackupsUnavailable("Bộ phận triển khai không trả lời, hãy thử lại sau ít phút.") from e
+            raise BackupsUnavailable(SILENT) from e
         if answer["problem"]:
             raise BackupsUnavailable(answer["problem"])
         return answer["backups"]
+
+    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+        try:
+            answer = self._ask(RunTrial, [instance_id, workflow_id, values], f"trial-{instance_id}")
+        except Exception as e:
+            raise TrialFailed(SILENT) from e
+        if answer["problem"]:
+            raise TrialFailed(answer["problem"])
+        return answer

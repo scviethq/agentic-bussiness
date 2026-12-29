@@ -8,7 +8,7 @@ from temporalio.client import Client
 
 from control import design_api
 from control.provisioning import reconcile
-from control.provisioning.starter import AlreadyRunning, BackupsUnavailable, TemporalStarter
+from control.provisioning.starter import AlreadyRunning, BackupsUnavailable, TemporalStarter, TrialFailed
 
 PUBLISH = "/api/businesses/duc-anh/publish"
 RETRY = "/api/businesses/duc-anh/retry"
@@ -271,3 +271,11 @@ async def test_temporal_starter_gives_up_listing_when_no_worker_answers():
     starter.LIST_TIMEOUT_SECONDS = 1
     with pytest.raises(BackupsUnavailable):
         await asyncio.to_thread(starter.list_backups, "inst-1")
+
+
+async def test_temporal_starter_gives_up_a_trial_when_no_worker_answers():
+    client = await Client.connect("localhost:7233")
+    starter = TemporalStarter(client, task_queue=f"khong-ai-nghe-{uuid.uuid4()}")
+    starter.LIST_TIMEOUT_SECONDS = 1
+    with pytest.raises(TrialFailed, match="không trả lời"):
+        await asyncio.to_thread(starter.run_trial, "inst-1", "wf_x", {})

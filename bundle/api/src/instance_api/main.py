@@ -4,25 +4,12 @@ import sqlalchemy as sa
 from blueprint import READABLE_VERSIONS
 from fastapi import FastAPI, Request
 
+from instance_api.commands import router as command_router
 from instance_api.db import make_engine
-from instance_api.identity import ensure_identity
+from instance_api.identity import engine_state, ensure_identity
 from instance_api.migrate import database_known
 from instance_api.release import router as release_router
 from instance_api.settings import Settings
-
-
-BEAT_SECONDS = 45  # worker ghi nhịp mỗi 10 giây
-
-
-def engine_state(engine: sa.Engine, bundle_version: str) -> str:
-    """ok: worker đúng phiên bản này còn sống và còn nối được Temporal."""
-    try:
-        with engine.connect() as c:
-            alive = c.execute(sa.text("SELECT at > now() - make_interval(secs => :s) FROM runtime.worker_beat WHERE bundle_version = :v"),
-                              {"s": BEAT_SECONDS, "v": bundle_version}).scalar_one_or_none()
-    except sa.exc.ProgrammingError:  # vừa khôi phục bản sao lưu lấy từ trước khi có bộ máy
-        return "down"
-    return "ok" if alive else "down"
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -60,6 +47,7 @@ def create_app(settings: Settings) -> FastAPI:
         }
 
     app.include_router(release_router)
+    app.include_router(command_router)
     return app
 
 

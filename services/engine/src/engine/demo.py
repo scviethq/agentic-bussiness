@@ -13,7 +13,6 @@ import json
 import os
 import sys
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -21,9 +20,8 @@ from adapters.fake import FakeAdapter
 from core.worktime import LOCAL
 from temporalio.client import Client
 
-from . import people
 from .desk import Desk, NotAllowed
-from .releases import current
+from .trial import press
 from .worker import make_worker, open_database
 
 EXAMPLE = Path(__file__).resolve().parents[4] / "schemas/blueprint/v1/examples/minh-phat.json"
@@ -78,7 +76,7 @@ def fill(sources: dict[str, FakeAdapter]) -> None:
 class Demo:
     def __init__(self, engine: sa.Engine, desk: Desk, sources: dict[str, FakeAdapter]):
         self.engine, self.desk, self.sources = engine, desk, sources
-        self.told = 0
+        self.told, self.dropped = 0, False
 
     async def play(self, discount: float) -> None:
         run_id = await self.desk.start("wf_quick_order", "u_sale", "ou_trade_sales", {
@@ -107,15 +105,10 @@ class Demo:
         self.told = len(lines)
 
     async def press(self, run_id: str) -> None:
-        """Bấm hộ người đang được chờ: duyệt, giao hàng; hồ sơ kẹt thì chủ hủy."""
-        for a in self.rows("SELECT * FROM runtime.approval WHERE run_id = :r AND status = 'open'", run_id):
-            with self.engine.connect() as c:
-                who = people.eligible(c, current(self.engine).program, a["levels"][a["level"]], "ou_trade_sales", {"u_sale"})
-            await self.desk.decide(str(a["id"]), who[0], "approved", "Đồng ý, chạy thử")
-        for w in self.rows("SELECT match FROM runtime.event_wait WHERE run_id = :r AND event_id IS NULL AND seen_at IS NULL", run_id):
-            await self.desk.receive_event(str(uuid.uuid4()), "inventory.delivered", "mi_kho1", w["match"], datetime.now(UTC))
-        for _ in self.rows("SELECT 1 FROM runtime.task WHERE run_id = :r AND kind = 'stuck' AND status = 'open'", run_id):
-            await self.desk.resolve(run_id, "u_owner", "cancel", "Chạy thử bị kẹt nên dừng")
+        """Bấm hộ người đang được chờ; hồ sơ kẹt thì chủ hủy."""
+        if (why := await press(self.engine, self.desk, run_id)) and not self.dropped:
+            self.dropped = True
+            await self.desk.cancel(run_id, "u_owner", why)
 
 
 async def main(discount: float) -> None:

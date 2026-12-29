@@ -1,4 +1,4 @@
-"""Bản thiết kế của một doanh nghiệp: nạp, tải xuống, kiểm, so với bản đang chạy, phát hành."""
+"""Bản thiết kế của một doanh nghiệp: nạp, tải xuống, kiểm, so với bản đang chạy, phát hành, chạy thử."""
 import json
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -9,8 +9,9 @@ import sqlalchemy as sa
 from core.catalog import load_catalog
 from core.changes import changes
 from core.checks import check
+from core.trial import trial_flows
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from control import audit
@@ -27,7 +28,9 @@ from control.api_common import (
     start_after_commit,
 )
 from control.models import Business, Deployment, Draft, Instance, Release, User
-from control.operations import begin_operation, lock_idle
+from control.operations import STATUS_WORDS, begin_operation, lock_idle
+from control.provisioning.starter import TrialFailed
+from control.versions import is_newer
 
 MAX_BYTES = 1_000_000  # nginx của Studio cũng chặn ở 1 MB
 
@@ -240,3 +243,84 @@ def publish(slug: str, session: SessionDep, user: CurrentUser, request: Request,
     session.commit()
     start_after_commit(request, inst)
     return business_out(session, business, settings, user)
+
+
+# ---- chạy thử một đơn
+
+NO_ENGINE = "0.3.0"  # tới phiên bản này thì bản chạy chưa có bộ máy chạy luồng
+
+
+class TrialFieldOut(BaseModel):
+    name: str
+    label: str
+    type: Literal["number", "percent", "money", "boolean"]
+    required: bool
+
+
+class TrialFlowOut(BaseModel):
+    workflow_id: str
+    name: str
+    fields: list[TrialFieldOut]
+
+
+class TrialOfferOut(BaseModel):
+    available: bool
+    reason: str | None
+    flows: list[TrialFlowOut]
+
+
+class TrialIn(BaseModel):
+    workflow_id: str = Field(max_length=100)
+    values: dict[str, bool | Annotated[int, Field(ge=-10**15, le=10**15)] | Annotated[float, Field(ge=-1e15, le=1e15)]] = Field(max_length=50)
+
+
+class TrialLineOut(BaseModel):
+    at: datetime
+    step: str | None
+    text: str
+
+
+class TrialOut(BaseModel):
+    status: Literal["done", "stopped", "cancelled"]
+    lines: list[TrialLineOut]
+
+
+def _offer(session: Session, inst: Instance) -> TrialOfferOut:
+    release = running_release(session, inst)
+    flows = [TrialFlowOut(**asdict(f)) for f in trial_flows(release.doc)] if release else []
+    reason = None
+    if release is None:
+        reason = "Doanh nghiệp chưa phát hành bản nào nên chưa chạy thử được"
+    elif inst.operation is not None:
+        reason = "Đang có thao tác khác trên bản chạy này, chờ xong rồi chạy thử"
+    elif inst.status != "running":
+        reason = f"Bản chạy đang {STATUS_WORDS[inst.status]} nên chưa chạy thử được"
+    elif not is_newer(inst.bundle_version, NO_ENGINE):
+        reason = f"Bản chạy đang ở phiên bản {inst.bundle_version}, chưa có phần chạy luồng. Hãy bấm Nâng cấp trước"
+    elif not flows:
+        reason = "Bản đang chạy chưa có luồng nào chạy thử được: luồng phải bắt đầu bằng tay và không có bước AI"
+    return TrialOfferOut(available=reason is None, reason=reason, flows=flows)
+
+
+@router.get("/trial")
+def trial_offer(slug: str, session: SessionDep, user: CurrentUser) -> TrialOfferOut:
+    return _offer(session, live_instance(session, load_business(session, slug, user)))
+
+
+@router.post("/trial")
+def run_trial(slug: str, body: TrialIn, session: SessionDep, user: CurrentUser, request: Request) -> TrialOut:
+    business = load_business(session, slug, user, "operate")
+    inst = live_instance(session, business)
+    offer = _offer(session, inst)
+    if not offer.available:
+        raise HTTPException(409, offer.reason)
+    if body.workflow_id not in {f.workflow_id for f in offer.flows}:
+        raise HTTPException(422, "Luồng này không chạy thử được ở bản đang chạy")
+    audit.record(session, user.email, "trial.run", business.id, body.model_dump())
+    instance_id = str(inst.id)
+    session.commit()
+    session.close()  # đừng giữ kết nối CSDL trong lúc chờ worker
+    try:
+        return request.app.state.starter.run_trial(instance_id, body.workflow_id, body.values)
+    except (TrialFailed, ConnectionError) as e:
+        raise HTTPException(503, f"Chưa chạy thử được. {e}") from e

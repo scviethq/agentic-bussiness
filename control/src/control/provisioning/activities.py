@@ -2,7 +2,7 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -23,6 +23,7 @@ from control.versions import is_newer
 
 SYSTEM_ACTOR = "system:provisioning"
 ENGINE_WAIT = timedelta(minutes=2)  # trang đã trả lời mà bộ máy vẫn chưa lên: thôi chờ để còn lùi bản
+TRIAL_SECONDS = 52  # bản chạy tự bỏ cuộc sau 45 giây; nginx của Studio cắt ở 60 giây
 CHANGEABLE = {"bundle_version", "removed_at", "purged_at"}
 
 
@@ -47,7 +48,7 @@ def _said(r: httpx.Response) -> str:
     try:
         detail = r.json()["detail"]
     except (ValueError, KeyError, TypeError):
-        return f"mã {r.status_code}"
+        return f"Bản chạy trả lời mã {r.status_code}"
     if not isinstance(detail, dict):
         return str(detail)[:400]
     found = [f"{f['code']} {f['message']}" for f in detail.get("findings", [])]
@@ -278,6 +279,22 @@ class ProvisionActivities:
             return version
 
     @activity.defn
+    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+        """Ký lệnh chạy thử và chờ bản chạy làm xong. Gọi một lần là một đơn, nên không bao giờ tự gọi lại."""
+        with self.session_factory() as s:
+            url = self._load(s, instance_id)[0].url
+        payload = {"command": "trial", "instance_id": instance_id, "issued_at": datetime.now(UTC).isoformat(),
+                   "args": {"workflow_id": workflow_id, "values": values}}
+        try:
+            r = self.http.post(f"{url}/internal/command", json=sign(payload, self.settings.signing_private_key).model_dump(),
+                               timeout=TRIAL_SECONDS)
+        except httpx.HTTPError as e:
+            raise ApplicationError("Không gọi được bản chạy, hoặc nó trả lời quá lâu", non_retryable=True) from e
+        if r.status_code != 200:
+            raise ApplicationError(_said(r), non_retryable=True)
+        return r.json()
+
+    @activity.defn
     def begin_upgrade(self, slug: str, target: str) -> str | None:
         """Nhận một bản chạy cho đợt nâng cấp cả nhóm, trả id. None: bản này không còn nâng được, bỏ qua."""
         with self.session_factory() as s:
@@ -326,4 +343,4 @@ class ProvisionActivities:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
                 self.backup_instance, self.stop_instance, self.destroy_instance, self.wait_version, self.begin_upgrade, self.note,
                 self.restore_instance, self.list_backups, self.instance_state, self.check_running, self.mark,
-                self.finish_operation]
+                self.finish_operation, self.run_trial]

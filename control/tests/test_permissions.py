@@ -35,6 +35,8 @@ RIGHTS = {
     ("POST", ONE + "/design/example"): ("member", {"revision": 1}),
     ("GET", ONE + "/releases/{version}/file"): ("member", None),
     ("POST", ONE + "/publish"): ("member", None),
+    ("GET", ONE + "/trial"): ("member", None),
+    ("POST", ONE + "/trial"): ("member", {"workflow_id": "wf_spend", "values": {}}),
     ("POST", ONE + "/retry"): ("member", None),
     ("POST", ONE + "/pause"): ("member", None),
     ("POST", ONE + "/resume"): ("member", None),
@@ -143,13 +145,14 @@ def test_unknown_member_is_named_and_nothing_changes(lan, minh, shop):
     assert [m["email"] for m in lan.get(shop + "/members").json()] == [LAN]
 
 
-@pytest.mark.parametrize("right, allowed", [("can_edit", set()), ("can_publish", {"publish"}), ("can_operate", {"pause"})])
+@pytest.mark.parametrize("right, allowed", [("can_edit", set()), ("can_publish", {"publish"}), ("can_operate", {"pause", "trial"})])
 def test_each_right_opens_only_its_own_work(lan, shop, session, right, allowed):
     session.execute(sa.update(BusinessMember).values(can_edit=False, can_publish=False, can_operate=False))
     session.execute(sa.update(BusinessMember).values({right: True}))
     session.commit()
     assert lan.get(shop).status_code == 200
-    assert {w for w in ("publish", "pause") if lan.post(f"{shop}/{w}").status_code != 403} == allowed
+    body = {"workflow_id": "wf_spend", "values": {}}
+    assert {w for w in ("publish", "pause", "trial") if lan.post(f"{shop}/{w}", json=body).status_code != 403} == allowed
 
 
 def test_changing_members_keeps_the_rights_others_had(lan, minh, shop, session):

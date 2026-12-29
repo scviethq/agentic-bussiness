@@ -122,3 +122,73 @@ def test_changes_are_against_the_running_release(client, upload, minh_phat, set_
     assert old.json()["params"]["self_approve_max"]["default"] == 5
     assert old.headers["content-disposition"] == 'attachment; filename="duc-anh-ban-1.json"'
     assert client.get("/api/businesses/duc-anh/releases/2/file").status_code == 404
+
+
+# ---- chạy thử
+
+TRIAL = "/api/businesses/duc-anh/trial"
+ORDER = {"workflow_id": "wf_quick_order", "values": {"discount": 6}}
+
+
+@pytest.fixture
+def running(client, upload, minh_phat, set_instance, engine):
+    """Đang chạy bản 1 của Minh Phát, phần mềm 0.4.0."""
+    upload(minh_phat)
+    client.post("/api/businesses/duc-anh/publish")
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE design.deployment SET result = 'accepted v1'"))
+    set_instance(status="running", operation=None, bundle_version="0.4.0")
+
+
+def test_trial_offers_the_flows_of_the_running_release(client, running):
+    client.post(f"{DESIGN}/example", json={"revision": 2})
+    assert client.get(TRIAL).json() == {"available": True, "reason": None, "flows": [
+        {"workflow_id": "wf_quick_order", "name": "Đơn nhân viên nhập tay", "fields": [
+            {"name": "discount", "label": "Chiết khấu, ghi 0 nếu không có", "type": "percent", "required": True}]}]}
+
+
+def test_trial(client, running, starter, instance_id, engine):
+    r = client.post(TRIAL, json=ORDER)
+    assert (r.status_code, r.json()) == (200, {"status": "done", "lines": [{"at": "2026-12-29T09:30:00Z", "step": None, "text": "Hồ sơ hoàn tất"}]})
+    assert starter.trials == [(instance_id, "wf_quick_order", {"discount": 6})] and type(starter.trials[0][2]["discount"]) is int
+    with engine.connect() as c:
+        assert c.execute(sa.text("SELECT data FROM audit.entry WHERE action = 'trial.run'")).scalar_one() == ORDER
+
+
+@pytest.mark.parametrize("columns, why", [
+    ({"status": "paused"}, "Bản chạy đang tạm dừng"), ({"status": "error"}, "Bản chạy đang bị lỗi"),
+    ({"operation": "release"}, "thao tác khác"), ({"bundle_version": "0.3.0"}, "Nâng cấp")])
+def test_trial_not_available(client, running, set_instance, starter, columns, why):
+    set_instance(**columns)
+    offer = client.get(TRIAL).json()
+    assert offer["available"] is False and why in offer["reason"]
+    r = client.post(TRIAL, json=ORDER)
+    assert (r.status_code, r.json()["detail"]) == (409, offer["reason"]) and starter.trials == []
+
+
+def test_trial_before_the_first_release(client, business):
+    offer = client.get(TRIAL).json()
+    assert offer["available"] is False and offer["flows"] == [] and "chưa phát hành" in offer["reason"]
+
+
+def test_trial_of_a_design_without_flows(client, business, set_instance, engine):
+    client.post("/api/businesses/duc-anh/publish")
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE design.deployment SET result = 'accepted v1'"))
+    set_instance(status="running", operation=None, bundle_version="0.4.0")
+    offer = client.get(TRIAL).json()
+    assert offer["available"] is False and "chưa có luồng nào chạy thử được" in offer["reason"]
+
+
+@pytest.mark.parametrize("body", [{"workflow_id": "wf_wholesale_order", "values": {}}, {"workflow_id": "wf_quick_order", "values": {"discount": "sáu"}},
+                                  {"workflow_id": "wf_quick_order", "values": {"discount": 1e300}}])
+def test_trial_wrong_request(client, running, starter, body):
+    assert client.post(TRIAL, json=body).status_code == 422 and starter.trials == []
+
+
+def test_trial_problem_is_shown(client, running, starter):
+    from control.provisioning.starter import TrialFailed
+
+    starter.fail_with(TrialFailed("Chiết khấu phải là số từ 0 đến 100"))
+    r = client.post(TRIAL, json=ORDER)
+    assert r.status_code == 503 and "Chiết khấu phải là số từ 0 đến 100" in r.json()["detail"]

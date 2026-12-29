@@ -74,6 +74,7 @@ class FakeInstanceHttp:
         self.database_known = True
         self.engine: str | None = None  # bản 0.3.0 trở về trước không có trường này
         self.received: list[dict] = []
+        self.command = lambda request: httpx.Response(200, json={"status": "done", "lines": []})
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/health":
@@ -89,6 +90,9 @@ class FakeInstanceHttp:
             if self.release_status != 200:
                 return httpx.Response(self.release_status, json={"detail": self.detail})
             return httpx.Response(200, json={"version": body["payload"]["version"]})
+        if request.url.path == "/internal/command":
+            self.received.append(json.loads(request.content))
+            return self.command(request)
         return httpx.Response(404)
 
 
@@ -453,3 +457,29 @@ def test_refusal_reads_as_vietnamese(acts, published, remote):
     with pytest.raises(ApplicationError) as e:
         acts.push_release(published)
     assert e.value.message == "Bản chạy từ chối: Bản thiết kế có 5 lỗi (K16 lỗi 0; K16 lỗi 1; K16 lỗi 2; …)"
+
+
+def test_run_trial_sends_a_signed_command(acts, published, remote, settings):
+    acts.reserve_endpoint(published)
+    assert acts.run_trial(published, "wf_x", {"discount": 6}) == {"status": "done", "lines": []}
+    payload = verify(SignedRelease(**remote.received[0]), settings.signing_public_keys)
+    sent = datetime.fromisoformat(payload.pop("issued_at"))
+    assert payload == {"command": "trial", "instance_id": published, "args": {"workflow_id": "wf_x", "values": {"discount": 6}}}
+    assert abs(datetime.now(sent.tzinfo) - sent) < timedelta(minutes=1)
+
+
+@pytest.mark.parametrize("answer, said", [
+    (httpx.Response(409, json={"detail": "Chưa nhập Chiết khấu"}), "Chưa nhập Chiết khấu"),
+    (httpx.Response(503, json={"detail": "Bộ máy chạy luồng chưa lên"}), "Bộ máy chạy luồng chưa lên"),
+    (httpx.Response(502, text="<html>"), "Bản chạy trả lời mã 502"),
+    (httpx.ReadTimeout("x"), "Không gọi được bản chạy")])
+def test_run_trial_says_why_not(acts, published, remote, answer, said):
+    def reply(request):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    acts.reserve_endpoint(published)
+    remote.command = reply
+    with pytest.raises(ApplicationError, match=said):
+        acts.run_trial(published, "wf_x", {})

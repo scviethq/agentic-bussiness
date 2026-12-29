@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     business_name: str
     bundle_version: str = "dev"
     deploy_id: str = ""  # mỗi lần triển khai một mã
+    temporal_address: str = "localhost:7233"
     release_public_keys: Annotated[list[str], NoDecode] = []
 
     @field_validator("release_public_keys", mode="before")
