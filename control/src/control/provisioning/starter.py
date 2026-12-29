@@ -16,6 +16,7 @@ from control.provisioning.lifecycle import (
     UpgradeFleet,
     UpgradeInstance,
 )
+from control.provisioning.release import PublishRelease
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 
 WORKFLOWS: dict[str, type] = {
@@ -26,6 +27,7 @@ WORKFLOWS: dict[str, type] = {
     "restore": RestoreInstance,
     "remove": RemoveInstance,
     "purge": PurgeInstance,
+    "release": PublishRelease,
 }
 ALL_WORKFLOWS = [*set(WORKFLOWS.values()), UpgradeFleet, ListBackups]
 

@@ -3,7 +3,6 @@ import logging
 import re
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from datetime import UTC, datetime
 
 import blueprint
 import sqlalchemy as sa
@@ -22,13 +21,14 @@ from control.api_common import (
     SessionDep,
     business_out,
     has_bad_char,
+    has_run,
     live_instance,
     load_business,
     require_user,
     start_after_commit,
 )
 from control.db import make_engine, make_session_factory
-from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server, User
+from control.models import Business, BusinessMember, Draft, Instance, Server, User
 from control.operations import begin_operation, lock_idle
 from control.provisioning import reconcile
 from control.provisioning.starter import ProvisionStarter, TemporalStarter
@@ -199,47 +199,6 @@ def change_members(slug: str, body: MembersIn, session: SessionDep, user: Curren
         audit.record(session, user.email, "business.members_changed", business.id, {"added": added, "removed": removed})
         session.commit()
     return [MemberOut(email=u.email, name=u.name) for u in _members(session, business)]
-
-
-@router.post("/businesses/{slug}/publish", status_code=202)
-def publish(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> BusinessOut:
-    business = load_business(session, slug, user, "publish")
-    inst = live_instance(session, business)
-    lock_idle(session, inst)
-    if inst.status == "error":
-        raise HTTPException(409, "Lần tạo trước bị lỗi, hãy bấm Thử lại")
-    if inst.status != "draft":
-        raise HTTPException(409, "Bản chạy đã được tạo")
-    begin_operation(session, inst, "provision", allowed={"draft"})
-    inst.bundle_version = request.app.state.settings.bundle_version
-    draft = session.get(Draft, business.id)
-    if problems := blueprint.validate(draft.doc):
-        raise HTTPException(422, {"message": "Bản nháp không hợp lệ", "problems": [p.to_dict() for p in problems]})
-
-    business.release_version += 1
-    release = Release(business_id=business.id, version=business.release_version, doc=draft.doc,
-                      schema_version=draft.schema_version, content_hash=blueprint.content_hash(draft.doc),
-                      draft_revision=draft.revision, template_key=draft.template_key,
-                      template_version=draft.template_version, created_by=user.email)
-    session.add(release)
-    session.flush()
-    last_seq = session.scalar(sa.select(sa.func.max(Deployment.seq)).where(Deployment.instance_id == inst.id)) or 0
-    now = datetime.now(UTC)
-    payload = {"seq": last_seq + 1, "version": release.version, "instance_id": str(inst.id),
-               "issued_at": now.isoformat(), "slug": business.slug, "blueprint": draft.doc}
-    session.add(Deployment(instance_id=inst.id, release_id=release.id, seq=last_seq + 1, payload=payload,
-                           created_at=now))
-    audit.record(session, user.email, "business.published", business.id,
-                 {"version": release.version, "seq": last_seq + 1, "content_hash": release.content_hash})
-    session.commit()
-    start_after_commit(request, inst)
-    return business_out(session, business, request.app.state.settings, user)
-
-
-def has_run(session: Session, inst: Instance) -> bool:
-    """Bản chạy đã từng nhận một bản phát hành."""
-    return session.scalar(sa.select(sa.exists().where(Deployment.instance_id == inst.id,
-                                                      Deployment.result.startswith("accepted"))))
 
 
 @router.post("/businesses/{slug}/retry", status_code=202)

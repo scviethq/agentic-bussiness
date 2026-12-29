@@ -1,7 +1,7 @@
-"""Bản thiết kế của một doanh nghiệp: nạp, tải xuống, kiểm, so với bản đang chạy."""
+"""Bản thiết kế của một doanh nghiệp: nạp, tải xuống, kiểm, so với bản đang chạy, phát hành."""
 import json
 from dataclasses import asdict
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 import blueprint
@@ -14,8 +14,20 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from control import audit
-from control.api_common import CurrentUser, SessionDep, live_instance, load_business, require_user, running_release
-from control.models import Business, Draft, Release, User
+from control.api_common import (
+    BusinessOut,
+    CurrentUser,
+    SessionDep,
+    business_out,
+    has_run,
+    live_instance,
+    load_business,
+    require_user,
+    running_release,
+    start_after_commit,
+)
+from control.models import Business, Deployment, Draft, Instance, Release, User
+from control.operations import begin_operation, lock_idle
 
 MAX_BYTES = 1_000_000  # nginx của Studio cũng chặn ở 1 MB
 
@@ -148,3 +160,83 @@ def download_release(slug: str, version: int, session: SessionDep, user: Current
     if doc is None:
         raise HTTPException(404, f"Không có bản {version}")
     return _file(doc, f"{slug}-ban-{version}")
+
+
+class PublishIn(BaseModel):
+    version: int | None = None  # trống: phát hành bản nháp; có số: dùng lại bản đó
+
+
+#: Đang ở trạng thái này thì phát hành là thao tác nào.
+HOW = {"draft": "provision", "error": "provision", "running": "release"}
+FIRST = {"paused": "Hãy bấm Chạy lại trước", "removed": "Hãy bấm Dựng lại trước"}
+
+
+def _from_draft(session: Session, business: Business, running: Release | None, user: User) -> Release:
+    draft = session.get(Draft, business.id)
+    if errors := [f for f in check(draft.doc, load_catalog()) if f.blocking]:
+        raise HTTPException(422, {"message": f"Bản thiết kế còn {len(errors)} lỗi phải sửa",
+                                  "findings": [asdict(f) for f in errors]})
+    content = blueprint.content_hash(draft.doc)
+    if running and running.content_hash == content:
+        raise HTTPException(409, "Bản nháp giống bản đang chạy, không có gì để phát hành")
+    newest = session.scalars(sa.select(Release).where(Release.business_id == business.id)
+                             .order_by(Release.version.desc()).limit(1)).one_or_none()
+    if newest and newest.content_hash == content:
+        return newest  # lần trước chưa gửi được: gửi lại đúng bản ấy
+    business.release_version += 1
+    release = Release(business_id=business.id, version=business.release_version, doc=draft.doc,
+                      schema_version=draft.schema_version, content_hash=content, draft_revision=draft.revision,
+                      template_key=draft.template_key, template_version=draft.template_version, created_by=user.email)
+    session.add(release)
+    session.flush()
+    return release
+
+
+def _old(session: Session, business: Business, running: Release | None, version: int) -> Release:
+    release = session.scalars(sa.select(Release).where(Release.business_id == business.id,
+                                                       Release.version == version)).one_or_none()
+    if release is None:
+        raise HTTPException(404, f"Không có bản {version}")
+    if running and running.version == version:
+        raise HTTPException(409, f"Bản {version} đang chạy")
+    return release
+
+
+def _queue(session: Session, business: Business, inst: Instance, release: Release) -> Deployment:
+    """Thêm một lần gửi. Số thứ tự luôn tăng, kể cả khi dùng lại bản cũ, vì bản chạy chỉ nhận số lớn hơn."""
+    before = sa.select(sa.exists().where(Deployment.instance_id == inst.id, Deployment.release_id == release.id,
+                                         Deployment.result.startswith("accepted")))
+    seq = (session.scalar(sa.select(sa.func.max(Deployment.seq)).where(Deployment.instance_id == inst.id)) or 0) + 1
+    now = datetime.now(UTC)
+    payload = {"seq": seq, "version": release.version, "instance_id": str(inst.id), "issued_at": now.isoformat(),
+               "slug": business.slug, "blueprint": release.doc}
+    if session.scalar(before):
+        payload["accepted_before"] = True
+    sending = Deployment(instance_id=inst.id, release_id=release.id, seq=seq, payload=payload, created_at=now)
+    session.add(sending)
+    return sending
+
+
+@router.post("/publish", status_code=202)
+def publish(slug: str, session: SessionDep, user: CurrentUser, request: Request, body: PublishIn | None = None) -> BusinessOut:
+    settings = request.app.state.settings
+    business = load_business(session, slug, user, "publish")
+    inst = live_instance(session, business)
+    lock_idle(session, inst)
+    if inst.status not in HOW:
+        raise HTTPException(409, FIRST[inst.status])
+    session.refresh(business)  # số bản có thể vừa tăng trong lúc chờ khóa
+    running = running_release(session, inst)
+    version = body.version if body else None
+    release = _from_draft(session, business, running, user) if version is None else _old(session, business, running, version)
+    sending = _queue(session, business, inst, release)
+    begin_operation(session, inst, HOW[inst.status], allowed=set(HOW),
+                    args={"version": release.version, "running": running and running.version})
+    if inst.operation == "provision" and not has_run(session, inst):
+        inst.bundle_version = settings.bundle_version  # chưa có dữ liệu gì: dùng phần mềm mới nhất
+    audit.record(session, user.email, "business.published", business.id,
+                 {"version": release.version, "seq": sending.seq, "content_hash": release.content_hash,
+                  "again": version is not None})
+    session.commit()
+    start_after_commit(request, inst)
+    return business_out(session, business, settings, user)

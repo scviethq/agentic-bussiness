@@ -6,11 +6,11 @@ from sqlalchemy.orm import Session
 from control.models import Instance, Server
 
 # Thao tác đưa phần mềm và dữ liệu lên server: chỉ được làm ở server đặt tại Việt Nam (K14).
-NEEDS_VIETNAM = {"provision", "resume", "upgrade", "restore"}
+NEEDS_VIETNAM = {"provision", "resume", "upgrade", "restore", "release"}
 STATUS_DURING = {"provision": "provisioning", "resume": "provisioning", "upgrade": "upgrading"}
 
 VERBS = {"provision": "tạo", "pause": "tạm dừng", "resume": "chạy lại", "upgrade": "nâng cấp",
-         "restore": "khôi phục", "remove": "gỡ", "purge": "xóa hẳn"}
+         "restore": "khôi phục", "remove": "gỡ", "purge": "xóa hẳn", "release": "phát hành"}
 STATUS_WORDS = {"draft": "là bản nháp", "provisioning": "được tạo", "running": "chạy", "upgrading": "được nâng cấp",
                 "paused": "tạm dừng", "removed": "ở trạng thái đã gỡ", "error": "bị lỗi"}
 

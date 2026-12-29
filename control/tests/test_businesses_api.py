@@ -11,7 +11,7 @@ def test_create_business_with_vietnamese_name(client):  # Điểm soát 1
     assert r.status_code == 201 and r.json()["instance"]["status"] == "draft"
     assert r.json() == {
         "slug": "duc-anh", "name": "Công ty Đức Anh", "business_types": ["wholesale"],
-        "modules": ["sales", "inventory"], "can_purge": True, "release_version": 0,
+        "modules": ["sales", "inventory"], "can_purge": True, "release_version": 0, "running_version": None,
         "instance": {"status": "draft", "status_reason": None, "url": None, "operation": None, "server": "local",
                      "bundle_version": "0.1.0", "latest_version": "0.1.0", "upgrade_available": False,
                      "removed_at": None,

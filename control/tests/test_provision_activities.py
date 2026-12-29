@@ -69,6 +69,7 @@ class FakeInstanceHttp:
         self.instance_id = instance_id
         self.readable = ["1.2", "1.3"]
         self.release_status = 200
+        self.detail: str | dict = "bị từ chối"
         self.bundle_version = "0.1.0"
         self.database_known = True
         self.engine: str | None = None  # bản 0.3.0 trở về trước không có trường này
@@ -86,7 +87,7 @@ class FakeInstanceHttp:
             body = json.loads(request.content)
             self.received.append(body)
             if self.release_status != 200:
-                return httpx.Response(self.release_status, json={"detail": "bị từ chối"})
+                return httpx.Response(self.release_status, json={"detail": self.detail})
             return httpx.Response(200, json={"version": body["payload"]["version"]})
         return httpx.Response(404)
 
@@ -419,3 +420,36 @@ def test_missing_token_is_a_clear_error(session_factory, settings, on_coolify, m
     acts = ProvisionActivities(session_factory, lambda server: make_driver(server, settings), settings)
     with pytest.raises(ApplicationError, match="COOLIFY_TOKEN_VN_1"):
         ActivityEnvironment().run(acts.create_instance, on_coolify)
+
+
+def test_rejected_release_is_never_resent(acts, published, remote, session):  # Điểm soát 5
+    """Bản chạy từ chối bản 2: các lần Chạy lại, Khôi phục sau đó gửi lại bản 1."""
+    acts.reserve_endpoint(published)
+    acts.push_release(published)
+    session.execute(sa.text("INSERT INTO design.deployment (id, instance_id, release_id, seq, payload) SELECT gen_random_uuid(), "
+                            "instance_id, release_id, 2, payload || '{\"seq\": 2, \"version\": 2}' FROM design.deployment"))
+    session.commit()
+    remote.release_status = 422
+    with pytest.raises(ApplicationError, match="từ chối"):
+        acts.push_release(published)
+    remote.release_status = 200
+    assert acts.push_release(published) == 1 and remote.received[-1]["payload"]["seq"] == 1
+
+
+def test_only_release_was_rejected(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.release_status = 422
+    with pytest.raises(ApplicationError, match="từ chối"):
+        acts.push_release(published)
+    with pytest.raises(ApplicationError, match="sửa bản thiết kế rồi phát hành lại") as e:
+        acts.push_release(published)
+    assert e.value.non_retryable
+
+
+def test_refusal_reads_as_vietnamese(acts, published, remote):
+    acts.reserve_endpoint(published)
+    remote.release_status = 422
+    remote.detail = {"message": "Bản thiết kế có 5 lỗi", "findings": [{"code": "K16", "message": f"lỗi {i}"} for i in range(5)]}
+    with pytest.raises(ApplicationError) as e:
+        acts.push_release(published)
+    assert e.value.message == "Bản chạy từ chối: Bản thiết kế có 5 lỗi (K16 lỗi 0; K16 lỗi 1; K16 lỗi 2; …)"

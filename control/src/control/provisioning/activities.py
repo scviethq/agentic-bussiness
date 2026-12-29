@@ -42,6 +42,19 @@ def driver_errors():
         raise ApplicationError(e.reason, type=type(e).__name__) from e
 
 
+def _said(r: httpx.Response) -> str:
+    """Câu trả lời của bản chạy, viết cho người đọc."""
+    try:
+        detail = r.json()["detail"]
+    except (ValueError, KeyError, TypeError):
+        return f"mã {r.status_code}"
+    if not isinstance(detail, dict):
+        return str(detail)[:400]
+    found = [f"{f['code']} {f['message']}" for f in detail.get("findings", [])]
+    more = f" ({'; '.join(found[:3])}{'; …' if len(found) > 3 else ''})" if found else ""
+    return f"{detail.get('message', '')}{more}"[:400]
+
+
 class ProvisionActivities:
     def __init__(self, session_factory: sessionmaker[Session], driver_for: Callable[[Server], DeployDriver], settings: Settings,
                  http: httpx.Client | None = None):
@@ -178,10 +191,12 @@ class ProvisionActivities:
 
     @staticmethod
     def _last_deployment(session: Session, inst: Instance, *, lock: bool = False) -> Deployment:
-        query = sa.select(Deployment).where(Deployment.instance_id == inst.id).order_by(Deployment.seq.desc()).limit(1)
+        """Lần gửi mới nhất mà bản chạy chưa từ chối. Gửi lại bản đã bị từ chối thì chỉ bị từ chối lần nữa."""
+        rejected = sa.func.coalesce(Deployment.result, "").startswith("rejected")
+        query = sa.select(Deployment).where(Deployment.instance_id == inst.id, ~rejected).order_by(Deployment.seq.desc()).limit(1)
         dep = session.scalars(query.with_for_update() if lock else query).one_or_none()
         if dep is None:
-            raise ApplicationError("Chưa có lần gửi nào cho bản chạy này", non_retryable=True)
+            raise ApplicationError("Bản chạy chưa nhận bản phát hành nào. Hãy sửa bản thiết kế rồi phát hành lại", non_retryable=True)
         return dep
 
     @activity.defn
@@ -255,8 +270,7 @@ class ProvisionActivities:
                 if not (dep.result or "").startswith("accepted"):
                     dep.result = f"rejected {r.status_code}: {r.text[:400]}"
                 s.commit()
-                raise ApplicationError(f"Bản chạy từ chối bản phát hành ({r.status_code}): {r.text[:400]}",
-                                       non_retryable=True)
+                raise ApplicationError(f"Bản chạy từ chối: {_said(r)}", non_retryable=True)
             r.raise_for_status()
             version = r.json()["version"]
             dep.result = f"accepted v{version}"

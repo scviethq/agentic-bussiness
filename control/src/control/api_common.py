@@ -38,7 +38,8 @@ class BusinessOut(BaseModel):
     name: str
     business_types: list[str]
     modules: list[str]
-    release_version: int
+    release_version: int  # bản mới nhất đã phát hành
+    running_version: int | None  # bản mà bản chạy đã nhận gần nhất
     can_purge: bool
     instance: InstanceOut
 
@@ -56,6 +57,12 @@ def live_instance(session: Session, business: Business) -> Instance:
     ).one()
 
 
+def has_run(session: Session, inst: Instance) -> bool:
+    """Bản chạy đã từng nhận một bản phát hành."""
+    return session.scalar(sa.select(sa.exists().where(Deployment.instance_id == inst.id,
+                                                      Deployment.result.startswith("accepted"))))
+
+
 def running_release(session: Session, inst: Instance) -> Release | None:
     """Bản phát hành mà bản chạy đã nhận gần nhất."""
     return session.scalars(
@@ -68,12 +75,14 @@ def running_release(session: Session, inst: Instance) -> Release | None:
 def business_out(session: Session, business: Business, settings: Settings, user: User) -> BusinessOut:
     draft = session.get(Draft, business.id)
     inst = live_instance(session, business)
+    running = running_release(session, inst)
     return BusinessOut(
         slug=business.slug,
         name=business.name,
         business_types=draft.doc["business"]["business_types"],
         modules=[mi["type"] for mi in draft.doc["module_instances"].values()],
         release_version=business.release_version,
+        running_version=running and running.version,
         can_purge=user.is_admin,
         instance=InstanceOut(
             status=inst.status, status_reason=inst.status_reason, url=inst.url, operation=inst.operation,
