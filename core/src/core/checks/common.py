@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from ..catalog import Catalog
+from ..rules import OPS  # noqa: F401  structure và samples dùng
 
 as_list = lambda x: x if isinstance(x, list) else [x]
 POOLS = {"ou": "org_units", "sys": "systems", "mi": "module_instances", "role": "roles", "rule": "rules",
@@ -14,8 +15,6 @@ FREE_TEXT = {"label", "name", "title", "performed_by", "text", "message", "descr
 PII = {"số điện thoại": r"(?<!\d)(?:0|\+?84)[ .-]?[35789](?:[ .-]?\d){8}(?!\d)", "số CCCD": r"(?<!\d)0\d{11}(?!\d)",
        "email": r"[\w.+-]+@[\w-]+\.[\w.]+"}
 DEAD_EDGES = {"expired", "blocked"}  # đi theo các nhánh này thì bước vừa rồi không trả dữ liệu
-OPS = {"eq": lambda a, b: a == b, "ne": lambda a, b: a != b, "gt": lambda a, b: a > b, "gte": lambda a, b: a >= b,
-       "lt": lambda a, b: a < b, "lte": lambda a, b: a <= b, "in": lambda a, b: a in b}
 
 
 def strings(node, path=()):

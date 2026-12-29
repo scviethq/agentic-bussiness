@@ -431,6 +431,11 @@
       "name": "Tool hoàn tác cần thứ mà bước không có",
       "expect": "K03",
       "set": [[["workflows", "wf_quick_order", "steps", "reserve", "undo"], "crm.move_visit"]]
+    },
+    {
+      "name": "Giờ làm việc kết thúc trước giờ bắt đầu",
+      "expect": "K05",
+      "set": [[["business", "working_time", "end"], "07:00"]]
     }
   ]
 }

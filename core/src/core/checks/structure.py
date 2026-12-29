@@ -75,6 +75,9 @@ def organization(ck: Checker) -> None:
         a, b = (minutes(PARAMS[c[k]]["default"]) for k in ("left", "right"))
         if type(a) is not type(b) and not (isinstance(a, (int, float)) and isinstance(b, (int, float))) or not OPS[c["op"]](a, b):
             add("K01", f"{cid}: giá trị mặc định đã vi phạm: {c['message']}")
+    hours = doc["business"].get("working_time")
+    if hours and hours["end"] <= hours["start"]:
+        add("K05", "business.working_time: giờ kết thúc phải sau giờ bắt đầu")
     if "working_time" not in doc["business"]:
         for path, s in strings({k: doc.get(k, {}) for k in ("workflows", "rules", "params")}):
             if re.fullmatch(r"[0-9]+w[hd]", s):
