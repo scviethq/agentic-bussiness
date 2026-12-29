@@ -393,7 +393,7 @@ Spec đòi làm việc này trước khi viết driver. Kết quả là một b�
 **Files:**
 - Create: `docs/van-hanh/coolify.md`, `control/tests/fixtures/coolify/*.json` (câu trả lời thật, đã bỏ token, IP và tên miền)
 
-- [ ] **Bước 1: Đẩy image.** `bundle/build.sh 0.2.0 --prefix <kho> --push --platform linux/amd64`. Trên server, `docker pull` được.
+- [x] **Bước 1: Đẩy image.** `bundle/build.sh 0.2.0 --prefix <kho> --push --platform linux/amd64`. Trên server, `docker pull` được.
 - [x] **Bước 2: Thử bằng `curl`, ghi câu trả lời thật.** Mỗi dòng ghi "đúng" hoặc "sai, thực tế là…":
 
 | # | Cần biết |
@@ -452,8 +452,8 @@ def test_wrong_coolify_version_refused(): ...                     # khác 4.7.13
 - Create: `tests/e2e/test_coolify.py` (marker mới `coolify`, mặc định bỏ qua, đọc `COOLIFY_TEST_*`)
 - Modify: `control/tests/driver_contract.py` nếu cần tách phần `psql`, `docs/van-hanh/coolify.md`, `pyproject.toml`
 
-- [ ] **Bước 1: Chạy `driver_contract.py` với `CoolifyDriver`.** Mọi test đạt, không bỏ qua test nào. Phần đọc CSDL dùng chính cách chạy lệnh trong container của driver. Tên dự án thử bắt đầu bằng `biz-e2e-`; dọn cả lúc bắt đầu và kết thúc, chỉ đụng tên có tiền tố đó.
-- [ ] **Bước 2: Chạy bảng "Kiểm tra" của spec trên server.** Hai business; A không nối được db của B; tắt trung tâm cả hai vẫn mở; nâng cấp A bằng `next-broken` thì A lùi và B không gián đoạn; khôi phục A.
+- [x] **Bước 1: Chạy `driver_contract.py` với `CoolifyDriver`.** Mọi test đạt, không bỏ qua test nào. Phần đọc CSDL dùng chính cách chạy lệnh trong container của driver. Tên dự án thử bắt đầu bằng `biz-e2e-`; dọn cả lúc bắt đầu và kết thúc, chỉ đụng tên có tiền tố đó.
+- [x] **Bước 2: Chạy bảng "Kiểm tra" của spec trên server.** Hai business; A không nối được db của B; tắt trung tâm cả hai vẫn mở; nâng cấp A bằng `next-broken` thì A lùi và B không gián đoạn; khôi phục A.
 - [x] **Bước 3: Viết `coolify.md`.** Chuẩn bị server, thêm server bằng `control.servers add`, đặt token, đẩy image, nâng cấp cả nhóm, xem log, giới hạn cấp chứng chỉ của Let's Encrypt. Mọi lệnh đã chạy thật. Kèm số RAM đo trên server.
 - [x] **Bước 4: Chạy toàn bộ test. Commit.** `test: driver contract on a real Coolify server`
 

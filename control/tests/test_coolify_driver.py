@@ -42,6 +42,8 @@ class FakeCoolify:
         self.lose_next_create = False
         self.serve_results = True
         self.boot_seconds = 20
+        self.word_when_up, self.word_lag, self.https_from = "running:unknown", 0, 0.0
+        self.broken: set[str] = set()  # lên được container nhưng api không chạy
         self.busy_until, self.retry_after, self.refused = 0.0, "50", 0
 
     # ---- thời gian ----
@@ -146,7 +148,9 @@ class FakeCoolify:
                 return  # kéo image hỏng: không đổi gì, và API không cho biết
             self.on_server.add(version)
         s["status"], s["live"] = "starting:unhealthy", None
-        self.after(self.boot_seconds, lambda: s.update(status="running:unknown", live=env))
+        self.after(self.boot_seconds, lambda: s.update(status=self.word_when_up, live=None if version in self.broken else env))
+        if version not in self.broken:
+            self.after(self.boot_seconds + self.word_lag, lambda: s.update(status="running:unknown"))
 
     def execute(self, s) -> None:
         run = {"status": "skipped", "finished_at": "2026-12-28T05:53:26.000000Z"}
@@ -161,6 +165,8 @@ class FakeCoolify:
 
     def instance(self, url: httpx.URL) -> httpx.Response:
         s = next((s for s in self.services.values() if s["description"] == url.host), None)
+        if self.now < self.https_from:
+            raise httpx.ConnectError("certificate verify failed: self-signed certificate")
         if s is None or s["live"] is None:
             return httpx.Response(502, text="Bad Gateway")
         if url.path == "/":
@@ -278,6 +284,28 @@ def test_too_many_calls_for_too_long_is_an_error(driver, coolify):
     with pytest.raises(DriverError, match="429"):
         driver.stop(PROJECT)
     assert coolify.now <= 200
+
+
+def test_a_site_that_answers_is_not_failed_by_a_stale_status(driver, coolify):
+    """Đo trên tino2: trang trả lời sau 27 giây, Coolify còn báo degraded thêm gần 40 giây nữa."""
+    coolify.word_when_up, coolify.word_lag = "degraded:unhealthy", 75
+    driver.create(SPEC)
+    assert driver.status(PROJECT) == "running"
+
+
+def test_a_new_address_may_wait_for_its_certificate(driver, coolify):
+    coolify.https_from = 100
+    driver.create(SPEC)
+    assert driver.status(PROJECT) == "running"
+
+
+def test_a_broken_upgrade_is_still_noticed_within_about_a_minute(driver, coolify):
+    """Khách đang dùng: báo hỏng muộn thì lùi bản muộn."""
+    driver.create(SPEC)
+    begin, coolify.word_when_up, coolify.broken = coolify.now, "degraded:unhealthy", {"0.3.0"}
+    with pytest.raises(DriverError):
+        driver.create(replace(SPEC, bundle_version="0.3.0"))
+    assert coolify.now - begin < coolify.boot_seconds + 75
 
 
 def test_never_ready_ends_in_error(driver, coolify):

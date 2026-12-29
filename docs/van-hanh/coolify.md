@@ -34,7 +34,7 @@ ssh -N -L 8000:127.0.0.1:8000 <server>
 
 Để cửa sổ đó mở, vào http://localhost:8000 rồi làm lần lượt:
 
-1. Tạo tài khoản quản trị. Ai vào trang này đầu tiên sẽ là quản trị, nên làm ngay sau khi cài. Coolify chỉ cho tạo trong 10 phút sau khi khởi động; quá giờ thì chạy `docker restart coolify` trên server rồi vào lại.
+1. Tạo tài khoản quản trị, rồi bấm **Skip setup** ở màn hình chào. Đừng chọn "This machine": lựa chọn đó đổi proxy từ None sang Traefik của Coolify. Ai vào trang này đầu tiên sẽ là quản trị, nên làm ngay sau khi cài. Coolify chỉ cho tạo trong 10 phút sau khi khởi động; quá giờ thì chạy `docker restart coolify` trên server rồi vào lại.
 2. Settings → Advanced: đặt **API access** thành Enabled.
 3. Projects: tạo một dự án, ví dụ `agentic`. Môi trường `production` có sẵn.
 4. Keys & Tokens → API Tokens: tạo token với đúng bốn quyền `read`, `write`, `deploy`, `delete`. **Không chọn `root` hay `read:sensitive`**: hai quyền này đọc được mật khẩu database của khách.
@@ -119,9 +119,11 @@ Tên container là tên dịch vụ con kèm mã của Coolify, ví dụ `api-w4
 
 Đo ngày 28/12/2026 bằng `docker stats` trên Coolify thử trong máy, ngay sau khi dựng: mỗi bản chạy dùng **110 đến 130 MB**, trong đó api 72 MB, db 29 đến 45 MB, web 9 MB, backup 1 MB. Số này gần bằng lúc chạy không qua Coolify.
 
+Đo ngày 29/12/2026 trên server thật, lúc chạy bộ test: api 72 đến 89 MB, db 17 đến 47 MB, web 10 MB, backup 1 đến 3 MB. Khớp với số đo trong máy.
+
 Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có bản chạy nào.
 
-**Chưa dùng số này để báo giá.** Database còn trống, chưa có khách dùng, và chưa đo trên server thật.
+**Chưa dùng số này để báo giá.** Database còn trống và chưa có khách dùng.
 
 ## Không làm bằng tay trên Coolify
 
@@ -144,7 +146,7 @@ Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có
 
 ## Điều đã kiểm trên Coolify 4.7.13
 
-Kiểm ngày 28/12/2026 trên một Coolify thật dựng trong máy (`dev/coolify-lab`).
+Kiểm ngày 28/12/2026 trên một Coolify thật dựng trong máy (`dev/coolify-lab`), và ngày 29/12/2026 trên server thật dùng chung với các ứng dụng khác.
 
 | # | Điều cần biết | Kết quả |
 |---|---|---|
@@ -162,6 +164,7 @@ Kiểm ngày 28/12/2026 trên một Coolify thật dựng trong máy (`dev/cooli
 | 12 | Gọi quá 200 lần mỗi phút | Trả 429. Phần mềm tự chờ rồi gọi tiếp |
 | 13 | Lệnh trong `scheduled-tasks` dài quá 255 ký tự | Trả 500, không nói lý do. Phần mềm chặn trước khi gửi |
 | 14 | Trạng thái dịch vụ | **Có thể cũ tới một phút.** Coolify từng báo "đã dừng" khi trang vẫn mở được. Phần mềm kiểm thêm bằng cách mở chính trang đó |
+| 15 | Chứng chỉ cho tên miền con mới | Có sau khoảng 20 đến 30 giây. Trong lúc đó trang chưa mở được. Coolify có lúc còn báo `degraded` gần 40 giây sau khi trang đã chạy, nên phần mềm chờ tới 150 giây trước khi kết luận một bản mới bị hỏng |
 
 Vì dòng 9, kết quả lệnh được ghi vào một file tên ngẫu nhiên 64 ký tự, đọc qua `https://<bản chạy>/internal/results/<tên>`. File chỉ có tên và dung lượng bản sao lưu hoặc mã lỗi, không có dữ liệu khách. File cũ hơn một giờ bị xóa ở lần chạy lệnh kế tiếp.
 

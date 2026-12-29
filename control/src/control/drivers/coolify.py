@@ -30,6 +30,9 @@ OUTAGE_SECONDS = 120  # đường tới Coolify đứt, hoặc Coolify đang kh�
 STALE_SECONDS = 90  # Coolify cập nhật trạng thái mỗi 60 giây
 DEPLOY_SECONDS = 9 * 60  # cho cả create; activity có 15 phút, vì lần gọi API cuối còn có thể phải chờ
 SETTLED_SECONDS = 60  # Coolify không còn khởi động mà bản mới vẫn chưa trả lời lâu chừng này thì coi là hỏng
+# Lâu hơn, khi trang đã trả lời mà Coolify còn báo trạng thái cũ (đo được 50 giây), hoặc khi chưa có ai đang dùng: địa
+# chỉ mới còn phải chờ chứng chỉ. Khách đang dùng mà bản mới hỏng thì vẫn 60 giây, để lùi bản sớm.
+PATIENT_SECONDS = 150
 STOP_SECONDS = 5 * 60
 COMMAND_SECONDS = 25 * 60  # activity sao lưu và khôi phục có 30 phút
 COMMAND_CHARS = 255  # dài hơn thì Coolify trả 500 mà không nói vì sao
@@ -201,19 +204,20 @@ class CoolifyDriver:
 
     def _wait_deployed(self, uuid: str, spec: InstanceSpec, host: str, deploy_id: str, before: dict, seconds: float,
                        beat: Beat) -> None:
-        busy_until = self.clock() + SETTLED_SECONDS
+        settled = self.clock()
         gave_up = False
 
         def done() -> bool:
-            nonlocal busy_until, gave_up
+            nonlocal settled, gave_up
             word = self._word(uuid, beat)
             if word.startswith("starting"):
-                busy_until = self.clock() + SETTLED_SECONDS
+                settled = self.clock()
                 return False
             beat()
-            if _status(word) == "running" and self._health(host).get("deploy_id") == deploy_id:
+            answers = self._health(host).get("deploy_id") == deploy_id
+            if answers and _status(word) == "running":
                 return True
-            gave_up = self.clock() >= busy_until
+            gave_up = self.clock() >= settled + (PATIENT_SECONDS if answers or not before else SETTLED_SECONDS)
             return gave_up
 
         finished = self._wait(done, seconds, beat)

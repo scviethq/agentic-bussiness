@@ -136,12 +136,15 @@ class Watch(threading.Thread):
         self.url, self.stop, self.failures, self.count = url, threading.Event(), [], 0
 
     def run(self):
-        while not self.stop.wait(0.5):
-            self.count += 1
-            try:
-                httpx.get(f"{self.url}/api/health", timeout=5).raise_for_status()
-            except httpx.HTTPError as e:
-                self.failures.append((time.time(), repr(e)))
+        # Thử nối lại: mạng từ máy chạy test tới server có lúc rớt. Bản chạy ngừng thì Traefik vẫn nhận kết nối rồi trả
+        # lỗi, nên gián đoạn thật vẫn bị ghi lại.
+        with httpx.Client(transport=httpx.HTTPTransport(retries=3), timeout=5) as http:
+            while not self.stop.wait(0.5):
+                self.count += 1
+                try:
+                    http.get(f"{self.url}/api/health", headers={"Connection": "close"}).raise_for_status()
+                except httpx.HTTPError as e:
+                    self.failures.append((time.time(), repr(e)))
 
 
 @pytest.mark.xdist_group("coolify-scenario")
