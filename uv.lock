@@ -4,13 +4,30 @@ requires-python = "==3.12.*"
 
 [manifest]
 members = [
+    "agentic-adapters",
     "agentic-business",
     "agentic-core",
     "agentic-engine",
+    "agentic-modules",
     "blueprint",
     "control",
     "instance-api",
     "release-signing",
+]
+
+[[package]]
+name = "agentic-adapters"
+version = "0.1.0"
+source = { editable = "adapters" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "sqlalchemy", specifier = ">=2.0" },
 ]
 
 [[package]]
@@ -20,8 +37,10 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "agentic-adapters" },
     { name = "agentic-core" },
     { name = "agentic-engine" },
+    { name = "agentic-modules" },
     { name = "blueprint" },
     { name = "control" },
     { name = "httpx" },
@@ -37,8 +56,10 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "agentic-adapters", editable = "adapters" },
     { name = "agentic-core", editable = "core" },
     { name = "agentic-engine", editable = "services/engine" },
+    { name = "agentic-modules", editable = "modules" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "control", editable = "control" },
     { name = "httpx", specifier = ">=0.27" },
@@ -70,7 +91,9 @@ name = "agentic-engine"
 version = "0.1.0"
 source = { editable = "services/engine" }
 dependencies = [
+    { name = "agentic-adapters" },
     { name = "agentic-core" },
+    { name = "agentic-modules" },
     { name = "blueprint" },
     { name = "psycopg", extra = ["binary"] },
     { name = "sqlalchemy" },
@@ -79,12 +102,19 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agentic-adapters", editable = "adapters" },
     { name = "agentic-core", editable = "core" },
+    { name = "agentic-modules", editable = "modules" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "temporalio", specifier = ">=1.38" },
 ]
+
+[[package]]
+name = "agentic-modules"
+version = "0.1.0"
+source = { editable = "modules" }
 
 [[package]]
 name = "alembic"

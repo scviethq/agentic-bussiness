@@ -4,7 +4,9 @@ from pathlib import Path
 
 # Nạp trước gói trùng tên với thư mục chứa nó. Pytest đặt tên file test theo đường dẫn (`core.tests.test_checks`)
 # và tự tạo một gói rỗng tên `core` nếu gói thật chưa được nạp; khi đó `import core.checks` trong test sẽ hỏng.
+import adapters  # noqa: F401
 import core  # noqa: F401
+import modules  # noqa: F401
 import pytest
 
 REPO = Path(__file__).resolve().parent

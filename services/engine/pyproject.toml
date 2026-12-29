@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Bộ máy chạy luồng của một bản chạy: cổng tool, việc giao cho người, luồng Temporal"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "agentic-adapters",
     "agentic-core",
+    "agentic-modules",
     "blueprint",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.2",
@@ -12,6 +14,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+agentic-adapters = { workspace = true }
+agentic-modules = { workspace = true }
 agentic-core = { workspace = true }
 blueprint = { workspace = true }
 
