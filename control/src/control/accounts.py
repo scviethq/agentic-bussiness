@@ -14,10 +14,16 @@ from control.models import LoginSession, PasswordLink, User
 
 MIN_PASSWORD, MAX_PASSWORD = 12, 200
 N, R, P = 2**15, 8, 3  # khoảng 0,3 giây và 32 MB trên server
-_HASHING = threading.BoundedSemaphore(4)  # nhiều người thử cùng lúc thì xếp hàng, không ăn hết bộ nhớ
+# api có khoảng 40 luồng dùng chung cho mọi trang. Người lạ gửi dồn dập lệnh đăng nhập chỉ được giữ 8 luồng trong đó, 2 cái
+# đang băm và 6 cái chờ; còn lại được bảo đợi ngay. Nhờ vậy trang của người khác không chậm theo và bộ nhớ không cạn.
+_ROOM, _HASHING = threading.BoundedSemaphore(8), threading.BoundedSemaphore(2)
 IDLE, LIFETIME = timedelta(hours=12), timedelta(days=7)
 SEEN_EVERY = timedelta(minutes=1)
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
+
+
+class Busy(Exception):
+    """Đang có quá nhiều mật khẩu chờ băm. Chưa kiểm gì cả."""
 
 
 def clean_email(raw: str) -> str:
@@ -47,8 +53,13 @@ def check_password_rules(password: str, email: str) -> None:
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
     data = _normal(password).encode("utf-8", "surrogatepass")
-    with _HASHING:
-        return hashlib.scrypt(data, salt=salt, n=n, r=r, p=p, maxmem=2**26)
+    if not _ROOM.acquire(blocking=False):
+        raise Busy
+    try:
+        with _HASHING:
+            return hashlib.scrypt(data, salt=salt, n=n, r=r, p=p, maxmem=2**26)
+    finally:
+        _ROOM.release()
 
 
 def hash_password(password: str) -> str:
@@ -96,11 +107,13 @@ def redeem_link(session: Session, token: str, password: str, now: datetime | Non
     Mật khẩu không đạt thì raise ValueError và đường dẫn vẫn dùng được.
     """
     now = now or datetime.now(UTC)
-    link = session.get(PasswordLink, _hash_token(token), with_for_update=True, populate_existing=True)
-    if link is None or link.used_at is not None or link.expires_at <= now:
+    link = session.get(PasswordLink, _hash_token(token))
+    if link is None:
         return None
-    user = session.get(User, link.user_id)
-    if not user.active:
+    # Khóa người trước, đường dẫn sau, cùng thứ tự với lock_out: ngược nhau thì hai lệnh cùng lúc chặn nhau và một lệnh hỏng.
+    user = session.get(User, link.user_id, with_for_update=True, populate_existing=True)
+    link = session.get(PasswordLink, link.token_hash, with_for_update=True, populate_existing=True)
+    if link is None or link.used_at is not None or link.expires_at <= now or not user.active:
         return None
     check_password_rules(password, user.email)
     user.password_hash, link.used_at = hash_password(password), now
@@ -132,8 +145,10 @@ def session_user(session: Session, token: str, now: datetime | None = None) -> U
     if now - login.last_seen_at >= IDLE or now - login.created_at >= LIFETIME:
         return None
     if now - login.last_seen_at >= SEEN_EVERY:
-        login.last_seen_at = now
-        session.flush()
+        seen = session.execute(sa.update(LoginSession).where(LoginSession.token_hash == login.token_hash)
+                               .values(last_seen_at=now))
+        if seen.rowcount == 0:  # vừa bị đóng, ví dụ tài khoản vừa bị khóa
+            return None
     return user
 
 

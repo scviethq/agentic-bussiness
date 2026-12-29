@@ -158,7 +158,8 @@ class MemberOut(BaseModel):
 
 
 class MembersIn(BaseModel):
-    emails: list[str] = Field(max_length=200)
+    add: list[str] = Field(default=[], max_length=200)
+    remove: list[str] = Field(default=[], max_length=200)
 
 
 def _members(session: Session, business: Business) -> list[User]:
@@ -171,22 +172,25 @@ def get_members(slug: str, session: SessionDep, user: CurrentUser) -> list[Membe
     return [MemberOut(email=u.email, name=u.name) for u in _members(session, load_business(session, slug, user))]
 
 
-@router.put("/businesses/{slug}/members")
-def set_members(slug: str, body: MembersIn, session: SessionDep, user: CurrentUser) -> list[MemberOut]:
-    """Nhận cả danh sách mới. Người mới được đủ ba quyền; người đang có giữ nguyên quyền của mình."""
+@router.patch("/businesses/{slug}/members")
+def change_members(slug: str, body: MembersIn, session: SessionDep, user: CurrentUser) -> list[MemberOut]:
+    """Chỉ nhận phần thay đổi, không nhận cả danh sách: danh sách trên một trang mở từ trước có thể đã cũ, ghi đè bằng nó
+    là cho người vừa bị bỏ vào lại. Người mới được đủ ba quyền; người đang có giữ nguyên quyền của mình.
+    """
+    # Khóa trước rồi mới kiểm quyền: trong lúc chờ, chính người gọi có thể vừa bị bỏ ra.
+    session.execute(sa.select(Business.id).where(Business.slug == slug).with_for_update())
     business = load_business(session, slug, user, "operate")
     try:
-        wanted = {accounts.clean_email(e) for e in body.emails}
+        add, remove = ({accounts.clean_email(e) for e in emails} for emails in (body.add, body.remove))
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    if not wanted:
-        raise HTTPException(422, "Phải còn ít nhất một người tham gia")
-    session.refresh(business, with_for_update=True)  # hai người cùng sửa thì lần lượt
-    found = {u.email: u for u in session.scalars(sa.select(User).where(User.email.in_(wanted)))}
-    if unknown := sorted(wanted - set(found)):
+    found = {u.email: u for u in session.scalars(sa.select(User).where(User.email.in_(add)))}
+    if unknown := sorted(add - set(found)):
         raise HTTPException(422, f"Chưa có tài khoản: {', '.join(unknown)}")
     before = {u.email: u for u in _members(session, business)}
-    added, removed = sorted(wanted - set(before)), sorted(set(before) - wanted)
+    added, removed = sorted(add - set(before)), sorted((remove - add) & set(before))
+    if len(before) + len(added) == len(removed):
+        raise HTTPException(422, "Phải còn ít nhất một người tham gia")
     if added or removed:
         session.execute(sa.delete(BusinessMember).where(
             BusinessMember.business_id == business.id, BusinessMember.user_id.in_([before[e].id for e in removed])))
@@ -262,6 +266,11 @@ def invalid_input(request: Request, exc: RequestValidationError) -> JSONResponse
     return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]}, 422)
 
 
+def busy(request: Request, exc: accounts.Busy) -> JSONResponse:
+    return JSONResponse({"detail": "Đang có quá nhiều người đăng nhập cùng lúc, hãy thử lại sau vài giây"}, 503,
+                        headers={"Retry-After": "5"})
+
+
 LifespanHook = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 
 
@@ -286,6 +295,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
 
     app = FastAPI(title="Control plane", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_exception_handler(RequestValidationError, invalid_input)
+    app.add_exception_handler(accounts.Busy, busy)
     app.include_router(auth_api.router)
     app.include_router(router)
     app.include_router(lifecycle_api.router)

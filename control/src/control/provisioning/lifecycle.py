@@ -33,6 +33,7 @@ async def status_after_failure(instance_id: str) -> str:
     try:
         await workflow.execute_activity_method(
             ProvisionActivities.check_running, instance_id,
+            start_to_close_timeout=timedelta(seconds=30),
             schedule_to_close_timeout=timedelta(seconds=90),  # trạng thái từ Coolify có thể cũ tới một phút
             retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_interval=timedelta(seconds=10)))
     except ActivityError:
@@ -128,7 +129,7 @@ async def bring_up(instance_id: str, version: str, *, rolled_back: bool = False)
     await create(instance_id, version, give_up_early=not rolled_back)
     await workflow.execute_activity_method(
         ProvisionActivities.wait_version, args=[instance_id, version, rolled_back],
-        schedule_to_close_timeout=timedelta(minutes=5),
+        start_to_close_timeout=timedelta(seconds=30), schedule_to_close_timeout=timedelta(minutes=5),
         retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_interval=timedelta(seconds=10)))
 
 

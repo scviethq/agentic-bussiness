@@ -10,7 +10,8 @@ _ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
 def make_engine(database_url: str) -> sa.Engine:
-    return sa.create_engine(database_url, pool_pre_ping=True)
+    # Lỗi của SQLAlchemy in kèm giá trị của câu lệnh, trong đó có mật khẩu đã băm; lỗi thì đi vào log.
+    return sa.create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 
 
 def make_session_factory(engine: sa.Engine) -> sessionmaker[Session]:

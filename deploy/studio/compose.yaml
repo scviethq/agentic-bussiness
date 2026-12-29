@@ -57,6 +57,8 @@ services:
       timeout: 3s
       retries: 20
     mem_limit: 384m
+    # Server còn chạy ứng dụng khác: có bị dò mật khẩu thì cũng chỉ dùng tối đa ba nhân.
+    cpus: 3
 
   studio-worker:
     <<: *common

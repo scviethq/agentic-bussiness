@@ -60,7 +60,7 @@ async def create(instance_id: str, bundle_version: str | None = None, *, give_up
 async def wait_and_push(instance_id: str) -> None:
     await workflow.execute_activity_method(
         ProvisionActivities.wait_healthy, instance_id,
-        schedule_to_close_timeout=timedelta(minutes=5),
+        start_to_close_timeout=timedelta(seconds=30), schedule_to_close_timeout=timedelta(minutes=5),
         retry_policy=RetryPolicy(initial_interval=timedelta(seconds=2), maximum_interval=timedelta(seconds=10)),
     )
     await workflow.execute_activity_method(ProvisionActivities.push_release, instance_id, **SHORT)

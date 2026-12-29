@@ -15,7 +15,7 @@ from control.provisioning.lifecycle import (
     UpgradeFleet,
     UpgradeInstance,
 )
-from control.provisioning.workflow import TASK_QUEUE
+from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 from control.worker import serve
 
 from .workflow_fakes import Fakes
@@ -272,3 +272,22 @@ async def test_list_backups(env):
     assert await list_backups(env) == {"backups": [{"name": "20261227T100000Z.sql.gz", "size": 5}], "problem": None}
     assert await list_backups(env, fail={"list": broken("không có container")}) == {
         "backups": [], "problem": "không có container"}
+
+
+@pytest.mark.parametrize("workflow, operation, step, extra", [
+    (ProvisionInstance, "provision", "wait_healthy", {}),
+    (UpgradeInstance, "upgrade", "wait_version", {"args": {"target": "new"}}),
+    (PauseInstance, "pause", "check_running", {"fail": {"stop": broken()}}),
+])
+async def test_waiting_steps_are_retried_when_the_worker_dies(env, workflow, operation, step, extra):
+    """Các bước này không có heartbeat. Không giới hạn từng lần thử thì worker chết là chờ hết cả thời hạn rồi báo hỏng."""
+    async with serve(env.client, [workflow], Fakes(**extra).all()):
+        handle = await env.client.start_workflow(workflow.run, args=["inst-1", operation], id=f"op-{uuid.uuid4()}",
+                                                 task_queue=TASK_QUEUE)
+        await handle.result()
+    events = (await handle.fetch_history()).events
+    waits = [e.activity_task_scheduled_event_attributes for e in events
+             if e.activity_task_scheduled_event_attributes.activity_type.name == step]
+    assert waits
+    for w in waits:
+        assert w.start_to_close_timeout.ToTimedelta() * 2 <= w.schedule_to_close_timeout.ToTimedelta()

@@ -8,10 +8,10 @@ const L = { email: "lan@example.vn", name: "Lan" };
 const M = { email: "minh@example.vn", name: "Minh" };
 
 function open(members: unknown[], put: Partial<Route> = {}) {
-  const mock = mockFetch([{ path: PATH, body: members }, { method: "PUT", path: PATH, ...put }]);
+  const mock = mockFetch([{ path: PATH, body: members }, { method: "PATCH", path: PATH, ...put }]);
   const onLeft = vi.fn();
   render(<Members slug="duc-anh" me={LAN} onLeft={onLeft} />);
-  return { ...mock, onLeft, user: userEvent.setup(), sent: () => mock.calls.find((c) => c.method === "PUT")?.body };
+  return { ...mock, onLeft, user: userEvent.setup(), sent: () => mock.calls.find((c) => c.method === "PATCH")?.body };
 }
 const item = async (email: string) => within((await screen.findByText(email, { exact: false })).closest("li")!);
 
@@ -20,7 +20,7 @@ test("thêm một người", async () => {
   await screen.findByText("lan@example.vn", { exact: false });
   await user.type(screen.getByLabelText("Email"), "minh@example.vn{Enter}");
   expect(await screen.findByText("minh@example.vn", { exact: false })).toBeInTheDocument();
-  expect(sent()).toEqual({ emails: ["lan@example.vn", "minh@example.vn"] });
+  expect(sent()).toEqual({ add: ["minh@example.vn"] });
   expect(screen.getByLabelText("Email")).toHaveValue("");
 });
 
@@ -35,7 +35,7 @@ test("chưa có tài khoản thì nói rõ và giữ ô email", async () => {
 test("bỏ người khác", async () => {
   const { user, sent, onLeft } = open([L, M], { body: [L] });
   await user.click((await item(M.email)).getByRole("button", { name: "Bỏ" }));
-  expect(sent()).toEqual({ emails: ["lan@example.vn"] });
+  expect(sent()).toEqual({ remove: ["minh@example.vn"] });
   expect(onLeft).not.toHaveBeenCalled();
 });
 
@@ -46,7 +46,7 @@ test("bỏ chính mình thì hỏi lại vì không tự vào lại được", a
   const dialog = within(screen.getByRole("dialog"));
   expect(dialog.getByText(/phải nhờ người khác thêm/)).toBeInTheDocument();
   await user.click(dialog.getByRole("button", { name: "Rời khỏi" }));
-  expect(sent()).toEqual({ emails: ["minh@example.vn"] });
+  expect(sent()).toEqual({ remove: ["lan@example.vn"] });
   await vi.waitFor(() => expect(onLeft).toHaveBeenCalled());
 });
 

@@ -1,4 +1,6 @@
 import concurrent.futures
+import threading
+import time
 import uuid
 
 import pytest
@@ -37,7 +39,7 @@ RIGHTS = {
     ("GET", ONE + "/backups"): ("member", None),
     ("POST", ONE + "/restore"): ("member", NAME | {"backup": "20261229T010203Z.sql.gz"}),
     ("GET", ONE + "/members"): ("member", None),
-    ("PUT", ONE + "/members"): ("member", {"emails": [LAN]}),
+    ("PATCH", ONE + "/members"): ("member", {"add": [LAN]}),
     ("POST", ONE + "/purge"): ("member admin", NAME),
     ("POST", "/api/upgrades"): ("admin", None),
     ("GET", "/api/users"): ("admin", None),
@@ -113,23 +115,23 @@ def test_only_admin_is_offered_purge(client, lan, shop):
 
 
 def test_added_member_can_work_and_removed_member_cannot(lan, minh, shop, starter):
-    r = lan.put(shop + "/members", json={"emails": [LAN, " MINH@example.vn ", MINH]})
+    r = lan.patch(shop + "/members", json={"add": [LAN, " MINH@example.vn ", MINH]})
     assert r.status_code == 200
     assert r.json() == [{"email": LAN, "name": "Lan"}, {"email": MINH, "name": "Minh"}]
     assert minh.get(shop + "/members").json() == r.json()
     assert minh.post(shop + "/publish").status_code == 202 and len(starter.started) == 1
-    assert minh.put(shop + "/members", json={"emails": [LAN]}).status_code == 200  # tự rời đi
+    assert minh.patch(shop + "/members", json={"remove": [MINH]}).status_code == 200  # tự rời đi
     assert minh.get(shop).status_code == 404
 
 
 def test_cannot_remove_everyone(lan, shop):
-    r = lan.put(shop + "/members", json={"emails": []})
+    r = lan.patch(shop + "/members", json={"remove": [LAN]})
     assert r.status_code == 422 and r.json()["detail"] == "Phải còn ít nhất một người tham gia"
     assert len(lan.get(shop + "/members").json()) == 1
 
 
 def test_unknown_member_is_named_and_nothing_changes(lan, minh, shop):
-    r = lan.put(shop + "/members", json={"emails": [MINH, "la@example.vn"]})
+    r = lan.patch(shop + "/members", json={"add": [MINH, "la@example.vn"]})
     assert r.status_code == 422 and "la@example.vn" in r.json()["detail"] and MINH not in r.json()["detail"]
     assert [m["email"] for m in lan.get(shop + "/members").json()] == [LAN]
 
@@ -144,12 +146,37 @@ def test_each_right_opens_only_its_own_work(lan, shop, session, right, allowed):
 
 
 def test_changing_members_keeps_the_rights_others_had(lan, minh, shop, session):
-    lan.put(shop + "/members", json={"emails": [LAN, MINH]})
+    lan.patch(shop + "/members", json={"add": [MINH]})
     session.execute(sa.update(BusinessMember).where(BusinessMember.user_id == user_id(session, MINH))
                     .values(can_publish=False))
     session.commit()
-    lan.put(shop + "/members", json={"emails": [LAN, MINH]})
+    lan.patch(shop + "/members", json={"add": [MINH]})
     assert minh.post(shop + "/publish").status_code == 403
+
+
+def test_old_page_does_not_bring_back_someone_removed(lan, minh, login_as, shop):
+    """Minh mở trang lúc Hoa còn tham gia. Lan bỏ Hoa, rồi Minh thêm Nam từ trang cũ đó."""
+    hoa = login_as("hoa@example.vn")
+    login_as("nam@example.vn")
+    lan.patch(shop + "/members", json={"add": [MINH, "hoa@example.vn"]})
+    lan.patch(shop + "/members", json={"remove": ["hoa@example.vn"]})
+    r = minh.patch(shop + "/members", json={"add": ["nam@example.vn"]})
+    assert [m["email"] for m in r.json()] == [LAN, MINH, "nam@example.vn"]
+    assert hoa.get(shop).status_code == 404
+
+
+def test_member_removed_while_waiting_cannot_add_themselves_back(lan, minh, shop, engine):
+    lan.patch(shop + "/members", json={"add": [MINH]})
+    with concurrent.futures.ThreadPoolExecutor() as pool, engine.connect() as c:
+        t = c.begin()
+        c.execute(sa.text("SELECT 1 FROM registry.business FOR UPDATE"))
+        waiting = pool.submit(lambda: minh.patch(shop + "/members", json={"add": [MINH]}))
+        time.sleep(0.5)
+        c.execute(sa.text('DELETE FROM identity.business_member WHERE user_id = (SELECT id FROM identity."user" WHERE email = :e)'),
+                  {"e": MINH})
+        t.commit()
+        assert waiting.result().status_code == 404
+    assert minh.get(shop).status_code == 404
 
 
 # ---- tài khoản ----
@@ -213,14 +240,34 @@ def test_two_admins_cannot_lock_each_other_out(client, login_as, session):
     assert session.scalar(sa.select(sa.func.count()).select_from(User).where(User.active, User.is_admin)) == 1
 
 
+def test_locking_someone_who_is_setting_a_password_right_now(client, raw_client, lan, session, monkeypatch):
+    user = session.scalars(sa.select(User).where(User.email == LAN)).one()
+    token = accounts.issue_link(session, user)
+    session.commit()
+    hashing, real = threading.Event(), accounts.hash_password
+
+    def slow(password):
+        hashing.set()
+        time.sleep(0.5)  # đủ để lệnh khóa kịp tới và phải chờ
+        return real(password)
+
+    monkeypatch.setattr(accounts, "hash_password", slow)
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        setting = pool.submit(raw_client.post, "/api/password", json={"token": token, "password": "một câu dài dễ nhớ"})
+        assert hashing.wait(5)
+        assert client.patch(f"/api/users/{user.id}", json={"active": False}).status_code == 200
+        assert setting.result().status_code == 200  # xong trước khi bị khóa
+    assert raw_client.get("/api/me").status_code == 401
+
+
 def test_unknown_account(client):
     assert client.patch(f"/api/users/{uuid.uuid4()}", json={"active": False}).status_code == 404
     assert client.post(f"/api/users/{uuid.uuid4()}/link").status_code == 404
 
 
 def test_audit_names_the_person(client, lan, minh, shop, session):
-    lan.put(shop + "/members", json={"emails": [LAN, MINH]})
-    lan.put(shop + "/members", json={"emails": [MINH, LAN]})  # không đổi gì: không ghi
+    lan.patch(shop + "/members", json={"add": [MINH]})
+    lan.patch(shop + "/members", json={"add": [MINH], "remove": ["la@example.vn"]})  # không đổi gì: không ghi
     minh.post(shop + "/publish")
     link = client.post(f"/api/users/{user_id(session, LAN)}/link").json()["link"]
     client.patch(f"/api/users/{user_id(session, LAN)}", json={"active": False})

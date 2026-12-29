@@ -45,6 +45,13 @@ class Attempts:
                 self._times.setdefault(k, []).append(now)
             return 0
 
+    def undo(self, email: str, address: str) -> None:
+        """Lần thử vừa rồi chưa được kiểm mật khẩu, nên không tính."""
+        with self._lock:
+            for k in ((email, address), (address,)):
+                if self._times.get(k):
+                    self._times[k].pop()
+
     def succeeded(self, email: str, address: str) -> None:
         with self._lock:
             self._times.pop((email, address), None)
@@ -104,7 +111,12 @@ def login(body: LoginIn, session: SessionDep, request: Request, response: Respon
     user = session.scalars(find).one_or_none()
     stored = user.password_hash if user else None
     session.rollback()  # đừng giữ kết nối CSDL trong lúc băm
-    if accounts.verify_password(body.password, stored):
+    try:
+        right = accounts.verify_password(body.password, stored)
+    except accounts.Busy:
+        attempts.undo(email, address)
+        raise
+    if right:
         # Trong lúc băm, tài khoản có thể vừa bị khóa hoặc vừa đổi mật khẩu.
         user = session.scalars(find.where(User.password_hash == stored).with_for_update()
                                .execution_options(populate_existing=True)).one_or_none()

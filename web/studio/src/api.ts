@@ -89,7 +89,9 @@ export const api = {
   newLink: (id: string) => request<{ link: string }>("POST", `/api/users/${id}/link`),
   setActive: (id: string, active: boolean) => request<Account>("PATCH", `/api/users/${id}`, { active }),
   members: (slug: string) => request<Member[]>("GET", at(slug, "members")),
-  setMembers: (slug: string, emails: string[]) => request<Member[]>("PUT", at(slug, "members"), { emails }),
+  /** Chỉ gửi phần thay đổi: danh sách trên trang có thể đã cũ. */
+  changeMembers: (slug: string, change: { add: string[] } | { remove: string[] }) =>
+    request<Member[]>("PATCH", at(slug, "members"), change),
   catalog: () => request<Catalog>("GET", "/api/catalog"),
   listBusinesses: () => request<BusinessOut[]>("GET", "/api/businesses"),
   getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),

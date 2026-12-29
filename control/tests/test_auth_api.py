@@ -1,4 +1,7 @@
+import concurrent.futures
 import logging
+import threading
+import time
 
 import pytest
 import sqlalchemy as sa
@@ -6,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from control import accounts
 from control.api import create_app
+from control.db import make_engine
 from control.models import User
 
 from .conftest import ORIGIN, every_route
@@ -159,3 +163,54 @@ def test_no_api_docs_pages(raw_client):
 
 def test_health_needs_no_login_and_asks_the_database(raw_client):
     assert raw_client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_flood_of_logins_does_not_stall_everyone_else(raw_client, lan, session, monkeypatch):
+    """Người lạ gửi dồn dập lệnh đăng nhập: BA đang làm việc không bị chậm theo, và người lạ được bảo đợi."""
+    cookie = {"Cookie": f"studio={accounts.open_session(session, lan)}"}
+    session.commit()
+    gate, real = threading.Event(), accounts.hashlib.scrypt
+    monkeypatch.setattr(accounts.hashlib, "scrypt", lambda *a, **kw: gate.wait(20) and real(*a, **kw))
+    with concurrent.futures.ThreadPoolExecutor(70) as pool:
+        try:
+            flood = [pool.submit(login, raw_client, "sai", f"nguoi{i}@example.vn", f"10.0.0.{i}") for i in range(60)]
+            time.sleep(1)
+            assert pool.submit(raw_client.get, "/api/me", headers=cookie).result(5).status_code == 200
+        finally:
+            gate.set()
+        answers = [f.result() for f in flood]
+    assert {r.status_code for r in answers} == {401, 503}
+    busy = next(r for r in answers if r.status_code == 503)
+    assert busy.headers["retry-after"] and "thử lại" in busy.json()["detail"]
+
+
+def test_being_told_to_wait_is_not_a_wrong_password(raw_client, lan, monkeypatch):
+    def busy(*a):
+        raise accounts.Busy
+
+    with monkeypatch.context() as m:
+        m.setattr(accounts, "verify_password", busy)
+        assert [login(raw_client).status_code for _ in range(8)] == [503] * 8
+    assert login(raw_client).status_code == 200
+
+
+def test_session_closed_in_the_middle_of_a_request(login_as, session, engine):
+    client = login_as("lan@example.vn")
+    session.execute(sa.text("UPDATE identity.session SET last_seen_at = now() - interval '5 minutes'"))
+    session.commit()
+    with concurrent.futures.ThreadPoolExecutor() as pool, engine.connect() as c:
+        t = c.begin()
+        c.execute(sa.text("DELETE FROM identity.session"))
+        asking = pool.submit(client.get, "/api/me")
+        time.sleep(0.5)
+        t.commit()
+        assert asking.result().status_code == 401
+
+
+def test_database_errors_do_not_show_values(database_url):
+    engine = make_engine(database_url)
+    with pytest.raises(sa.exc.IntegrityError) as e, engine.begin() as c:
+        c.execute(sa.text('INSERT INTO identity."user" (id, email, password_hash) VALUES (gen_random_uuid(), :e, :h)'),
+                  [{"e": "hoa@example.vn", "h": "scrypt$bi-mat"}] * 2)
+    engine.dispose()
+    assert "bi-mat" not in str(e.value)
