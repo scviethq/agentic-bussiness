@@ -29,15 +29,20 @@ def explain(engine: sa.Engine, run_id: str) -> list[TraceLine]:
         run = c.execute(sa.text("SELECT workflow_id, release_seq FROM runtime.workflow_run WHERE id = :r"), {"r": run_id}).mappings().one()
         rows = c.execute(sa.text("SELECT at, step, kind, data FROM runtime.trace_step WHERE run_id = :r ORDER BY id"), {"r": run_id}).mappings().all()
         names = {r.id: r.name for r in c.execute(sa.text("SELECT id, name FROM registry.app_user"))}
-    say = _Say(at(engine, run["release_seq"]).program, names)
+        versions = {r.seq: r.version for r in c.execute(sa.text("SELECT seq, version FROM design.release"))}
+    say = _Say(at(engine, run["release_seq"]).program, names, versions)
     return [TraceLine(r["at"], say.step(run["workflow_id"], r["step"]), getattr(say, r["kind"])(r["data"]), r["data"]) for r in rows]
 
 
 class _Say:
     """Mỗi loại dòng ghi chép có một cách kể."""
 
-    def __init__(self, program: Any, names: dict[str, str]):
-        self.program, self.names = program, names
+    def __init__(self, program: Any, names: dict[str, str], versions: dict[int, int]):
+        self.program, self.names, self.versions = program, names, versions
+
+    def version(self, seq: int) -> int:
+        """Số bản mà Studio hiện. Dùng lại một bản cũ thì số lần gửi tăng mà số bản không đổi."""
+        return self.versions.get(seq, seq)
 
     def who(self, user_id: str | None) -> str:
         return self.names.get(user_id, user_id) if user_id else "Hệ thống"
@@ -65,16 +70,16 @@ class _Say:
     # ---- các loại dòng
 
     def start(self, d: dict) -> str:
-        return f"{self.who(d['by'])} bắt đầu “{d['name']}”, theo bản phát hành số {d['release']}"
+        return f"{self.who(d['by'])} bắt đầu “{d['name']}”, theo bản phát hành số {self.version(d['release'])}"
 
     def rule(self, d: dict) -> str:
         source = d.get("source") or {}
         where = f" ({source['document']}{', mục ' + source['clause'] if 'clause' in source else ''})" if source.get("document") else ""
         then = "đi tiếp, không cần duyệt" if d["action"] == "auto" else f"cần {self.levels(d['levels'])} duyệt" if d["levels"] else f"kết quả {d['action']}"
-        return f"Quy tắc “{d['name']}”{where}, dòng {d['row'] + 1}, bản phát hành số {d['release']}: {then}"
+        return f"Quy tắc “{d['name']}”{where}, dòng {d['row'] + 1}, bản phát hành số {self.version(d['release'])}: {then}"
 
     def hard_rule(self, d: dict) -> str:
-        return f"Quy tắc {self.rule_name(d['rule_id'])}, bản phát hành số {d['release']}: {'vướng' if d['hit'] else 'không vướng'}"
+        return f"Quy tắc {self.rule_name(d['rule_id'])}, bản phát hành số {self.version(d['release'])}: {'vướng' if d['hit'] else 'không vướng'}"
 
     def waived(self, d: dict) -> str:
         return f"Đã được duyệt cho qua quy tắc {self.rule_name(d['rule_id'])}"

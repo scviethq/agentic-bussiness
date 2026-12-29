@@ -72,3 +72,16 @@ th { font-size: 0.82rem; color: var(--ink2); font-weight: 600; }
 .panel h2 { font-size: 1.1rem; margin: 0; }
 .panel p { margin: 0; }
 .small { font-size: 0.82rem; max-width: 24rem; }
+.section h3 { font-size: 0.95rem; margin: 0; }
+.section p { margin: 0; }
+.bullets { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+.bullets.bad { color: var(--red); }
+details summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; }
+details[open] summary { margin-bottom: 0.4rem; }
+.upload { position: relative; overflow: hidden; }
+.upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.upload:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.upload:has(input:disabled) { opacity: 0.5; }
+.story { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.story li { display: grid; grid-template-columns: max-content 1fr; gap: 0.75rem; }
+.story time { color: var(--ink2); font-size: 0.85rem; font-variant-numeric: tabular-nums; padding-top: 0.1rem; }

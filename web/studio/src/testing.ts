@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { BusinessOut, InstanceOut, Me } from "./api";
+import type { BusinessOut, DesignOut, InstanceOut, Me, TrialOffer } from "./api";
 
 export type Route = { method?: string; path: string; status?: number; body?: unknown };
 
@@ -43,6 +43,7 @@ export function business(instance: Partial<InstanceOut> & { status: string }): B
     modules: ["sales"],
     can_purge: true,
     release_version: instance.status === "draft" ? 0 : 1,
+    running_version: instance.status === "draft" || instance.status === "provisioning" ? null : 1,
     instance: {
       status_reason: null, url: null, operation: instance.status === "provisioning" ? "provision" : null,
       server: "local", bundle_version: "0.1.0", latest_version: "0.1.0", upgrade_available: false,
@@ -50,3 +51,19 @@ export function business(instance: Partial<InstanceOut> & { status: string }): B
     },
   };
 }
+
+export function design(over: Partial<DesignOut> = {}): DesignOut {
+  return { revision: 3, findings: [], changes: [], releases: [], sources: "fake", ...over };
+}
+
+export const OFFER: TrialOffer = {
+  available: true, reason: null,
+  flows: [
+    { workflow_id: "wf_quick_order", name: "Đơn nhân viên nhập tay",
+      fields: [{ name: "discount", label: "Chiết khấu", type: "percent", required: true }] },
+    { workflow_id: "wf_spend", name: "Đề nghị chi tiền", fields: [
+      { name: "amount", label: "Số tiền", type: "money", required: true },
+      { name: "urgent", label: "Gấp", type: "boolean", required: false },
+      { name: "days", label: "Số ngày", type: "number", required: false }] },
+  ],
+};

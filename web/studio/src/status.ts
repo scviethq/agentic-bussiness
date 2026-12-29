@@ -18,6 +18,7 @@ const OPERATION_LABEL: Record<string, string> = {
   restore: "Đang khôi phục",
   remove: "Đang gỡ",
   purge: "Đang xóa hẳn",
+  release: "Đang phát hành",
 };
 
 /** Đang có thao tác thì nói việc đang làm; rảnh thì nói trạng thái. */

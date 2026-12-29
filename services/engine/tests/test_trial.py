@@ -142,3 +142,13 @@ async def test_only_a_trial_run_can_be_abandoned(live, publish, minh_phat, world
     run_id = world.new_run()
     with pytest.raises(NotAllowed, match="chạy thử"):
         await live.desk.abandon(run_id, "thử")
+
+
+async def test_story_names_the_version_the_studio_shows(live, publish, minh_phat):
+    """Dùng lại bản 1 là lần gửi thứ ba, nhưng trên Studio nó vẫn là bản 1."""
+    for _ in range(3):
+        publish(minh_phat)
+    with live.engine.begin() as c:
+        c.execute(sa.text("UPDATE design.release SET version = 1 WHERE seq = 3"))
+    r = await live.trial(discount=8)
+    assert "bản phát hành số 1: cần Trưởng phòng duyệt" in said(r) and "số 3" not in said(r)

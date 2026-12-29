@@ -8,6 +8,11 @@ export function when(iso: string): string {
   return `${p.hour}:${p.minute} ${p.day}/${p.month}/${p.year}`;
 }
 
+const CLOCK = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** Giờ Việt Nam tới từng giây, dạng "17:00:05". */
+export const clock = (iso: string) => CLOCK.format(new Date(iso));
+
 export const day = (iso: string) => when(iso).split(" ")[1];
 
 export function fileSize(bytes: number): string {
