@@ -11,7 +11,7 @@ Mọi lệnh chạy từ thư mục gốc của kho, trừ khi ghi "trên server
 - Đặt tại Việt Nam. Server ở nước khác thì không phát hành được.
 - Linux, Docker, và Coolify **đúng phiên bản 4.7.13**, tắt tự cập nhật. Phiên bản khác thì phần mềm từ chối chạy, vì cách Coolify trả lời có thể đã đổi. Muốn lên bản Coolify mới thì chạy lại bộ test ở cuối trang trước.
 - Tên miền wildcard, ví dụ `*.chay.example.vn`, trỏ về server.
-- Khoảng 900 MB RAM là mức trần cho một bản chạy. Lúc rảnh dùng ít hơn nhiều, xem mục "RAM".
+- Khoảng 1,5 GB RAM là mức trần cho một bản chạy từ 0.4.0 (0.3.0 là 900 MB). Lúc rảnh dùng ít hơn nhiều, xem mục "RAM".
 - Mỗi bản chạy dùng một mạng Docker. Docker cài mặc định chỉ tạo được khoảng 30 mạng, nên một server chứa **khoảng 20 doanh nghiệp**. Muốn nhiều hơn thì khai thêm `default-address-pools` trong `/etc/docker/daemon.json` và khởi động lại Docker, tức là mọi ứng dụng trên server bị ngắt trong lúc đó.
 
 ### Dọn dẹp tự động phải tắt
@@ -125,6 +125,8 @@ Tên container là tên dịch vụ con kèm mã của Coolify, ví dụ `api-w4
 Đo ngày 28/12/2026 bằng `docker stats` trên Coolify thử trong máy, ngay sau khi dựng: mỗi bản chạy dùng **110 đến 130 MB**, trong đó api 72 MB, db 29 đến 45 MB, web 9 MB, backup 1 MB. Số này gần bằng lúc chạy không qua Coolify.
 
 Đo ngày 29/12/2026 trên server thật, lúc chạy bộ test: api 72 đến 89 MB, db 17 đến 47 MB, web 10 MB, backup 1 đến 3 MB. Khớp với số đo trong máy.
+
+Hai số trên là của 0.3.0. Từ 0.4.0 có thêm bộ máy chạy luồng, đo trong máy khoảng **370 MB** mỗi bản chạy, [chi tiết](lat-1b.md#bản-chạy-có-thêm-gì-từ-040).
 
 Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có bản chạy nào.
 

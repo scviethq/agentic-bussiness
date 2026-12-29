@@ -1,6 +1,8 @@
 # Chạy thử bộ máy chạy luồng (lát 1a)
 
-Một đơn bán buôn của doanh nghiệp mẫu Minh Phát chạy trọn từ lúc nhập tới hóa đơn, qua ba phân hệ bán hàng, kho và kế toán. Phần mềm nguồn là giả, chưa có AI, chưa có màn hình. Bộ máy này mới chạy trên máy phát triển; đưa vào bản chạy trên server là lát 1b.
+Một đơn bán buôn của doanh nghiệp mẫu Minh Phát chạy trọn từ lúc nhập tới hóa đơn, qua ba phân hệ bán hàng, kho và kế toán. Phần mềm nguồn là giả, chưa có AI, chưa có màn hình.
+
+Trang này dành cho người viết code, chạy bộ máy ngay trên máy mình. BA chạy thử trên Studio thì xem [lat-1b.md](lat-1b.md).
 
 Mọi lệnh chạy từ thư mục gốc của kho.
 
