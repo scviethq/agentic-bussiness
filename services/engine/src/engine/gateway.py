@@ -1,0 +1,313 @@
+"""Cổng tool: đường duy nhất tới phần mềm nguồn.
+
+Mỗi lệnh ghi đi qua, theo thứ tự: quyền ở bản phát hành mới nhất, khóa chống ghi trùng, quy tắc cứng, rồi mới tới nguồn.
+Dòng `tool_call` trạng thái `started` được lưu trước khi gọi ra ngoài. Nếu sập giữa chừng, lần gọi lại thấy dòng đó và
+tìm chứng từ ở nguồn theo khóa, thay vì tạo cái thứ hai.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+
+import sqlalchemy as sa
+from adapters import Adapter, SourceDown
+from core.compiler import Program
+from core.refs import MissingValue, resolve
+from core.rules import hard_rules, triggered
+from core.worktime import LOCAL, add_wait
+from modules import TOOLS, NoWrite, ToolRefused, WriteTool
+
+from . import people, trace
+from .releases import Release, current
+
+LOCK_WAIT = "30s"  # chờ lâu hơn thì báo lỗi để Temporal thử lại, không giữ kết nối mãi
+
+
+@dataclass(frozen=True)
+class Caller:
+    user_id: str | None  # người đứng tên; None là hệ thống, chỉ hợp lệ khi chạy trong một hồ sơ
+    org_unit_id: str
+    run_id: str | None = None
+    step: str | None = None
+    visit: int = 0
+    attempt: int = 1
+
+
+@dataclass(frozen=True)
+class Call:
+    tool: str
+    module_instance_id: str
+    args: dict
+    key: str
+    caller: Caller
+
+
+@dataclass(frozen=True)
+class Result:
+    status: Literal["ok", "blocked", "needs_approval", "unknown"]
+    data: dict = field(default_factory=dict)
+    reason: str | None = None
+    rule_id: str | None = None
+    approval_id: str | None = None
+
+
+class Denied(Exception):
+    """Không có quyền, hoặc đi sai đường. Đã ghi nhật ký."""
+
+
+def _hash(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+class Gateway:
+    def __init__(self, engine: sa.Engine, adapters: Mapping[str, Adapter]):
+        self.engine, self.adapters = engine, adapters
+
+    def call(self, call: Call) -> Result:
+        release = current(self.engine)
+        spec = self._permit(release.program, call)
+        tool = TOOLS.get(call.tool)
+        if tool is None:
+            raise ToolRefused(f"Tool {call.tool} đã khai nhưng chưa làm")
+        args = {k: v for k, v in call.args.items() if v is not None}
+        if isinstance(tool, WriteTool):
+            return self._write(release, call, spec, tool, args)
+        data = tool(self._reader(release.program, call.module_instance_id), args)
+        # Tool trả danh sách thì luồng đọc các dòng ở `items`.
+        result = Result("ok", data if isinstance(data, dict) else {"items": data})
+        with self.engine.begin() as c:
+            self._trace(c, call, "tool", tool=call.tool, args=args, result=result.data, by=call.caller.user_id, release=release.seq)
+        return result
+
+    def allow_again(self, run_id: str, step: str, visit: int) -> None:
+        """Người bấm thử lại: bỏ kết quả của các lệnh chưa ghi gì để chúng được làm lại. Lệnh đã ghi giữ nguyên kết quả.
+        Lệnh không rõ kết quả cũng được làm lại, vì người bấm đã xác nhận là nguồn chưa có."""
+        with self.engine.begin() as c:
+            c.execute(sa.text("DELETE FROM runtime.tool_call WHERE run_id = :r AND step = :s AND visit = :v "
+                              "AND (status = 'unknown' OR status IN ('done', 'blocked') AND NOT wrote)"),
+                      {"r": run_id, "s": step, "v": visit})
+
+    # ---- quyền
+
+    def _permit(self, program: Program, call: Call) -> dict:
+        spec, who = program.catalog.tools.get(call.tool), call.caller
+        module = program.doc["module_instances"].get(call.module_instance_id)
+        if spec is None or module is None or module["type"] != call.tool.split(".")[0]:
+            raise ToolRefused(f"Không có tool {call.tool} ở {call.module_instance_id}")
+        for name in call.args:
+            if name not in spec["input"]:
+                raise ToolRefused(f"{call.tool} không nhận tham số {name}")
+        for name, want in spec["input"].items():
+            if want.get("required") and call.args.get(name) is None:
+                raise ToolRefused(f"{call.tool} thiếu tham số {name}")
+        writes = spec["risk"] != "read"
+        with self.engine.begin() as c:
+            if why := self._refusal(c, program, call, spec, writes):
+                trace.audit(c, who.user_id or "system", "tool.denied", tool=call.tool, module_instance_id=call.module_instance_id,
+                            run_id=who.run_id, step=who.step, reason=why)
+        if why:
+            raise Denied(why)
+        return spec
+
+    def _refusal(self, c: sa.Connection, program: Program, call: Call, spec: dict, writes: bool) -> str | None:
+        who = call.caller
+        if who.user_id is None:
+            return None if who.run_id else "Lệnh không có người đứng tên và không thuộc hồ sơ nào"
+        if writes and who.run_id is None:
+            if spec["risk"] == "workflow_only" or call.tool in program.ruled_tools and not self._direct(program, call.tool):
+                return f"{call.tool} chỉ chạy trong một luồng, vì có quy tắc phải xét trước"
+        allowed = people.may_write if writes else people.may_read
+        if allowed(c, program, who.user_id, call.tool, call.module_instance_id):
+            return None
+        name = c.execute(sa.text("SELECT name FROM registry.app_user WHERE id = :u"), {"u": who.user_id}).scalar_one_or_none()
+        return f"{name or who.user_id} không có quyền {'ghi' if writes else 'xem'} bằng {call.tool} ở {call.module_instance_id}"
+
+    @staticmethod
+    def _direct(program: Program, tool: str) -> bool:
+        """BA đã ghi lý do cho một nút gọi thẳng tool này."""
+        return any(m["run"].get("tool") == tool and "direct_reason" in m
+                   for v in program.doc.get("views", {}).values() for m in v.get("methods", {}).values())
+
+    # ---- nơi giữ dữ liệu
+
+    def _source(self, program: Program, module_instance_id: str, entity: str) -> Adapter:
+        """Phần mềm giữ loại dữ liệu này: theo bản khai của phân hệ, không có thì theo nơi giữ bản gốc."""
+        modules = program.doc["module_instances"]
+        own = modules[module_instance_id]
+        holder = own if entity in own.get("data", {}) else next(
+            (m for m in modules.values() if m.get("data", {}).get(entity, {}).get("master")), None)
+        if holder is None:
+            raise ToolRefused(f"Bản thiết kế chưa khai {entity} lấy ở phần mềm nào")
+        system = holder["data"][entity].get("system_id", holder["system_id"])
+        if system not in self.adapters:
+            raise ToolRefused(f"Chưa có kết nối tới {program.doc['systems'][system]['name']}")
+        return self.adapters[system]
+
+    def _reader(self, program: Program, module_instance_id: str):
+        return lambda entity, **where: self._source(program, module_instance_id, entity).read(entity, **where)
+
+    # ---- ghi
+
+    def _write(self, release: Release, call: Call, spec: dict, tool: WriteTool, args: dict) -> Result:
+        program, who = release.program, call.caller
+        entity, op = spec["writes"]["entity"], spec["writes"]["op"]
+        source = self._source(program, call.module_instance_id, entity)
+        rules = hard_rules(program, call.tool, call.module_instance_id, org_unit_id=who.org_unit_id, on=datetime.now(LOCAL).date())
+        with self._one_at_a_time(f"key:{call.key}", f"data:{call.module_instance_id}:{entity}", *(f"rule:{r}" for r in rules)):
+            known = self._earlier(call, args)
+            if known and known["status"] != "started":
+                return self._stored(known)
+            if known and op == "create":  # sửa và hủy thì làm lại không sao
+                if not source.can_find_by_key:
+                    return self._save(release, call, args, "unknown", Result("unknown", reason=(
+                        "Không biết phần mềm nguồn đã ghi chưa, và phần mềm này không cho tìm lại. Hãy xem ở nguồn rồi chọn thử lại hoặc bỏ qua")))
+                if made := source.find_by_key(entity, call.key):
+                    return self._save(release, call, args, "done", Result("ok", tool.result(made)), wrote=True)
+            if stop := self._check_rules(release, call, args, rules):
+                return stop if stop.status == "needs_approval" else self._save(release, call, args, "blocked", stop)
+            data = tool.prepare(self._reader(program, call.module_instance_id), args)
+            if isinstance(data, NoWrite):
+                return self._save(release, call, args, "done", Result("ok", data.answer))
+            self._mark_started(call, args)
+            try:
+                made = source.write(entity, op, data, key=call.key, by=who.user_id)
+            except SourceDown:  # chắc chắn chưa ghi
+                with self.engine.begin() as c:
+                    c.execute(sa.text("DELETE FROM runtime.tool_call WHERE key = :k"), {"k": call.key})
+                raise
+            return self._save(release, call, args, "done", Result("ok", tool.result(made)), wrote=True)
+
+    @contextmanager
+    def _one_at_a_time(self, *names: str) -> Iterator[None]:
+        """Khóa của PostgreSQL, lấy theo thứ tự chữ cái để không khóa chéo nhau. Tiến trình chết thì tự nhả."""
+        with self.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+            c.execute(sa.text(f"SET lock_timeout = '{LOCK_WAIT}'"))
+            try:
+                for name in sorted(names):
+                    c.execute(sa.text("SELECT pg_advisory_lock(hashtextextended(:n, 0))"), {"n": name})
+                yield
+            finally:
+                c.execute(sa.text("SELECT pg_advisory_unlock_all()"))
+                c.execute(sa.text("RESET lock_timeout"))
+
+    def _earlier(self, call: Call, args: dict) -> sa.RowMapping | None:
+        with self.engine.connect() as c:
+            row = c.execute(sa.text("SELECT status, args_hash, result FROM runtime.tool_call WHERE key = :k"), {"k": call.key}).mappings().one_or_none()
+        if row and row["args_hash"] != _hash([call.tool, call.module_instance_id, args]):
+            raise Denied(f"Khóa {call.key} đã dùng cho một lệnh khác")
+        return row
+
+    @staticmethod
+    def _stored(row: sa.RowMapping) -> Result:
+        return Result("ok" if row["status"] == "done" else row["status"], **row["result"])
+
+    def _mark_started(self, call: Call, args: dict) -> None:
+        with self.engine.begin() as c:
+            self._put(c, call, args, "started", False, None)
+
+    def _save(self, release: Release, call: Call, args: dict, status: str, result: Result, wrote: bool = False) -> Result:
+        with self.engine.begin() as c:
+            self._put(c, call, args, status, wrote, {"data": result.data, "reason": result.reason, "rule_id": result.rule_id})
+            self._trace(c, call, "tool", tool=call.tool, args=args, status=result.status, result=result.data, reason=result.reason,
+                        rule_id=result.rule_id, by=call.caller.user_id, wrote=wrote, release=release.seq)
+            if wrote:
+                trace.audit(c, call.caller.user_id or "system", "tool.write", tool=call.tool, module_instance_id=call.module_instance_id,
+                            key=call.key, args=args, result=result.data)
+        return result
+
+    def _put(self, c: sa.Connection, call: Call, args: dict, status: str, wrote: bool, result: dict | None) -> None:
+        c.execute(sa.text(
+            "INSERT INTO runtime.tool_call (key, run_id, step, visit, tool, module_instance_id, acting_user, args, args_hash, status, wrote, result, ended_at) "
+            "VALUES (:k, :r, :s, :v, :t, :m, :u, CAST(:a AS jsonb), :h, :st, :w, CAST(:res AS jsonb), CASE WHEN :st = 'started' THEN NULL ELSE clock_timestamp() END) "
+            "ON CONFLICT (key) DO UPDATE SET status = excluded.status, wrote = excluded.wrote, result = excluded.result, ended_at = excluded.ended_at"),
+            {"k": call.key, "r": call.caller.run_id, "s": call.caller.step, "v": call.caller.visit, "t": call.tool, "m": call.module_instance_id,
+             "u": call.caller.user_id, "a": trace.as_json(args), "h": _hash([call.tool, call.module_instance_id, args]), "st": status, "w": wrote,
+             "res": None if result is None else trace.as_json(result)})
+
+    @staticmethod
+    def _trace(c: sa.Connection, call: Call, kind: str, **data: Any) -> None:
+        if call.caller.run_id:
+            trace.add(c, call.caller.run_id, call.caller.step, call.caller.visit, kind, **data)
+
+    # ---- quy tắc cứng
+
+    def _check_rules(self, release: Release, call: Call, args: dict, rules: list[str]) -> Result | None:
+        """Chạy mọi quy tắc. Có cái chặn hẳn thì chặn; còn lại lần lượt xin duyệt từng cái."""
+        asks: list[tuple[str, dict, dict]] = []
+        for rid in rules:
+            rule = release.program.rules[rid]
+            given = {k: args.get(k) for k in rule["input"]}
+            facts, missing = self._facts(release.program, rule, given)
+            if missing and any(rule["facts"][n]["on_missing"] == "exception" for n in missing):
+                raise ToolRefused(self._no_figure(rule, missing))
+            hit = bool(missing) or self._hit(rule, given, facts, release.program)
+            with self.engine.begin() as c:
+                self._trace(c, call, "hard_rule", rule_id=rid, input=given, facts=facts, hit=hit, release=release.seq)
+            if missing:
+                return Result("blocked", reason=self._no_figure(rule, missing), rule_id=rid)
+            if hit and rule["effect"] == "block" and "waiver" not in rule:
+                return Result("blocked", reason=rule["message"], rule_id=rid)
+            if hit:
+                asks.append((rid, given, facts))
+        for rid, given, facts in asks:
+            if stop := self._ask_approval(release, call, args, rid, given, facts):
+                return stop
+        return None
+
+    @staticmethod
+    def _hit(rule: dict, given: dict, facts: dict, program: Program) -> bool:
+        try:
+            return triggered(rule, given, facts, program.params)
+        except MissingValue as e:
+            raise ToolRefused(f"Quy tắc “{rule['name']}” thiếu số để xét: {e}") from e
+
+    @staticmethod
+    def _no_figure(rule: dict, missing: list[str]) -> str:
+        where = ", ".join(f"{n} (từ {rule['facts'][n]['tool']})" for n in missing)
+        return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”"
+
+    def _facts(self, program: Program, rule: dict, given: dict) -> tuple[dict, list[str]]:
+        facts: dict[str, Any] = {}
+        for name, f in rule.get("facts", {}).items():
+            tool = TOOLS.get(f["tool"])
+            if tool is None:
+                raise ToolRefused(f"Tool {f['tool']} đã khai nhưng chưa làm")
+            wanted = {k: v for k, v in resolve(f.get("with", {}), {"input": given, "params": program.params}).items() if v is not None}
+            got = tool(self._reader(program, f["module_instance_id"]), wanted)
+            facts[name] = got.get(f["field"]) if isinstance(got, dict) else None
+        return facts, [n for n, v in facts.items() if v is None]
+
+    def _ask_approval(self, release: Release, call: Call, args: dict, rid: str, given: dict, facts: dict) -> Result | None:
+        """None là đã được duyệt cho đúng hồ sơ này với đúng các số này."""
+        rule, who = release.program.rules[rid], call.caller
+        waiver = rule.get("waiver")
+        if who.run_id is None:
+            return Result("blocked", reason=f"{rule['message']} Việc này cần duyệt nên phải làm qua luồng.", rule_id=rid)
+        key = {"r": who.run_id, "rule": rid, "h": _hash(given)}
+        with self.engine.begin() as c:
+            if c.execute(sa.text("SELECT 1 FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h AND status = 'approved'"), key).first():
+                return None
+            here = {**key, "s": who.step, "v": who.visit, "a": who.attempt}
+            row = c.execute(sa.text("SELECT id, status FROM runtime.approval WHERE run_id = :r AND rule_id = :rule AND input_hash = :h "
+                                    "AND step = :s AND visit = :v AND attempt = :a"), here).mappings().one_or_none()
+            if row and row["status"] != "open":
+                why = {"rejected": "bị từ chối", "expired": "quá hạn mà chưa ai duyệt"}.get(row["status"], "không được duyệt")
+                return Result("blocked", reason=f"{rule['message']} Đề nghị cho qua {why}.", rule_id=rid)
+            approval_id = str(row["id"]) if row else str(uuid.uuid4())
+            if row is None:
+                levels = [waiver["approvers"]] if waiver else rule["levels"]
+                due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"))
+                requester = c.execute(sa.text("SELECT requester FROM runtime.workflow_run WHERE id = :r"), {"r": who.run_id}).scalar_one()
+                c.execute(sa.text(
+                    "INSERT INTO runtime.approval (id, run_id, step, visit, attempt, rule_id, input_hash, command, facts, levels, requested_by, due_at) "
+                    "VALUES (:id, :r, :s, :v, :a, :rule, :h, CAST(:cmd AS jsonb), CAST(:f AS jsonb), CAST(:l AS jsonb), :by, :due)"),
+                    {**here, "id": approval_id, "cmd": trace.as_json({"tool": call.tool, "module_instance_id": call.module_instance_id, "args": args}),
+                     "f": trace.as_json(facts), "l": trace.as_json(levels), "by": who.user_id or requester, "due": due})
+        return Result("needs_approval", reason=rule["message"], rule_id=rid, approval_id=approval_id)

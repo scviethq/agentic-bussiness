@@ -45,7 +45,15 @@ def is_owner(conn: sa.Connection, program: Program, user_id: str, org_unit_id: s
 
 
 def may_write(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str) -> bool:
-    """Có vai trò nào cho ghi không. Cấm một tool thì hơn quyền ghi cả phân hệ, trong cùng một vai trò."""
+    return _may(conn, program, user_id, tool, module_instance_id, ("write",))
+
+
+def may_read(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str) -> bool:
+    return _may(conn, program, user_id, tool, module_instance_id, ("read", "write"))
+
+
+def _may(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str, levels: tuple[str, ...]) -> bool:
+    """Có vai trò nào cho phép không. Cấm một tool thì hơn quyền trên cả phân hệ, trong cùng một vai trò."""
     units = program.doc["org_units"]
     serves = program.doc["module_instances"][module_instance_id].get("org_unit_ids", [])
 
@@ -58,6 +66,6 @@ def may_write(conn: sa.Connection, program: Program, user_id: str, tool: str, mo
         said = {a["tools"][tool] for a in access if tool in a.get("tools", {})}
         if said:
             return "deny" not in said
-        return any(a["module_access"].get(module_instance_id) == "write" for a in access)
+        return any(a["module_access"].get(module_instance_id) in levels for a in access)
 
     return any(unit in units and in_reach(unit) and allows(role) for role, unit in _roles(conn, user_id))

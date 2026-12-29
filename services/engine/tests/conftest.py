@@ -97,3 +97,57 @@ def program(minh_phat):
     from core.compiler import compile_blueprint
 
     return compile_blueprint(minh_phat, load_catalog())
+
+
+STOCK = 10
+CATALOG_ROWS = {
+    "sys_1": {
+        "product": [{"product_id": f"SP-{i}", "product_code": f"B{i}", "product_name": f"Máy bơm {i}", "price": 10_000_000, "floor_price": 9_000_000} for i in (1, 2, 3)],
+        "stock": [{"product_id": f"SP-{i}", "warehouse_id": "K1", "on_hand": STOCK} for i in (1, 2, 3)],
+        "receivable": [{"customer_id": "KH-1", "amount": 0, "credit_limit": 100_000_000}, {"customer_id": "KH-2", "amount": 0, "credit_limit": 9_000_000_000}],
+    },
+    "sys_3": {"customer": [{"customer_id": "KH-1", "name": "Đại lý Một"}, {"customer_id": "KH-2", "name": "Đại lý Hai"}]},
+}
+
+
+class World:
+    """Một doanh nghiệp đang chạy: bản phát hành đã nhận, người dùng, và hai phần mềm nguồn giả (NetSuite sys_1, Odoo sys_3)."""
+
+    def __init__(self, engine, url, publish):
+        from adapters.fake import FakeAdapter
+
+        self.engine, self.url, self.publish = engine, url, publish
+        self.sources = {s: FakeAdapter(url, s) for s in CATALOG_ROWS}
+        self.sources["sys_1"].prepare()
+        for system, tables in CATALOG_ROWS.items():
+            for entity, rows in tables.items():
+                self.sources[system].seed(entity, rows)
+
+    def source(self, entity):
+        return self.sources["sys_3" if entity in ("order", "customer") else "sys_1"]
+
+    def rows(self, entity, **where):
+        return self.source(entity).read(entity, **where)
+
+    def fail(self, entity, *args, **kw):
+        self.source(entity).fail(entity, *args, **kw)
+
+    def sql(self, text, **params):
+        with self.engine.begin() as c:
+            r = c.execute(sa.text(text), params)
+            return r.mappings().all() if r.returns_rows else None
+
+    def new_run(self, workflow_id="wf_quick_order", unit="ou_trade_sales", requester="u_sale"):
+        run_id = str(uuid.uuid4())
+        self.sql("INSERT INTO runtime.workflow_run (id, request_id, workflow_id, release_seq, org_unit_id, requester, input, status) "
+                 "VALUES (:i, :q, :w, (SELECT max(seq) FROM design.release), :o, :u, '{}', 'running')", i=run_id, q=run_id, w=workflow_id, o=unit, u=requester)
+        return run_id
+
+
+@pytest.fixture
+def world(engine, database_url, publish, staff, minh_phat):
+    publish(minh_phat)
+    w = World(engine, database_url, publish)
+    yield w
+    for s in w.sources.values():
+        s.close()
