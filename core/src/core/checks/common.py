@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from ..catalog import Catalog
-from ..rules import OPS  # noqa: F401  structure và samples dùng
+from ..rules import OPS  # noqa: F401  structure dùng
 
 as_list = lambda x: x if isinstance(x, list) else [x]
 POOLS = {"ou": "org_units", "sys": "systems", "mi": "module_instances", "role": "roles", "rule": "rules",

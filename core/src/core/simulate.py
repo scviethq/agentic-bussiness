@@ -1,0 +1,164 @@
+"""Chạy luồng với câu trả lời viết sẵn, bằng đúng bộ thông dịch của bộ máy. Dùng cho kịch bản mẫu (K25) và cho test."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Coroutine, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from .flow import Outcome, StepFailed, Visit, run_flow
+from .refs import MissingValue
+from .rules import NoRule, decide, triggered
+from .worktime import LOCAL
+
+NOW = datetime(2026, 12, 26, 16, 30, tzinfo=LOCAL)  # thứ Bảy, gần hết giờ làm
+
+
+@dataclass(frozen=True)
+class Call:
+    step: str
+    line: int | None
+    given: dict
+
+
+class Scripted:
+    """`Effects` trả lời theo kịch bản. Một bước có thể có một câu trả lời dùng mãi, hoặc một danh sách dùng lần lượt."""
+
+    def __init__(self, answers: dict[str, Any], *, rules: dict | None = None, params: dict | None = None, facts: dict | None = None,
+                 decisions: Iterable[Outcome] = (), cancel_during: str | None = None, undo_fails: int = 0):
+        self.answers = {k: list(a) if isinstance(a, list) else a for k, a in answers.items()}
+        self.rules, self.params, self.facts = rules or {}, params or {}, facts or {}
+        self.decisions, self.cancel_during, self.undo_fails = list(decisions), cancel_during, undo_fails
+        self.stop = False
+        self.calls: list[Call] = []
+        self.undone: list[tuple] = []
+        self.sent: list[tuple[Any, str]] = []
+        self.notes: list[str | None] = []
+        self.stuck_reasons: list[str] = []
+        self.deadlines: dict[str, datetime] = {}
+
+    def answer(self, step: str, default: str | None = None) -> Outcome:
+        got = self.answers.get(step)
+        if isinstance(got, list):
+            got = got.pop(0) if got else None
+        if got is None:
+            if default is None:
+                raise StepFailed("kịch bản chưa có câu trả lời cho bước này")
+            return Outcome(default)
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+    def now(self) -> datetime:
+        return NOW
+
+    def cancelled(self) -> bool:
+        return self.stop
+
+    async def tool(self, v: Visit, step: dict, given: dict, line: int | None) -> Outcome:
+        self.calls.append(Call(v.step, line, given))
+        self.stop |= v.step == self.cancel_during
+        return self.answer(v.step, "ok")
+
+    async def rule(self, v: Visit, step: dict, given: dict) -> dict:
+        return decide(self.rules[step["rule_id"]], given, self.facts.get(step["rule_id"], {}), self.params)
+
+    async def human_task(self, v: Visit, step: dict, until: datetime, note: str | None) -> Outcome:
+        self.deadlines[v.step] = until
+        self.notes.append(note)
+        return self.answer(v.step)
+
+    async def approval(self, v: Visit, step: dict, levels: list, until: datetime) -> Outcome:
+        self.deadlines[v.step] = until
+        return self.answer(v.step)
+
+    async def wait_event(self, v: Visit, step: dict, match: dict, until: datetime) -> Outcome:
+        self.deadlines[v.step] = until
+        return self.answer(v.step)
+
+    async def timer(self, v: Visit, until: datetime) -> Outcome:
+        self.deadlines[v.step] = until
+        return self.answer(v.step, "done")
+
+    async def agent(self, v: Visit, step: dict, given: dict) -> dict:
+        return self.answer(v.step).data
+
+    async def notify(self, v: Visit, step: dict, to: Any, text: str) -> None:
+        self.sent.append((to, text))
+
+    async def subflow(self, v: Visit, step: dict, given: dict) -> str:
+        return self.answer(v.step).data["end"]
+
+    async def stuck(self, v: Visit, reason: str) -> Outcome:
+        self.stuck_reasons.append(reason)
+        choice = self.decisions.pop(0) if self.decisions else Outcome("cancel")
+        self.stop |= choice.name == "cancel"
+        return choice
+
+    async def undo(self, v: Visit, how: str | dict, given: dict, line: int | None) -> None:
+        if self.undo_fails:
+            self.undo_fails -= 1
+            raise StepFailed("phần mềm nguồn đang ngừng")
+        self.undone.append((how, line, given))
+
+
+class _Sample(Scripted):
+    """Kịch bản của BA: câu trả lời cho bước `for_each` viết một lần cho cả danh sách, và dừng ở điểm ngoại lệ là hợp lệ."""
+
+    def __init__(self, doc: dict, test: dict, params: dict):
+        answers = {}
+        for name, a in test["answers"].items():
+            data = a.get("data", {})
+            if "for_each" in doc["workflows"][test["workflow_id"]]["steps"].get(name, {}):
+                data = {k.removeprefix("all_"): x for k, x in data.items() if k != "items"}
+            answers[name] = Outcome(a.get("outcome", "ok"), data)
+        super().__init__(answers, rules=doc.get("rules", {}), params=params, facts=test.get("facts", {}))
+
+
+def run_tests(doc: dict) -> list[str]:
+    """K25: chạy mọi kịch bản mẫu, trả lời báo cho kịch bản ra khác mong đợi."""
+    out = []
+    defaults = {k: p["default"] for k, p in doc.get("params", {}).items()}
+    for tid, test in doc.get("tests", {}).items():
+        params = {**defaults, **test.get("params", {})}
+        try:
+            diff = _rule_diff(doc, test, params) if "rule_id" in test else _flow_diff(doc, test, params)
+        except (MissingValue, NoRule) as e:
+            diff = {"lỗi": str(e)}
+        if diff:
+            out.append(f"{tid}: ra {diff}")
+    return out
+
+
+def _run(work: Coroutine) -> Any:
+    """Chạy trong vòng lặp riêng, vì người gọi có thể đang ở trong một vòng lặp asyncio khác."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(work)
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(asyncio.run, work).result()
+
+
+def _rule_diff(doc: dict, test: dict, params: dict) -> dict:
+    rule, facts, want = doc["rules"][test["rule_id"]], test.get("facts", {}), test["expect"]
+    if rule["kind"] == "hard":
+        got = {"triggered": triggered(rule, test["input"], facts, params)}
+    else:
+        got = decide(rule, test["input"], facts, params)
+        got["levels"] = [[a["role_id"] for a in level] for level in got["levels"]]
+    return {k: got.get(k) for k in want if got.get(k) != want[k]}
+
+
+def _flow_diff(doc: dict, test: dict, params: dict) -> dict:
+    flow, want = doc["workflows"][test["workflow_id"]], test["expect"]
+    fx = _Sample(doc, test, params)
+    r = _run(run_flow(flow, test["input"], params, doc["business"].get("working_time"), fx))
+    went = {v.step for v in r.visits}
+    diff = {} if r.end == want["end"] else {"end": r.end, **({"lý do": fx.stuck_reasons[0]} if fx.stuck_reasons else {})}
+    diff.update({s: "không đi qua" for s in want.get("visits", []) if s not in went})
+    diff.update({s: "lại đi qua" for s in want.get("skips", []) if s in went})
+    return diff

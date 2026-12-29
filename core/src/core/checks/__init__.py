@@ -12,7 +12,7 @@ from blueprint import validate
 from ..catalog import Catalog
 from . import flows, notices, rules, structure, views
 from .common import Checker
-from .samples import run_tests
+from ..simulate import run_tests
 
 BLOCKING = (structure.references, structure.organization, structure.masters, rules.rules, rules.overlaps, structure.agents,
             flows.flows, views.views, views.role_access, structure.personal_data)
