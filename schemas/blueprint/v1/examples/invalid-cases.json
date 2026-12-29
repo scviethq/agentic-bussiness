@@ -421,6 +421,16 @@
       "name": "Vị trí trên canvas của một bước không có",
       "expect": "K01",
       "set": [[["layout", "wf_wholesale_order.khong_co"], { "x": 0, "y": 0 }]]
+    },
+    {
+      "name": "Ô được để trống mà bước sau bắt buộc phải có",
+      "expect": "K03",
+      "set": [[["workflows", "wf_quick_order", "start", "manual", "input", "discount", "required"], null]]
+    },
+    {
+      "name": "Tool hoàn tác cần thứ mà bước không có",
+      "expect": "K03",
+      "set": [[["workflows", "wf_quick_order", "steps", "reserve", "undo"], "crm.move_visit"]]
     }
   ]
 }

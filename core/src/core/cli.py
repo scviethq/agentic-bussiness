@@ -1,15 +1,18 @@
-"""Lệnh `agb` cho đội triển khai. Lát 0 chỉ có `agb blueprint validate` và `upgrade`."""
+"""Lệnh `agb` cho đội triển khai. Hiện có `agb blueprint validate` và `upgrade`."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from .upgrade import CannotUpgrade, upgrade
-from .validate import validate
+from blueprint import CannotUpgrade, upgrade
+
+from .catalog import load_catalog
+from .checks import check
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 blueprint_app = typer.Typer(no_args_is_help=True, help="Kiểm và nâng bản thiết kế")
@@ -25,17 +28,16 @@ def validate_cmd(
     file: Path,
     as_json: Annotated[bool, typer.Option("--json", help="In kết quả dạng JSON")] = False,
 ) -> None:
-    """Kiểm một bản thiết kế. Thoát 0 khi hợp lệ, 1 khi có lỗi."""
-    problems = validate(_read(file))
+    """Kiểm một bản thiết kế, mọi mã K01 đến K28 đọc được từ file. Thoát 0 khi hợp lệ, 1 khi có lỗi."""
+    found = check(_read(file), load_catalog())
+    errors = [f for f in found if f.blocking]
     if as_json:
-        typer.echo(json.dumps({"valid": not problems, "problems": [p.to_dict() for p in problems]}, ensure_ascii=False))
-    elif problems:
-        for p in problems:
-            typer.echo(f"{p.path or '(gốc)'}: {p.message}")
-        typer.echo(f"{len(problems)} lỗi", err=True)
+        typer.echo(json.dumps({"valid": not errors, "findings": [asdict(f) for f in found]}, ensure_ascii=False))
     else:
-        typer.echo("Hợp lệ")
-    raise typer.Exit(1 if problems else 0)
+        for f in found:
+            typer.echo(f"{'' if f.blocking else 'cảnh báo '}{f.code} {f.message}")
+        typer.echo(f"{len(errors)} lỗi" if errors else "Hợp lệ")
+    raise typer.Exit(1 if errors else 0)
 
 
 @blueprint_app.command("upgrade")

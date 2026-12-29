@@ -22,7 +22,7 @@ def make_minimal_doc(schema_version: str = "1.3") -> dict:
 
 
 def patched(doc: dict, path: list, value):
-    """Như patched() trong schemas/check.py: None là bỏ đi, {"$null": true} là ghi null."""
+    """None là bỏ đi, {"$null": true} là ghi null."""
     import copy
 
     doc = copy.deepcopy(doc)

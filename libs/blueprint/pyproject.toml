@@ -1,12 +1,9 @@
 [project]
 name = "blueprint"
 version = "0.1.0"
-description = "Kiểm và nâng bản thiết kế doanh nghiệp; lệnh agb"
+description = "Kiểm và nâng bản thiết kế doanh nghiệp"
 requires-python = ">=3.12,<3.13"
-dependencies = ["jsonschema>=4.21", "typer>=0.12"]
-
-[project.scripts]
-agb = "blueprint.cli:app"
+dependencies = ["jsonschema>=4.21"]
 
 [build-system]
 requires = ["hatchling"]

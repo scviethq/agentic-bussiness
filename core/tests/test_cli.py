@@ -2,7 +2,7 @@ import json
 
 from typer.testing import CliRunner
 
-from blueprint.cli import app
+from core.cli import app
 
 runner = CliRunner()
 
@@ -24,12 +24,12 @@ def test_validate_bad_exit_1_and_json(tmp_path, minimal_doc):
     r = runner.invoke(app, ["blueprint", "validate", str(write(tmp_path, doc)), "--json"])
     assert r.exit_code == 1
     data = json.loads(r.stdout)
-    assert data["valid"] is False and data["problems"][0]["path"] == "business.name"
+    assert data["valid"] is False and data["findings"][0]["code"] == "schema" and "business.name" in data["findings"][0]["message"]
 
 
 def test_validate_ok_json(tmp_path, minimal_doc):
     r = runner.invoke(app, ["blueprint", "validate", str(write(tmp_path, minimal_doc())), "--json"])
-    assert r.exit_code == 0 and json.loads(r.stdout) == {"valid": True, "problems": []}
+    assert r.exit_code == 0 and json.loads(r.stdout) == {"valid": True, "findings": []}
 
 
 def test_upgrade_prints_to_stdout_and_does_not_overwrite(tmp_path, minimal_doc):

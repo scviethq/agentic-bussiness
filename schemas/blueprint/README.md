@@ -16,24 +16,21 @@ Nền tảng luôn hướng schema: phần nào của bản thiết kế cũng c
 | [../module/v1/](../module/v1/module.schema.json) | Schema của gói phân hệ và sáu bản khai: kế toán, CRM, bán hàng, kho, sản xuất, nhân sự |
 | [../adapter/v1/](../adapter/v1/adapter.schema.json) | Schema khai năng lực của adapter và năm khai báo: Odoo, NetSuite, KiotViet, MISA, bảng tính |
 | [../eval/v1/](../eval/v1/eval.schema.json) | Schema của bộ câu hỏi đánh giá agent, kèm sáu câu mẫu |
-| [../check.py](../check.py) | Kiểm tất cả các file trên và chạy các kịch bản mẫu |
 
 Kiểm tất cả, chạy ở gốc kho:
 
 ```bash
-uv run --no-project --with 'jsonschema>=4.21' python schemas/check.py
+uv run pytest core
 
 # kiểm một bản thiết kế viết tay
-uv run --no-project --with 'jsonschema>=4.21' python schemas/check.py khach-a.json
+uv run agb blueprint validate khach-a.json
 ```
 
-Schema chỉ kiểm **hình dạng** của tài liệu. Nội dung do các mã K01 đến K28 kiểm, danh sách ở [thiet-ke-chi-tiet.md](../../thiet-ke-chi-tiet.md) mục 5.4. `check.py` làm những mã chỉ cần đọc bản thiết kế là biết:
+Schema chỉ kiểm **hình dạng** của tài liệu. Nội dung do các mã K01 đến K28 kiểm, danh sách ở [thiet-ke-chi-tiet.md](../../thiet-ke-chi-tiet.md) mục 5.4. Bộ kiểm tra ở [core/src/core/checks/](../../core/src/core/checks/) làm những mã chỉ cần đọc bản thiết kế là biết:
 
 - **Chặn:** K01 đến K05, K13, K15 đến K20, K23 đến K26, K28.
 - **Cảnh báo:** K08, K10, K12, K19b, K20 (tool mà agent không dùng), K21, K27.
 - **Chưa làm,** vì cần người dùng hoặc bản chạy thật: K06, K07, K09, K11, K14, K22.
-
-Bộ kiểm tra của sản phẩm nằm ở lát 1. `check.py` là bản mẫu và là bộ ca để đối chiếu.
 
 ## Quy ước
 

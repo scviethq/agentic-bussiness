@@ -6,6 +6,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "agentic-core",
     "blueprint",
     "instance-api",
     "release-signing",
@@ -21,9 +22,10 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["libs/blueprint", "bundle/api", "libs/release", "control"]
+members = ["libs/blueprint", "bundle/api", "libs/release", "control", "core"]
 
 [tool.uv.sources]
+agentic-core = { workspace = true }
 blueprint = { workspace = true }
 instance-api = { workspace = true }
 release-signing = { workspace = true }

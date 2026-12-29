@@ -303,7 +303,7 @@ Các phần tử lưu theo khóa định danh, không theo thứ tự mảng. Nh
 | K27 | Quy tắc động mà không luồng nào hỏi | Cảnh báo |
 | K28 | Quy tắc dùng số liệu đồng bộ theo chu kỳ phải ghi số đó được cũ tối đa bao lâu (`max_age`) | Chặn |
 
-`schemas/check.py` đã chạy được các mã chỉ cần đọc bản thiết kế là biết, và chạy được với một bản thiết kế bất kỳ. K06, K07, K09, K11, K14, K22 cần người dùng hoặc bản chạy thật nên để lát 1 trở đi.
+Thư viện `core` và lệnh `agb blueprint validate` chạy các mã chỉ cần đọc bản thiết kế là biết. K06, K07, K09, K11, K14, K22 cần người dùng hoặc bản chạy thật nên làm ở lát 1b.
 
 ### 5.5. Bản cấu hình
 
@@ -368,7 +368,7 @@ tests:
 - Chạy ở hai nơi: trong Studio mỗi khi quy tắc, tham số hoặc luồng đổi (K25), và trên bản thử với adapter `fake` trước khi chạy thật.
 - Kịch bản của quy tắc cứng ghi số liệu giả ở `facts` và mong đợi `triggered: true` hoặc `false`.
 - Quy tắc trả ra con số, như tỷ lệ hoa hồng, thì ghi con số mong đợi ở `expect.values`. Nhờ vậy gõ nhầm 1,5 thành 15 sẽ bị bắt.
-- `schemas/check.py` đã chạy được 20 kịch bản của hai ví dụ bằng một bộ thông dịch tối giản. Đây là phép thử cách khai báo, chưa phải bộ máy thật.
+- Kịch bản mẫu chạy bằng chính bộ thông dịch của bộ máy (`core`), chỉ thay các bước gọi ra ngoài bằng câu trả lời viết sẵn.
 
 ## 6. Quy tắc
 

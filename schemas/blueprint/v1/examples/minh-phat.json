@@ -601,7 +601,7 @@
           "output": {
             "customer_id": { "type": "string", "label": "Đại lý", "required": true },
             "items": { "type": "list", "label": "Mặt hàng", "required": true },
-            "discount": { "type": "percent", "label": "Chiết khấu" }
+            "discount": { "type": "percent", "label": "Chiết khấu, ghi 0 nếu không có", "required": true }
           },
           "remind_after": "2wh",
           "expires_after": "4wh",
@@ -701,7 +701,7 @@
           "input": {
             "customer_id": { "type": "string", "label": "Đại lý", "required": true },
             "items": { "type": "list", "label": "Mặt hàng", "required": true },
-            "discount": { "type": "percent", "label": "Chiết khấu" }
+            "discount": { "type": "percent", "label": "Chiết khấu, ghi 0 nếu không có", "required": true }
           }
         }
       },
