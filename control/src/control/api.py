@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from login import Attempts
+from login import Attempts, Box
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -244,6 +244,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
         app.state.settings = settings
         app.state.starter = starter
         app.state.attempts = Attempts()
+        app.state.box = Box(settings.studio_secret_key) if settings.studio_secret_key else None
         try:
             if lifespan_hook is None:
                 yield

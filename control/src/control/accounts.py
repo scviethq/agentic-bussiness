@@ -2,7 +2,7 @@
 from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
-from login import Busy, check_password_rules, clean_email, hash_password, hash_token, new_token, verify_password
+from login import Box, Busy, check_password_rules, clean_email, hash_password, hash_token, new_secret, new_token, used_step, verify_password
 from sqlalchemy.orm import Session
 
 from control.models import LoginSession, PasswordLink, User
@@ -11,6 +11,7 @@ __all__ = ["Busy", "check_password_rules", "clean_email", "close_sessions", "has
            "redeem_link", "session_user", "verify_password"]
 
 IDLE, LIFETIME = timedelta(hours=12), timedelta(days=7)
+HALF_LIFE = timedelta(minutes=10)  # đã đúng mật khẩu mà chưa xong bước hai
 SEEN_EVERY = timedelta(minutes=1)
 
 
@@ -49,24 +50,26 @@ def redeem_link(session: Session, token: str, password: str, now: datetime | Non
         return None
     check_password_rules(password, user.email)
     user.password_hash, link.used_at = hash_password(password), now
+    user.totp_sealed = user.totp_step = None  # đường dẫn mới cũng là cách cứu khi mất điện thoại
     close_sessions(session, user=user)
     return user
 
 
 # ---- phiên ----
 
-def open_session(session: Session, user: User, now: datetime | None = None) -> str:
+def open_session(session: Session, user: User, now: datetime | None = None, *, complete: bool = True) -> str:
     now = now or datetime.now(UTC)
     session.execute(sa.delete(LoginSession).where(
         LoginSession.user_id == user.id,
         sa.or_(LoginSession.last_seen_at <= now - IDLE, LoginSession.created_at <= now - LIFETIME)))
     token = new_token()
-    session.add(LoginSession(token_hash=hash_token(token), user_id=user.id, created_at=now, last_seen_at=now))
+    session.add(LoginSession(token_hash=hash_token(token), user_id=user.id, created_at=now, last_seen_at=now, complete=complete))
     session.flush()
     return token
 
 
-def session_user(session: Session, token: str, now: datetime | None = None) -> User | None:
+def session_user(session: Session, token: str, now: datetime | None = None, *, half: bool = False) -> User | None:
+    """`half`: nhận cả phiên mới qua được mật khẩu, chỉ dùng cho các đường của bước hai."""
     now = now or datetime.now(UTC)
     found = session.execute(
         sa.select(LoginSession, User).join(User, User.id == LoginSession.user_id)
@@ -75,6 +78,8 @@ def session_user(session: Session, token: str, now: datetime | None = None) -> U
         return None
     login, user = found
     if now - login.last_seen_at >= IDLE or now - login.created_at >= LIFETIME:
+        return None
+    if not login.complete and (not half or now - login.created_at >= HALF_LIFE):
         return None
     if now - login.last_seen_at >= SEEN_EVERY:
         seen = session.execute(sa.update(LoginSession).where(LoginSession.token_hash == login.token_hash)
@@ -89,3 +94,38 @@ def close_sessions(session: Session, *, user: User | None = None, token: str | N
         raise TypeError("Cần đúng một trong user hoặc token")
     which = LoginSession.user_id == user.id if user else LoginSession.token_hash == hash_token(token)
     session.execute(sa.delete(LoginSession).where(which))
+
+
+# ---- bước hai ----
+
+def _about(user: User) -> str:
+    return f"totp:{user.id}"
+
+
+def has_second_step(box: Box, user: User) -> bool:
+    """Bí mật đang giữ còn mở được không. Đổi STUDIO_SECRET_KEY thì không, và mọi người phải cài lại."""
+    return user.totp_sealed is not None and box.open(user.totp_sealed, _about(user)) is not None
+
+
+def offer_secret(box: Box, user: User) -> tuple[str, str]:
+    """(bí mật để hiện, bản mã trang giữ hộ tới lúc xác nhận). Chưa ghi gì: bỏ dở thì không ai bị khóa ngoài."""
+    secret = new_secret()
+    return secret, box.seal(secret, f"cài:{_about(user)}")
+
+
+def pass_second_step(box: Box, user: User, code: str, held: str | None) -> bool:
+    """Nhập mã, hoặc xác nhận lần cài đầu. Người gọi đã khóa dòng `user`."""
+    if has_second_step(box, user):
+        step = used_step(box.open(user.totp_sealed, _about(user)), code, user.totp_step)
+    else:
+        try:
+            secret = box.open(held or "", f"cài:{_about(user)}")
+        except ValueError:
+            return False
+        step = used_step(secret, code, None) if secret else None
+        if step is not None:
+            user.totp_sealed = box.seal(secret, _about(user))
+    if step is None:
+        return False
+    user.totp_step = step
+    return True

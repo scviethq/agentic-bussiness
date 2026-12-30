@@ -140,6 +140,19 @@ def require_user(request: Request, _: Annotated[None, Depends(check_origin)]) ->
 CurrentUser = Annotated[User, Depends(require_user)]
 
 
+def half_user(request: Request, _: Annotated[None, Depends(check_origin)]) -> User:
+    """Đã đúng mật khẩu, có thể còn thiếu bước hai."""
+    token = request.cookies.get(cookie_name(request))
+    if token:
+        with request.app.state.session_factory.begin() as s:
+            if user := accounts.session_user(s, token, half=True):
+                return user
+    raise HTTPException(401, "Hãy đăng nhập")
+
+
+HalfUser = Annotated[User, Depends(half_user)]
+
+
 def require_admin(user: CurrentUser) -> User:
     if not user.is_admin:
         raise HTTPException(403, "Việc này cần quyền quản trị")

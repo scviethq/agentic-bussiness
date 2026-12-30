@@ -9,6 +9,7 @@ import secrets
 import sys
 from urllib.parse import urlsplit
 
+from login import Box
 from pydantic import ValidationError
 from release_signing import generate_keypair
 
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         "PROXY_ENTRYPOINT": args.proxy_entrypoint,
         "PROXY_CERT_RESOLVER": args.proxy_cert_resolver,
         "DB_PASSWORD": secrets.token_hex(24),
+        "STUDIO_SECRET_KEY": Box.new_key(),
         "SIGNING_PRIVATE_KEY": private,
         "SIGNING_PUBLIC_KEYS": public,
     }

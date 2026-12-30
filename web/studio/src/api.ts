@@ -118,6 +118,9 @@ export type ScheduleOut = Asked & {
 };
 
 export type Me = { email: string; name: string; is_admin: boolean };
+/** `next`: còn phải làm gì trước khi vào, null là vào được rồi. */
+export type SignedIn = Me & { next: "code" | "setup" | null };
+export type Setup = { secret: string; held: string; qr: string[] };
 export type Account = Me & { id: string; active: boolean; has_password: boolean };
 export type Member = { email: string; name: string };
 
@@ -163,10 +166,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 const at = (slug: string, action = "") => `/api/businesses/${encodeURIComponent(slug)}${action && `/${action}`}`;
 
 export const api = {
-  me: () => request<Me>("GET", "/api/me"),
-  login: (email: string, password: string) => request<Me>("POST", "/api/login", { email, password }),
+  me: () => request<SignedIn>("GET", "/api/me"),
+  login: (email: string, password: string) => request<SignedIn>("POST", "/api/login", { email, password }),
   logout: () => request<unknown>("POST", "/api/logout"),
-  setPassword: (token: string, password: string) => request<Me>("POST", "/api/password", { token, password }),
+  setPassword: (token: string, password: string) => request<SignedIn>("POST", "/api/password", { token, password }),
+  startSetup: () => request<Setup>("POST", "/api/second-step/setup"),
+  secondStep: (code: string, held?: string) => request<SignedIn>("POST", "/api/second-step", { code, held }),
   users: () => request<Account[]>("GET", "/api/users"),
   addUser: (body: Me) => request<{ user: Account; link: string }>("POST", "/api/users", body),
   newLink: (id: string) => request<{ link: string }>("POST", `/api/users/${id}/link`),

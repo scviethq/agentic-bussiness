@@ -47,7 +47,9 @@ services:
     image: ${IMAGE_PREFIX:?}/control-api:${STUDIO_VERSION:?}
     # Một tiến trình: số lần thử mật khẩu đếm trong bộ nhớ của nó.
     command: ["uvicorn", "--factory", "control.api:build_app", "--host", "0.0.0.0", "--port", "8000"]
-    environment: *control-env
+    environment:
+      <<: *control-env
+      STUDIO_SECRET_KEY: ${STUDIO_SECRET_KEY:-}   # có khóa này thì mọi tài khoản phải qua xác thực hai bước
     depends_on:
       studio-migrate: {condition: service_completed_successfully}
       studio-temporal-namespace: {condition: service_completed_successfully}

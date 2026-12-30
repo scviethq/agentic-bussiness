@@ -2,7 +2,9 @@
 
 Từ phiên bản 0.6.0, trang của mỗi doanh nghiệp (ví dụ `https://minh-phat-tap.ceverp.io.vn`) là nơi nhân viên đăng nhập. Mỗi người thấy các màn hình đã khai cho vai trò của mình. Bản này chỉ xem; nhập đơn, duyệt và hỏi AI sẽ có ở bản sau.
 
-Bản 0.6.0 chưa nối với Odoo hay phần mềm nào khác. Tài khoản thử thấy số liệu mẫu. Người dùng thật chỉ thấy số liệu nào đang lấy từ file đã nạp; phần còn lại ghi "Chưa có kết nối tới …", không bao giờ hiện số giả.
+Từ 0.7.0, màn hình đọc được số liệu thật từ Odoo. Người dùng thật chỉ thấy số liệu từ Odoo đã nối hoặc từ file đã nạp; phần còn lại ghi "Chưa có kết nối tới …", không bao giờ hiện số giả. Tài khoản thử luôn thấy số liệu mẫu, kể cả khi đã nối Odoo.
+
+**Luồng tự động chưa đọc Odoo.** Bản này mới có màn hình đọc Odoo. Các bước chạy theo luồng vẫn dùng số liệu mẫu hoặc file, đến bản sau mới nối.
 
 ## Phần 1. Cho BA
 
@@ -56,17 +58,38 @@ Chọn vai trò và đơn vị, bấm **Thêm**, rồi gửi đường dẫn đ�
 
 Người nghỉ việc: bấm **Sửa**, rồi **Khóa tài khoản**. Người đó bị đăng xuất ngay. Luôn phải còn ít nhất một quản trị.
 
-### Mã nhân viên ở phần mềm khác
+### Nối Odoo
 
-Muốn nhân viên thấy đúng đơn của mình, phần mềm phải biết người đó là ai trong Odoo hay phần mềm bán hàng. Ô này nằm trong phần **Sửa** của từng người. Bản 0.6.0 chưa đọc phần mềm nào nên chưa cần điền.
+Cần có sẵn, ở phía Odoo:
+
+- Odoo từ bản 17. Đã thử với bản 17, 18 và 19 cộng đồng, chưa thử với Odoo của một khách thật.
+- Odoo mở được từ internet bằng `https://`. Địa chỉ trong mạng nội bộ thì không nối được.
+- Nếu dùng Odoo Online: theo tài liệu của Odoo, chỉ gói Custom mới cho phần mềm khác nối vào.
+- **Một tài khoản riêng, chỉ có quyền xem**: bán hàng, kho, hóa đơn và lịch. Tài khoản phải xem được đơn của mọi người, vì nền tảng tự lọc theo từng nhân viên. Có nhiều công ty trong một Odoo thì cho tài khoản này vào đủ các công ty.
+
+Các bước:
+
+1. Đăng nhập Odoo bằng tài khoản riêng đó. Bấm ảnh đại diện → **Hồ sơ của tôi** → **Bảo mật tài khoản** → **Khóa API mới**. Chép khóa, Odoo chỉ hiện một lần.
+2. Ở trang của doanh nghiệp, vào **Kết nối**, điền địa chỉ, tên database, tên đăng nhập và khóa, bấm **Lưu và kiểm tra**.
+3. Xem kết quả. Mỗi loại dữ liệu ghi "đọc được" hoặc lý do không đọc được, ví dụ tài khoản thiếu quyền hay Odoo chưa cài phân hệ đó.
+
+Trang báo "Tài khoản này sửa được dữ liệu" thì nên đổi sang tài khoản chỉ xem. Nền tảng không ghi gì vào Odoo ở bản này.
+
+Khóa lưu dưới dạng đã mã hóa và không xem lại được. **Khóa Odoo thường hết hạn sau 90 ngày**: tạo khóa mới, bấm **Sửa** rồi dán vào.
+
+### Cho biết ai là ai trong Odoo
+
+Muốn nhân viên thấy đúng đơn của mình, phải chỉ ra người đó là ai trong Odoo. Vào **Người dùng**, bấm **Sửa** ở từng người, chọn tên trong danh sách lấy từ Odoo. Người có cùng email được gợi ý sẵn, nhưng vẫn phải bấm lưu.
+
+Chưa chọn thì các màn hình "của tôi" báo thiếu mã, không hiện đơn của người khác.
 
 ## Phần 3. Cho người vận hành
 
 ### Khóa mã hóa
 
-Mỗi bản chạy tự tạo một khóa trong volume `secrets` lúc khởi động lần đầu. Khóa này mở phần xác thực hai bước, và không nằm trong bản sao lưu database.
+Mỗi bản chạy tự tạo một khóa trong volume `secrets` lúc khởi động lần đầu. Khóa này mở phần xác thực hai bước và khóa API của Odoo, và không nằm trong bản sao lưu database.
 
-Khôi phục sang server khác thì khóa cũ không còn. Mật khẩu vẫn dùng được, nhưng quản trị phải cài lại ứng dụng xác thực ở lần đăng nhập kế tiếp.
+Khôi phục sang server khác thì khóa cũ không còn. Mật khẩu vẫn dùng được, nhưng quản trị phải cài lại ứng dụng xác thực ở lần đăng nhập kế tiếp, và nhập lại khóa API ở trang Kết nối.
 
 ### Đăng nhập
 
@@ -83,4 +106,7 @@ Khôi phục sang server khác thì khóa cũ không còn. Mật khẩu vẫn d�
 | "Mã không đúng hoặc đã dùng rồi" | Chờ mã kế tiếp. Vẫn sai thì chỉnh giờ điện thoại về tự động |
 | "Lệnh này không đến từ trang của doanh nghiệp" | Đang mở trang qua một địa chỉ khác. Dùng đúng địa chỉ ghi trên Studio |
 | Nhân viên đăng nhập được mà không có menu | Chưa giao vai trò, hoặc vai trò chưa khai `menu` trong bản đang chạy |
+| "Khóa đã lưu không đọc được nữa" ở trang Kết nối | Vừa khôi phục sang server khác. Nhập lại khóa API |
+| Trang Kết nối báo sai khóa API | Khóa hết hạn hoặc đã bị xóa trong Odoo. Tạo khóa mới |
+| Màn hình trống dù Odoo có đơn | Kiểm tra đã chọn đúng người trong Odoo ở phần **Sửa** của người đó chưa, và tài khoản đọc có vào được công ty của đơn không |
 | "sẽ có ở bản sau" trong một khung | Loại khung đó (nhập liệu, so khớp, bảng việc, lịch sản xuất) chưa làm |

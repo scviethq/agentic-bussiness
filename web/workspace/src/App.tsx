@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, UNAUTHORIZED_EVENT, api, type Me, type Menu } from "./api";
+import { Connections } from "./pages/Connections";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { People } from "./pages/People";
 import { SetPassword } from "./pages/SetPassword";
 import { ViewPage } from "./pages/ViewPage";
 
-type Route = { page: "home" | "people" } | { page: "view"; id: string } | { page: "password"; token: string };
+type Route = { page: "home" | "people" | "connections" } | { page: "view"; id: string } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
   const view = hash.match(/^#\/v\/(\w+)$/);
@@ -14,6 +15,7 @@ function parse(hash: string): Route {
   const password = hash.match(/^#\/dat-mat-khau\/([\w-]+)$/);
   if (password) return { page: "password", token: password[1] };
   if (hash === "#/nguoi-dung") return { page: "people" };
+  if (hash === "#/ket-noi") return { page: "connections" };
   return { page: "home" };
 }
 
@@ -92,6 +94,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
 
   function page() {
     if (route.page === "people") return me.is_admin ? <People me={me} onChanged={load} /> : <p className="muted">Bạn không có trang này.</p>;
+    if (route.page === "connections") return me.is_admin ? <Connections /> : <p className="muted">Bạn không có trang này.</p>;
     if (!menu) return error ? <button onClick={load}>Thử lại</button> : <p className="muted">Đang tải…</p>;
     if (route.page === "view") {
       const view = menu.views[route.id];
@@ -123,6 +126,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
           <div className="group">
             <span className="group-name">Quản trị</span>
             <a href="#/nguoi-dung" aria-current={here("#/nguoi-dung")}>Người dùng</a>
+            <a href="#/ket-noi" aria-current={here("#/ket-noi")}>Kết nối</a>
           </div>
         )}
       </nav>

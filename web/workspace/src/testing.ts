@@ -52,5 +52,5 @@ export const PEOPLE: People = {
       roles: [{ role_id: "r_sale", org_unit_id: "ou_kd" }], sources: { sys_3: "17" } }],
   roles: [{ id: "r_sale", name: "Nhân viên kinh doanh" }, { id: "r_head", name: "Trưởng phòng" }],
   org_units: [{ id: "ou_1", name: "Minh Phát" }, { id: "ou_kd", name: "   Phòng Kinh doanh" }],
-  systems: [{ id: "sys_3", name: "Odoo" }],
+  systems: [{ id: "sys_3", name: "Odoo", linked: false }],
 };

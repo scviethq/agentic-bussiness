@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 from login import Attempts, Busy
 
 from instance_api.commands import router as command_router
+from instance_api.connections import Connections
+from instance_api.connections_api import router as connections_router
 from instance_api.db import make_engine
 from instance_api.identity import engine_state, ensure_identity
 from instance_api.login_api import router as login_router
@@ -28,6 +30,7 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.engine = engine
             app.state.settings = settings
             app.state.box = open_box(settings.secrets_dir)
+            app.state.connections = Connections(engine, app.state.box)
             app.state.attempts = Attempts()
             app.state.database_known = database_known(engine, settings.database_url)
             yield
@@ -61,6 +64,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     app.include_router(login_router)
     app.include_router(people_router)
+    app.include_router(connections_router)
     app.include_router(views_router)
     app.include_router(release_router)
     app.include_router(command_router)

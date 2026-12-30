@@ -1,15 +1,17 @@
 """Đăng nhập, đăng xuất, đặt mật khẩu và quản lý tài khoản. Ba đường mở duy nhất của hệ thống nằm ở đây."""
 import math
 import uuid
+from typing import Literal
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from login import qr_rows, setup_uri
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 
 from control import accounts, audit
-from control.api_common import Admin, CurrentUser, SessionDep, check_origin, cookie_name, has_bad_char
-from control.models import User
+from control.api_common import Admin, CurrentUser, HalfUser, SessionDep, check_origin, cookie_name, has_bad_char
+from control.models import LoginSession, User
 from control.users import link_url
 
 router = APIRouter(prefix="/api", dependencies=[Depends(check_origin)])
@@ -24,6 +26,22 @@ class MeOut(BaseModel):
     email: str
     name: str
     is_admin: bool
+
+
+class SignedIn(MeOut):
+    #: Còn phải làm gì trước khi vào: nhập mã, hoặc cài ứng dụng xác thực.
+    next: Literal["code", "setup"] | None = None
+
+
+class SetupOut(BaseModel):
+    secret: str
+    held: str
+    qr: list[str]
+
+
+class CodeIn(BaseModel):
+    code: str = Field(max_length=20)
+    held: str | None = Field(None, max_length=1000)  # chỉ khi đang cài
 
 
 class LoginIn(BaseModel):
@@ -45,15 +63,20 @@ def _cookie_options(request: Request) -> dict:
     return {"key": cookie_name(request), "path": "/", "secure": secure, "httponly": True, "samesite": "strict"}
 
 
-def _enter(session: SessionDep, user: User, request: Request, response: Response) -> MeOut:
-    token = accounts.open_session(session, user)
+def _next(request: Request, user: User) -> str:
+    return "code" if accounts.has_second_step(request.app.state.box, user) else "setup"
+
+
+def _enter(session: SessionDep, user: User, request: Request, response: Response, *, done: bool = False) -> SignedIn:
+    half = request.app.state.box is not None and not done
+    token = accounts.open_session(session, user, complete=not half)
     session.commit()
     response.set_cookie(value=token, max_age=int(accounts.LIFETIME.total_seconds()), **_cookie_options(request))
-    return me_out(user)
+    return SignedIn(**me_out(user).model_dump(), next=_next(request, user) if half else None)
 
 
 @router.post("/login")
-def login(body: LoginIn, session: SessionDep, request: Request, response: Response) -> MeOut:
+def login(body: LoginIn, session: SessionDep, request: Request, response: Response) -> SignedIn:
     try:
         email = accounts.clean_email(body.email)
     except ValueError:
@@ -87,19 +110,56 @@ def login(body: LoginIn, session: SessionDep, request: Request, response: Respon
 
 
 @router.post("/logout", status_code=204)
-def logout(user: CurrentUser, session: SessionDep, request: Request, response: Response) -> None:
+def logout(user: HalfUser, session: SessionDep, request: Request, response: Response) -> None:
     accounts.close_sessions(session, token=request.cookies[cookie_name(request)])
     session.commit()
     response.delete_cookie(**_cookie_options(request))
 
 
 @router.get("/me")
-def me(user: CurrentUser) -> MeOut:
-    return me_out(user)
+def me(user: HalfUser, session: SessionDep, request: Request) -> SignedIn:
+    if _complete(session, request):
+        return SignedIn(**me_out(user).model_dump())
+    if request.app.state.box is None:  # bước hai vừa bị tắt giữa lúc đang đăng nhập
+        raise HTTPException(401, "Hãy đăng nhập lại")
+    return SignedIn(**me_out(user).model_dump(), next=_next(request, user))
+
+
+def _complete(session: SessionDep, request: Request) -> bool:
+    login = session.get(LoginSession, accounts.hash_token(request.cookies[cookie_name(request)]))
+    return login is not None and login.complete
+
+
+@router.post("/second-step/setup")
+def start_setup(user: HalfUser, session: SessionDep, request: Request) -> SetupOut:
+    box = request.app.state.box
+    if box is None or _complete(session, request) or accounts.has_second_step(box, user):
+        raise HTTPException(409, "Tài khoản này không cần cài xác thực hai bước")
+    secret, held = accounts.offer_secret(box, user)
+    return SetupOut(secret=secret, held=held, qr=qr_rows(setup_uri(secret, user.email, "Studio")))
+
+
+@router.post("/second-step")
+def second_step(body: CodeIn, user: HalfUser, session: SessionDep, request: Request, response: Response) -> SignedIn:
+    """Đúng mã thì đổi sang phiên mới, đủ quyền."""
+    box, attempts, address, who = request.app.state.box, request.app.state.attempts, caller_address(request), f"code:{user.id}"
+    if box is None or _complete(session, request):
+        raise HTTPException(409, "Phiên này không cần nhập mã")
+    if wait := attempts.start(who, address):
+        raise HTTPException(429, f"Thử sai quá nhiều lần, hãy đợi {math.ceil(wait / 60)} phút rồi thử lại", headers={"Retry-After": str(wait)})
+    user = session.get(User, user.id, with_for_update=True, populate_existing=True)
+    first = not accounts.has_second_step(box, user)
+    if not accounts.pass_second_step(box, user, body.code, body.held):
+        raise HTTPException(422, "Mã không đúng hoặc đã dùng rồi, hãy chờ mã kế tiếp")
+    attempts.succeeded(who, address)
+    if first:
+        audit.record(session, user.email, "user.second_step_set", None, {})
+    accounts.close_sessions(session, token=request.cookies[cookie_name(request)])
+    return _enter(session, user, request, response, done=True)
 
 
 @router.post("/password")
-def set_password(body: PasswordIn, session: SessionDep, request: Request, response: Response) -> MeOut:
+def set_password(body: PasswordIn, session: SessionDep, request: Request, response: Response) -> SignedIn:
     """Chỉ POST mới dùng đường dẫn: ứng dụng chat hay mở thử đường dẫn để xem trước."""
     try:
         user = accounts.redeem_link(session, body.token, body.password)
