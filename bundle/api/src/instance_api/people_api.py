@@ -71,12 +71,16 @@ class Named(BaseModel):
     name: str
 
 
+class Source(Named):
+    linked: bool  # đã nối, nên hỏi được danh sách người ở đó
+
+
 class PeopleOut(BaseModel):
     people: list[PersonOut]
     roles: list[Named]
     org_units: list[Named]
     #: Phần mềm có dữ liệu chia theo từng người, nên cần biết mã của mỗi người ở đó.
-    systems: list[Named]
+    systems: list[Source]
 
 
 class LinkOut(BaseModel):
@@ -141,8 +145,9 @@ def everyone(admin: Admin, c: Db, request: Request) -> PeopleOut:
         doc = current(request.app.state.engine).program.doc
     except NoRelease:
         return PeopleOut(people=_everyone(c), roles=[], org_units=[], systems=[])
+    linked = set(c.execute(sa.text("SELECT system_id FROM registry.connection")).scalars())
     return PeopleOut(people=_everyone(c), roles=[Named(id=r, name=x["label"]) for r, x in doc["roles"].items() if x.get("enabled", True)],
-                     org_units=_tree(doc["org_units"]), systems=[Named(id=s, name=doc["systems"][s]["name"]) for s in owned_systems(doc)])
+                     org_units=_tree(doc["org_units"]), systems=[Source(id=s, name=doc["systems"][s]["name"], linked=s in linked) for s in owned_systems(doc)])
 
 
 @router.post("", status_code=201)

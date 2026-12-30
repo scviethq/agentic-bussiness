@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 import sqlalchemy as sa
-from adapters import Adapter, SourceDown
+from adapters import Adapter, SourceDown, SourceRefused
 from core.compiler import Program
 from core.refs import MissingValue, resolve
 from core.rules import hard_rules, triggered
@@ -126,7 +126,10 @@ class Gateway:
                 where[owner] = codes
             if (system, entity) not in seen:
                 seen.append((system, entity))
-            return source.read(entity, **where)
+            try:
+                return source.read(entity, **where)
+            except SourceRefused as e:
+                raise ToolRefused(str(e)) from e
 
         return tool(read, {k: v for k, v in call.args.items() if v is not None}), seen, refused
 

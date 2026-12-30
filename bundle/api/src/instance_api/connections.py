@@ -1,0 +1,103 @@
+"""Kết nối tới phần mềm nguồn: địa chỉ, tài khoản, khóa đã mã hóa, và lần kiểm tra gần nhất."""
+from __future__ import annotations
+
+import json
+import threading
+import time
+from dataclasses import asdict, dataclass
+
+import sqlalchemy as sa
+from adapters import SourceDown, SourceRefused
+from adapters.odoo import Login, Odoo, OdooAdapter
+from core.catalog import load_catalog
+from engine.releases import NoRelease, current
+from login import Box
+
+KEEP_SECONDS = 600  # sau đó hỏi lại Odoo có những trường nào, tài khoản xem được công ty nào
+
+
+@dataclass(frozen=True)
+class Saved:
+    login: Login | None  # None: khóa không mở được, ví dụ vừa khôi phục sang server khác
+    row: dict
+
+
+def _about(system_id: str, url: str, database: str, login: str) -> str:
+    return "connection:" + json.dumps([system_id, url, database, login])
+
+
+def save(c: sa.Connection, box: Box, system_id: str, login: Login) -> None:
+    c.execute(sa.text("INSERT INTO registry.connection (system_id, url, database, login, key_sealed) VALUES (:s, :u, :d, :l, :k) "
+                      "ON CONFLICT (system_id) DO UPDATE SET url = :u, database = :d, login = :l, key_sealed = :k, key_set_at = now(), checked_at = NULL, findings = NULL"),
+              {"s": system_id, "u": login.url, "d": login.database, "l": login.user,
+               "k": box.seal(login.key, _about(system_id, login.url, login.database, login.user))})
+
+
+def load(c: sa.Connection, box: Box, system_id: str) -> Saved | None:
+    row = c.execute(sa.text("SELECT * FROM registry.connection WHERE system_id = :s"), {"s": system_id}).mappings().one_or_none()
+    if row is None:
+        return None
+    key = box.open(row["key_sealed"], _about(system_id, row["url"], row["database"], row["login"]))
+    return Saved(key and Login(row["url"], row["database"], row["login"], key), dict(row))
+
+
+def holds(doc: dict, system_id: str) -> dict[str, dict]:
+    """Loại dữ liệu bản thiết kế lấy ở phần mềm này → các trường công ty khai riêng."""
+    out: dict[str, dict] = {}
+    for m in doc["module_instances"].values():
+        for entity, d in m.get("data", {}).items():
+            if d.get("system_id", m["system_id"]) == system_id:
+                out[entity] = out.get(entity, {}) | d.get("fields", {})
+    return out
+
+
+class Connections:
+    """Các kết nối đang mở của một bản chạy. Đổi địa chỉ, khóa hay bản phát hành thì lần đọc kế tiếp dùng cái mới."""
+
+    def __init__(self, engine: sa.Engine, box: Box):
+        self.engine, self.box = engine, box
+        self._open: dict[str, tuple[float, Login, Odoo]] = {}
+        self._lock = threading.Lock()
+
+    def odoo(self, system_id: str) -> Odoo | None:
+        with self.engine.connect() as c:
+            saved = load(c, self.box, system_id)
+        if saved is None or saved.login is None:
+            return None
+        with self._lock:
+            opened, login, odoo = self._open.get(system_id, (0.0, None, None))
+            if odoo is None or login != saved.login or time.monotonic() - opened > KEEP_SECONDS:
+                odoo = Odoo(saved.login)
+                self._open[system_id] = (time.monotonic(), saved.login, odoo)
+            return odoo
+
+    def adapter(self, system_id: str) -> OdooAdapter | None:
+        odoo = self.odoo(system_id)
+        try:
+            own = holds(current(self.engine).program.doc, system_id)
+        except NoRelease:
+            return None
+        declared = load_catalog().adapters["odoo"]["entities"]
+        return odoo and OdooAdapter(odoo, lambda entity: declared.get(entity, {}).get("fields", {}) | {k: {"table": f["table"], "field": f["field"]} for k, f in own.get(entity, {}).items()})
+
+    def check(self, system_id: str) -> dict:
+        """Hỏi thử từng loại dữ liệu và ghi lại kết quả."""
+        with self._lock:
+            self._open.pop(system_id, None)
+        adapter = self.adapter(system_id)
+        if adapter is None:
+            raise KeyError(system_id)
+        wanted = list(holds(current(self.engine).program.doc, system_id))
+        found: dict = {"version": None, "reason": None, "items": [], "can_write": False}
+        try:
+            found["version"] = adapter.odoo.version
+            _ = adapter.odoo.context
+            found["items"] = [asdict(f) for f in adapter.look_over(wanted)]
+            readable = [f["entity"] for f in found["items"] if f["reason"] is None]
+            found["can_write"] = any(adapter.can_write(e) for e in readable)
+        except (SourceRefused, SourceDown) as e:
+            found["reason"] = str(e)
+        with self.engine.begin() as c:
+            c.execute(sa.text("UPDATE registry.connection SET checked_at = now(), findings = CAST(:f AS jsonb) WHERE system_id = :s"),
+                      {"f": json.dumps(found, ensure_ascii=False), "s": system_id})
+        return found

@@ -36,8 +36,15 @@ export type Person = {
   id: string; name: string; email: string; trial: boolean; is_admin: boolean; active: boolean; has_password: boolean;
   roles: Held[]; sources: Record<string, string>;
 };
-export type People = { people: Person[]; roles: Named[]; org_units: Named[]; systems: Named[] };
+export type People = { people: Person[]; roles: Named[]; org_units: Named[]; systems: (Named & { linked: boolean })[] };
 export type NewPerson = { email: string; name: string; trial: boolean; is_admin: boolean; roles: Held[] };
+
+export type Connection = {
+  system_id: string; name: string; platform: string; way: "odoo" | "file" | "later"; holds: string[];
+  url: string | null; database: string | null; login: string | null; key_set_at: string | null; key_lost: boolean;
+  check: { at: string; version: number | null; reason: string | null; can_write: boolean; items: { label: string; reason: string | null; missing: string[] }[] } | null;
+};
+export type SourcePerson = { id: string; name: string; email: string };
 
 export const UNAUTHORIZED_EVENT = "workspace:unauthorized";
 
@@ -70,6 +77,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+const connection = (id: string, what = "") => `/api/connections/${encodeURIComponent(id)}${what && `/${what}`}`;
 const person = (id: string, what = "") => `/api/people/${encodeURIComponent(id)}${what && `/${what}`}`;
 
 export const api = {
@@ -82,6 +90,11 @@ export const api = {
   menu: () => request<Menu>("GET", "/api/me/menu"),
   block: (view: string, block: string, filters: Filters) =>
     request<BlockData>("GET", `/api/views/${encodeURIComponent(view)}/blocks/${encodeURIComponent(block)}?filters=${encodeURIComponent(JSON.stringify(filters))}`),
+  connections: () => request<Connection[]>("GET", "/api/connections"),
+  saveConnection: (id: string, body: { url: string; database: string; login: string; key: string | null }) => request<Connection[]>("PUT", connection(id), body),
+  checkConnection: (id: string) => request<Connection[]>("POST", connection(id, "check")),
+  removeConnection: (id: string) => request<Connection[]>("DELETE", connection(id)),
+  sourcePeople: (id: string) => request<SourcePerson[]>("GET", connection(id, "people")),
   people: () => request<People>("GET", "/api/people"),
   addPerson: (body: NewPerson) => request<{ token: string }>("POST", "/api/people", body),
   newLink: (id: string) => request<{ token: string }>("POST", person(id, "link")),

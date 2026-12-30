@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Held, type Me, type Named, type People as Data, type Person } from "../api";
+import { api, type Held, type Me, type Named, type People as Data, type Person, type SourcePerson } from "../api";
 
 const linkFor = (token: string) => `${window.location.origin}/#/dat-mat-khau/${token}`;
 
@@ -131,6 +131,26 @@ function NewPerson({ data, onAdd, onCancel }: { data: Data; onAdd: (p: { email: 
   );
 }
 
+/** Đã nối thì chọn người trong danh sách của phần mềm; chưa nối hoặc không đọc được danh sách thì gõ mã. */
+function SourceCode({ system: s, email, value, onChange }: { system: Data["systems"][number]; email: string; value: string; onChange: (v: string) => void }) {
+  const [people, setPeople] = useState<SourcePerson[] | null>(null);
+  useEffect(() => { if (s.linked) api.sourcePeople(s.id).then(setPeople).catch(() => setPeople(null)); }, [s.id, s.linked]);
+  if (!people) return <label className="field"><span>{s.name}</span><input maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} /></label>;
+  const match = people.find((x) => x.email.toLowerCase() === email.toLowerCase());
+  return (
+    <div className="field">
+      <label className="field"><span>{s.name}</span>
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Chưa nối</option>
+          {value && !people.some((x) => x.id === value) && <option value={value}>Mã {value} (không còn trong danh sách)</option>}
+          {people.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.email})</option>)}
+        </select>
+      </label>
+      {match && match.id !== value && <button type="button" className="link" onClick={() => onChange(match.id)}>Chọn {match.name}, cùng email</button>}
+    </div>
+  );
+}
+
 function Edit({ person: p, data, self, act, onLink }: { person: Person; data: Data; self: boolean; act: (w: () => Promise<Person[]>) => Promise<boolean>; onLink: () => void }) {
   const [roles, setRoles] = useState(p.roles);
   const [codes, setCodes] = useState<Record<string, string>>(p.sources);
@@ -145,7 +165,7 @@ function Edit({ person: p, data, self, act, onLink }: { person: Person; data: Da
         <fieldset className="roles"><legend>Mã nhân viên ở từng phần mềm</legend>
           <p className="muted">Để màn hình chỉ hiện đơn, lịch thăm, chỉ tiêu của người này. Chưa điền thì họ chưa thấy số liệu của phần mềm đó.</p>
           {data.systems.map((s) => (
-            <label key={s.id} className="field"><span>{s.name}</span><input maxLength={200} value={codes[s.id] ?? ""} onChange={(e) => setCodes({ ...codes, [s.id]: e.target.value })} /></label>
+            <SourceCode key={s.id} system={s} email={p.email} value={codes[s.id] ?? ""} onChange={(v) => setCodes({ ...codes, [s.id]: v })} />
           ))}
           <div><button disabled={!Object.keys(changed).length} onClick={() => act(() => api.setSources(p.id, changed))}>Lưu mã</button></div>
         </fieldset>

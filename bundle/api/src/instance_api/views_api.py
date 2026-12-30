@@ -90,7 +90,7 @@ def block(view_id: str, block: str, person: SignedIn, request: Request, filters:
         raise HTTPException(422, "Bộ lọc không hợp lệ")
     engine, viewer = request.app.state.engine, views.Viewer(person.id, person.trial)
     try:
-        data = views.read_block(engine, ViewSources(engine, person.trial), viewer, view_id, block, given)
+        data = views.read_block(engine, ViewSources(engine, person.trial, request.app.state.connections.adapter), viewer, view_id, block, given)
     except (views.NoSuchView, NoRelease) as e:
         raise HTTPException(404, "Bạn không có màn hình này") from e
     except views.BadFilter as e:

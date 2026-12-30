@@ -204,6 +204,9 @@ class OdooAdapter:
                 out.append(Finding(entity, str(e), []))
         return out
 
+    def can_write(self, entity: str) -> bool:
+        return self.odoo.writes(self._plan(entity)[0])
+
     def _plan(self, entity: str) -> tuple[str, dict[str, str], dict[str, dict]]:
         """(bảng, tên chuẩn → trường, kiểu các trường). Bỏ các trường Odoo này không có."""
         declared = self.mapping(entity)
