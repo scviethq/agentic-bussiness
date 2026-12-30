@@ -114,8 +114,8 @@ class Odoo:
             if not uid:
                 raise SourceRefused("Odoo không nhận tài khoản hoặc khóa API này")
             self._uid = uid
-        # Bản cũ chỉ nhận dữ liệu của `create` theo vị trí, không theo tên.
-        args = [kwargs.pop("vals_list")] if method == "create" else [] if ids is None else [ids]
+        # Bản cũ: tên tham số của create và write mỗi phân hệ đặt một kiểu, nên đưa theo vị trí.
+        args = ([] if ids is None else [ids]) + [kwargs.pop(k) for k in ("vals_list", "vals") if k in kwargs]
         return self._rpc("object", "execute_kw", [self.login.database, self._uid, self.login.key, model, method, args, kwargs], writes)
 
     def do(self, model: str, method: str, ids: list[int] | None = None, context: Mapping = {}, **kwargs) -> Any:
