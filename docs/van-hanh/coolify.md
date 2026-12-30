@@ -141,7 +141,16 @@ Hai số trên là của 0.3.0. Từ 0.4.0 có thêm bộ máy chạy luồng. �
 | Sau 12 đơn, rảnh | **383 MB** | **20%** |
 | So sánh: bản 0.3.0, rảnh sau 16 giờ | 108 MB | 15% |
 
-Hơn nửa CPU lúc rảnh nằm ở api, nhiều khả năng do lệnh kiểm tra sức khỏe chạy 3 giây một lần. Từ 0.5.0 lệnh này chạy 30 giây một lần khi bản chạy đã lên. Chưa đo lại trên server.
+Hơn nửa CPU lúc rảnh nằm ở api, nhiều khả năng do lệnh kiểm tra sức khỏe chạy 3 giây một lần. Từ 0.5.0 lệnh này chạy 30 giây một lần khi bản chạy đã lên, và Coolify giữ đúng cấu hình đó.
+
+Đo lại cùng ngày, cùng doanh nghiệp, ngay trước và sau khi nâng lên 0.5.0:
+
+| Lúc | RAM | CPU, tính theo một nhân |
+|---|---|---|
+| 0.4.0, rảnh sau 7 giờ | 319 MB | 19,5% |
+| 0.5.0, rảnh, sau khi nạp file, 7 đơn thử và một lượt chạy theo lịch | **379 MB** | **8,1%** |
+
+Nâng từ 0.4.0 lên 0.5.0 mất 43 giây, trang không mở được khoảng 13 giây, các ứng dụng khác không bị ảnh hưởng.
 
 RAM ở bảng này đã trừ bộ nhớ đệm của Linux. `docker stats` không trừ: api của bản 0.3.0 chạy 16 giờ hiện 220 MB trên trần 256 MB, nhưng 150 MB trong đó là bộ nhớ đệm, hệ thống tự lấy lại khi cần. Muốn biết số thật thì cộng `anon` và `slab_unreclaimable` trong file `memory.stat` của container.
 
