@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.9.0 | 30/12/2026 |
+| Studio, "Minh Phát tập", `dnx` | 0.10.1 | 30/12/2026 |
 
 ## Các lát
 
@@ -14,8 +14,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 |---|---|
 | 0a, 0b, 0c, 1a, 1b, 1c | Xong, đang chạy trên server |
 | 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
-| 2b. Ghi, duyệt, chat với AI | 0.9.0 (lên đơn, duyệt, ghi đơn thật vào Odoo) đang chạy trên server. **Đang làm** 0.10.0 (AI, chạy bằng model giả cho tới khi có khóa) trên nhánh `lat-2b-ai`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
-| 3. Studio khai bằng màn hình | Chưa bắt đầu |
+| 2b. Ghi, duyệt, chat với AI | Đang chạy trên server, AI trả lời bằng model giả. Còn thiếu: chạy với AI thật (chờ khóa), ghi vào Odoo của khách (chờ tài khoản), adapter NetSuite (chờ tài khoản). [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
+| 3. Studio khai bằng màn hình | **Làm tiếp theo** |
 | 4 đến 7 | Chưa bắt đầu |
 
 ## Cần chủ dự án cung cấp
@@ -36,6 +36,10 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **30/12/2026, 0.10.0 rồi 0.10.1 lên server:** Studio, Minh Phát tập 51 giây, dnx 34 giây. Có trang Hỏi AI, thẻ xác nhận, bước AI trong luồng, trang quản trị khóa và ngân sách. [Hướng dẫn](van-hanh/lat-2b-ai.md), [phiếu rủi ro](van-hanh/phieu-rui-ro-ai.md).
+  - Đã thử trên Minh Phát tập: hỏi tồn kho, rồi nhờ AI lập đơn, bấm xác nhận, đơn chạy tới bước chờ giao. **Chưa gọi AI thật lần nào.**
+  - 0.10.1 sửa: câu trả lời tồn kho ghi "(không gửi được)" thay cho tên hàng, vì bản khai NetSuite thiếu cột mã hàng và tên hàng.
+  - Test Docker chạy hai nhánh làm máy cá nhân hết RAM: 3 test hỏng, Temporal của dự án bị tắt, vài container khác tự khởi động lại. Chạy riêng thì hai test đạt, test còn lại lộ một lỗi thật của AI giả, đã sửa. Từ nay test Docker chạy một nhánh.
 - **30/12/2026, 0.9.0 lên server:** Studio, Minh Phát tập 47 giây, dnx 34 giây. Quản trị bật được ghi đơn vào Odoo cho từng kết nối. [Hướng dẫn](van-hanh/lat-2b.md#phần-4-cho-ghi-đơn-thật-vào-odoo).
   - Ghi đơn đã thử với Odoo 17, 18, 19 dựng tạm, **chưa thử với Odoo của khách**. Chưa doanh nghiệp nào trên server nối Odoo, nên công tắc chưa được bật ở đâu cả.
   - Test nâng cấp với worker chết bị quá giờ một lần khi máy nặng tải, chạy riêng thì đạt.

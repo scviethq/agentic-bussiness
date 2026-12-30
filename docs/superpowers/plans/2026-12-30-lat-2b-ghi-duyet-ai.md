@@ -38,7 +38,7 @@ Bộ máy đã có sẵn việc bắt đầu hồ sơ, giao việc, duyệt, g�
 - [x] **13. Bước `agent` trong luồng** và người kiểm lại.
 - [x] **14. Chat:** hỏi số liệu bằng tool đọc, thẻ xác nhận để bắt đầu luồng, nhật ký từng bước.
 - [x] **15. Bộ đánh giá** chạy bằng model giả; chạy lại với model thật khi có khóa.
-- [ ] **16. Lên server 0.10.0.**
+- [x] **16. Lên server 0.10.0.**
 
 ## Phải đúng
 
