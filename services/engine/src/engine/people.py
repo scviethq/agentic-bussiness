@@ -58,10 +58,11 @@ def holders(conn: sa.Connection, program: Program, role_id: str, at: str, org_un
 
 
 def first_holders(conn: sa.Connection, role_id: str, trial: bool) -> dict[str, str]:
-    """Đơn vị → người có mã nhỏ nhất đang giữ vai trò ở đó."""
+    """Đơn vị → người có mã nhỏ nhất đang giữ vai trò ở đó. Tài khoản thử đăng nhập được đứng trước người thử của
+    Studio, để luồng chạy theo lịch báo tới người đang tập thật sự."""
     return {r.unit: r.who for r in conn.execute(sa.text(
-        "SELECT r.org_unit_id AS unit, min(u.id) AS who FROM registry.app_user u JOIN registry.user_role r ON r.user_id = u.id "
-        "WHERE u.active AND u.trial = :t AND r.role_id = :r GROUP BY r.org_unit_id ORDER BY 1"), {"r": role_id, "t": trial})}
+        "SELECT DISTINCT ON (r.org_unit_id) r.org_unit_id AS unit, u.id AS who FROM registry.app_user u JOIN registry.user_role r ON r.user_id = u.id "
+        f"WHERE u.active AND u.trial = :t AND r.role_id = :r ORDER BY 1, ({WORLD}) = 'studio', u.id"), {"r": role_id, "t": trial})}
 
 
 def holds(conn: sa.Connection, program: Program, user_id: str, role_id: str, at: str, org_unit_id: str, world: str = "real") -> bool:

@@ -1,10 +1,10 @@
 # Đăng nhập và màn hình cho từng người
 
-Từ phiên bản 0.6.0, trang của mỗi doanh nghiệp (ví dụ `https://minh-phat-tap.ceverp.io.vn`) là nơi nhân viên đăng nhập. Mỗi người thấy các màn hình đã khai cho vai trò của mình. Bản này chỉ xem; nhập đơn, duyệt và hỏi AI sẽ có ở bản sau.
+Từ phiên bản 0.6.0, trang của mỗi doanh nghiệp (ví dụ `https://minh-phat-tap.ceverp.io.vn`) là nơi nhân viên đăng nhập. Mỗi người thấy các màn hình đã khai cho vai trò của mình. Lên đơn và duyệt có từ 0.8.0, xem [lat-2b.md](lat-2b.md).
 
 Từ 0.7.0, màn hình đọc được số liệu thật từ Odoo. Người dùng thật chỉ thấy số liệu từ Odoo đã nối hoặc từ file đã nạp; phần còn lại ghi "Chưa có kết nối tới …", không bao giờ hiện số giả. Tài khoản thử luôn thấy số liệu mẫu, kể cả khi đã nối Odoo.
 
-**Luồng tự động chưa đọc Odoo.** Bản này mới có màn hình đọc Odoo. Các bước chạy theo luồng vẫn dùng số liệu mẫu hoặc file, đến bản sau mới nối.
+**Từ 0.8.0, luồng của người thật không còn dùng số liệu mẫu.** Chưa có người thật nào giữ vai trò thì luồng chạy theo lịch vẫn dùng số liệu mẫu để tập. Có rồi thì mọi luồng chỉ đọc file đã nạp, đến bản sau mới đọc và ghi Odoo. Bước nào cần nguồn chưa nối thì dừng và ghi rõ thiếu nguồn nào.
 
 ## Phần 1. Cho BA
 
@@ -109,4 +109,4 @@ Khôi phục sang server khác thì khóa cũ không còn. Mật khẩu vẫn d�
 | "Khóa đã lưu không đọc được nữa" ở trang Kết nối | Vừa khôi phục sang server khác. Nhập lại khóa API |
 | Trang Kết nối báo sai khóa API | Khóa hết hạn hoặc đã bị xóa trong Odoo. Tạo khóa mới |
 | Màn hình trống dù Odoo có đơn | Kiểm tra đã chọn đúng người trong Odoo ở phần **Sửa** của người đó chưa, và tài khoản đọc có vào được công ty của đơn không |
-| "sẽ có ở bản sau" trong một khung | Loại khung đó (nhập liệu, so khớp, bảng việc, lịch sản xuất) chưa làm |
+| "sẽ có ở bản sau" trong một khung | Loại khung đó (so khớp, bảng việc, lịch sản xuất) chưa làm |

@@ -89,3 +89,10 @@ def test_sample_customers_can_mostly_buy():
             assert owed, "không có dòng công nợ thì quy tắc nợ coi là thiếu số liệu và chặn"
             free += sum(r["amount"] for r in owed) + open_orders + 20_000_000 < owed[0]["credit_limit"]
         assert free == len(CUSTOMERS) - 1, (month, free)
+
+
+def test_scheduled_run_goes_to_a_trial_account_first(engine, three):
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO registry.app_user (id, name, trial) VALUES ('0:studio', 'x', true)"))
+        c.execute(sa.text("INSERT INTO registry.user_role VALUES ('0:studio', 'role_sales_rep', :o)"), {"o": SALES})
+        assert people.first_holders(c, "role_sales_rep", True)[SALES] == "a_lan"
