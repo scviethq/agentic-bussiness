@@ -201,6 +201,18 @@ a.button.primary { background: var(--redfill); border-color: var(--redfill); col
 .story { list-style: none; margin: 0; padding: 0 0 0 1rem; border-left: 2px solid var(--line); display: grid; gap: 0.8rem; }
 .story li { display: grid; overflow-wrap: anywhere; white-space: pre-line; }
 
+/* Hỏi AI */
+.talk { display: grid; gap: 1.6rem; max-width: 48rem; }
+.talk:empty { display: none; }
+.turn { display: grid; gap: 0.8rem; }
+.asked { justify-self: end; max-width: 85%; background: var(--soft); border-radius: 12px; padding: 0.6rem 0.9rem; white-space: pre-line; overflow-wrap: anywhere; }
+.answer { overflow-wrap: anywhere; } .answer ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+.steps .story { margin-top: 0.6rem; }
+.composer { max-width: 48rem; position: sticky; bottom: 0; background: var(--bg); padding: 0.6rem 0; }
+.composer .pick { display: grid; gap: 0.5rem; }
+.composer .pick > ul.above { top: auto; bottom: calc(100% + 0.25rem); }
+.composer .send { flex-wrap: nowrap; align-items: start; }
+
 @media (max-width: 48rem) {
   .line { grid-template-columns: minmax(0, 1fr) auto; }
   .line .pick { grid-column: 1 / -1; }

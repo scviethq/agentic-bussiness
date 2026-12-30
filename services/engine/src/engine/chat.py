@@ -101,7 +101,7 @@ class Chat:
         conversation_id, turn_id = place.removeprefix("chat:"), str(uuid.uuid4())
         with self.engine.begin() as c:
             if not c.execute(sa.text("SELECT 1 FROM agent.conversation WHERE id = :i"), {"i": conversation_id}).first():
-                system, tools = self._opening(c, program, viewer)
+                system, tools = self.opening(c, program, viewer)
                 c.execute(sa.text("INSERT INTO agent.conversation (id, user_id, system, tools) VALUES (:i, :u, :s, CAST(:t AS jsonb))"),
                           {"i": conversation_id, "u": viewer.user_id, "s": system, "t": trace.as_json(tools)})
             busy = c.execute(sa.text("SELECT t.conversation_id = :i FROM agent.turn t JOIN agent.conversation v ON v.id = t.conversation_id "
@@ -132,7 +132,7 @@ class Chat:
             at = {r.code: r.source_id for r in c.execute(sa.text("SELECT code, min(source_id) AS source_id FROM privacy.link WHERE code = ANY(:c) GROUP BY code"), {"c": codes})}
         return [{"code": code, "hint": f"mã {at[code]}" if code in at else "chưa rõ mã"} for code in codes]
 
-    def _opening(self, c: sa.Connection, program: Program, viewer: Viewer) -> tuple[str, list[dict]]:
+    def opening(self, c: sa.Connection, program: Program, viewer: Viewer) -> tuple[str, list[dict]]:
         """Câu dặn và tool của hội thoại mới. Giữ nguyên tới hết hội thoại; quyền thì vẫn xét lại ở từng lần gọi."""
         held, doc = views._held(c, program, viewer.user_id), program.doc
         tools = []

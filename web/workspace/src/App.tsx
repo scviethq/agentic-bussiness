@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, UNAUTHORIZED_EVENT, api, type Me, type Menu } from "./api";
 import { useCounts } from "./bell";
+import { AiSettings } from "./pages/AiSettings";
 import { Approvals } from "./pages/Approvals";
+import { Chat } from "./pages/Chat";
 import { Connections } from "./pages/Connections";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
@@ -11,7 +13,7 @@ import { SetPassword } from "./pages/SetPassword";
 import { ViewPage } from "./pages/ViewPage";
 import { Work } from "./pages/Work";
 
-type Route = { page: "home" | "people" | "connections" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "password"; token: string };
+type Route = { page: "home" | "people" | "connections" | "ai-setup" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "ai"; id: string | null } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
   const view = hash.match(/^#\/v\/(\w+)(?:\?(.*))?$/);
@@ -20,6 +22,9 @@ function parse(hash: string): Route {
   if (run) return { page: "run", id: run[1] };
   const password = hash.match(/^#\/dat-mat-khau\/([\w-]+)$/);
   if (password) return { page: "password", token: password[1] };
+  const talk = hash.match(/^#\/ai(?:\/([\w-]+))?$/);
+  if (talk) return { page: "ai", id: talk[1] ?? null };
+  if (hash === "#/quan-tri-ai") return { page: "ai-setup" };
   if (hash === "#/viec-cua-toi") return { page: "work" };
   if (hash === "#/hop-duyet") return { page: "approvals" };
   if (hash === "#/nguoi-dung") return { page: "people" };
@@ -107,6 +112,8 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
   function page() {
     if (route.page === "people") return me.is_admin ? <People me={me} onChanged={load} /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "connections") return me.is_admin ? <Connections /> : <p className="muted">Bạn không có trang này.</p>;
+    if (route.page === "ai-setup") return me.is_admin ? <AiSettings /> : <p className="muted">Bạn không có trang này.</p>;
+    if (route.page === "ai") return <Chat key={route.id ?? "new"} id={route.id} />;
     if (route.page === "work") return <Work />;
     if (route.page === "approvals") return <Approvals />;
     if (route.page === "run") return <RunPage key={route.id} id={route.id} />;
@@ -129,6 +136,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
       </header>
       <nav id="menu" className="side" aria-label="Menu">
         <a href="#/" aria-current={here("#/")}>Trang chủ</a>
+        {Boolean(menu?.roles.length) && <a href="#/ai" aria-current={route.page === "ai" ? "page" : undefined}>Hỏi AI</a>}
         {works && <>
           <a href="#/viec-cua-toi" aria-current={here("#/viec-cua-toi")}>Việc của tôi<Count n={todo} /></a>
           <a href="#/hop-duyet" aria-current={here("#/hop-duyet")}>Hộp duyệt<Count n={counts?.approvals ?? 0} /></a>
@@ -146,6 +154,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
             <span className="group-name">Quản trị</span>
             <a href="#/nguoi-dung" aria-current={here("#/nguoi-dung")}>Người dùng</a>
             <a href="#/ket-noi" aria-current={here("#/ket-noi")}>Kết nối</a>
+            <a href="#/quan-tri-ai" aria-current={here("#/quan-tri-ai")}>AI</a>
           </div>
         )}
       </nav>

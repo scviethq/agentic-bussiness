@@ -10,6 +10,7 @@ import json
 import re
 import unicodedata
 import uuid
+from datetime import date
 
 CODE = re.compile(r"\b(?:emp|cus|con|per)_\w+")
 SKIP = {"cua", "va", "cho", "toi", "la", "co", "cac", "mot", "theo", "trong", "ngay", "nay", "voi", "duoc", "khong", "nao", "bao", "nhieu", "kem", "xem", "ai", "gi", "the", "so", "giup", "hay"}
@@ -28,19 +29,24 @@ def _text(message: dict) -> str:
 def _fill(tool: dict, question: str) -> dict | None:
     """Tham số đoán được từ câu hỏi. Thiếu cái bắt buộc thì None."""
     schema, out = tool["input_schema"], {}
-    codes, numbers = CODE.findall(question), re.findall(r"\d+(?:[.,]\d+)?", CODE.sub(" ", question))
+    codes = CODE.findall(question)
     goods = re.findall(r"\b[A-Z]{2,}-?\d+\b", CODE.sub(" ", question))
+    numbers = re.findall(r"(?<![\w-])\d+(?:[.,]\d+)?(?! ?%)", CODE.sub(" ", question))
     for name, spec in schema["properties"].items():
         if name in ("customer_id", "q") and codes:
             out[name] = codes[0]
         elif name == "q" and goods:
             out[name] = goods[0]
         elif name == "items" and goods:
-            out[name] = [{"product_id": goods[0], "quantity": float(numbers[0]) if numbers else 1}]
+            out[name] = [{"product_id": goods[0], "quantity": float(numbers[0].replace(",", ".")) if numbers else 1}]
         elif name == "discount" and (m := re.search(r"(\d+(?:[.,]\d+)?) ?%", question)):
             out[name] = float(m[1].replace(",", "."))
         elif name == "message":
             out[name] = question
+        elif name == "period" and spec.get("type") == "array":  # chưa hiểu "tháng trước", nên lúc nào cũng là tháng này
+            out[name] = [date.today().replace(day=1).isoformat(), date.today().isoformat()]
+        elif spec.get("enum"):
+            out[name] = spec["enum"][0]
     return out if all(k in out for k in schema.get("required", [])) else None
 
 
@@ -54,10 +60,15 @@ def ask(system: str, tools: list[dict], messages: list[dict]) -> dict:
     if finish:
         return _use(finish, _fill({"input_schema": {**finish["input_schema"], "required": []}}, question) or {})
     asked = _words(question)
-    ranked = sorted(((len(asked & _words(t["description"])), t) for t in tools), key=lambda x: -x[0])
-    for score, tool in ranked:
-        if score and (args := _fill(tool, question)) is not None:
-            return _use(tool, args)
+    ranked = []
+    for tool in tools:
+        args, score = _fill(tool, question), len(asked & _words(tool["description"]))
+        if args is not None and score:
+            doing = bool(asked & {"len", "lap", "tao"}) and tool["name"].startswith("start__")
+            ranked.append((score + sum(k != "period" for k in args) + 3 * doing, tool, args))
+    if ranked:
+        _, tool, args = max(ranked, key=lambda x: x[0])
+        return _use(tool, args)
     return _say("Tôi là AI giả nên chỉ trả lời được câu gần giống tên một báo cáo, ví dụ: tồn kho, công nợ quá hạn, đơn bán.")
 
 
