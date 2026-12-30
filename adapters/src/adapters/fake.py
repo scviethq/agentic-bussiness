@@ -91,6 +91,9 @@ class FakeAdapter:
             return {**row, "amount_to_invoice": 0 if invoiced else row.get("amount", 0)}
         return row
 
+    def refuses_to_write(self, entity: str) -> str | None:
+        return None
+
     def write(self, entity: str, op: str, data: dict, *, key: str, by: str | None) -> dict:
         self._fault(entity, op, "before")
         if op == "create":

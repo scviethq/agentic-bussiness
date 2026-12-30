@@ -381,7 +381,9 @@ class SpreadsheetAdapter:
     """Đọc lần nạp đang dùng. File là của khách nên không bao giờ ghi ngược."""
 
     can_find_by_key = False
-    read_only = True
+
+    def refuses_to_write(self, entity: str) -> str | None:
+        return "Bảng tính chỉ đọc được"
 
     def __init__(self, engine: sa.Engine, system_id: str):
         self.engine, self.system_id = engine, system_id

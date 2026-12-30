@@ -28,11 +28,14 @@ class Adapter(Protocol):
         """Các dòng khớp mọi điều kiện: một giá trị là bằng, danh sách là một trong số đó, cặp (từ, đến) là khoảng ngày
         tính cả hai đầu. Điều kiện None thì bỏ qua."""
 
+    def refuses_to_write(self, entity: str) -> str | None:
+        """Vì sao không ghi được loại dữ liệu này, None là ghi được."""
+
     def write(self, entity: str, op: str, data: dict, *, key: str, by: str | None) -> dict:
-        """op: create, update, cancel. Ghi `key` vào chứng từ. `by` là người đứng tên, None là hệ thống. Trả bản ghi."""
+        """op: create, update, cancel. Raise SourceDown hay SourceRefused thì chắc chắn chưa ghi gì; không chắc thì ResultUnknown. Ghi `key` vào chứng từ. `by` là người đứng tên, None là hệ thống. Trả bản ghi."""
 
     def find_by_key(self, entity: str, key: str) -> dict | None:
-        """Chứng từ đã tạo với khóa này, đúng như `write` đã trả."""
+        """Chứng từ đã tạo với khóa này, đúng như `write` đã trả. Có `unfinished` là mới tạo dở, gọi `write` lần nữa để làm nốt."""
 
 
 # ---- điều kiện đọc, cho nguồn không tự lọc được

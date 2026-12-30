@@ -66,8 +66,9 @@ def why_not(program: Program, sources: Mapping[str, Adapter], workflow_id: str) 
         own = modules[step["module_instance_id"]]
         holder = own if writes["entity"] in own.get("data", {}) else next((m for m in modules.values() if m.get("data", {}).get(writes["entity"], {}).get("master")), None)
         system = holder["data"][writes["entity"]].get("system_id", holder["system_id"]) if holder else own["system_id"]
-        if system not in sources or getattr(sources[system], "read_only", False):
-            return f"Chưa ghi được vào “{program.doc['systems'][system]['name']}”, nên chưa gửi được. Tài khoản thử thì gửi được, trên số liệu mẫu."
+        why = sources[system].refuses_to_write(writes["entity"]) if system in sources else "Chưa có kết nối"
+        if why:
+            return f"Chưa ghi được vào “{program.doc['systems'][system]['name']}”, nên chưa gửi được. {why}. Tài khoản thử thì gửi được, trên số liệu mẫu."
     return None
 
 

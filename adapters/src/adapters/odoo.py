@@ -1,10 +1,12 @@
-"""Đọc Odoo. Odoo 19 trở lên đi đường JSON-2; bản cũ hơn đi đường /jsonrpc. Chỉ đọc: file này không có lệnh ghi nào.
+"""Đọc và ghi Odoo. Odoo 19 trở lên đi đường JSON-2; bản cũ hơn đi đường /jsonrpc. Chỉ ghi đơn bán và giữ hàng, và chỉ
+khi quản trị đã bật cho phép ghi.
 
 Tên bảng và trường lấy từ khai báo adapter, cộng phần công ty khai riêng, nên trường riêng của khách không cần sửa code.
 """
 
 from __future__ import annotations
 
+import html
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -13,10 +15,13 @@ from typing import Any
 
 import httpx
 
-from .base import LOCAL, SourceDown, SourceRefused
+from .base import LOCAL, ResultUnknown, SourceDown, SourceRefused
 from .outbound import open_client
 
 PAGE, MAX_ROWS = 1000, 20_000
+WRITABLE = frozenset({"order", "reservation"})
+#: Ô "Chứng từ gốc" của đơn bán giữ mã hồ sơ, để tìm lại khi không biết đã ghi chưa. Ô này không in ra báo giá.
+KEY = "origin"
 STATES = {"sale": "confirmed", "done": "confirmed", "cancel": "cancelled"}
 #: Các dòng thuộc loại dữ liệu này; còn lại trong cùng bảng là chuyện khác.
 ONLY: dict[str, list] = {
@@ -58,22 +63,29 @@ class Odoo:
 
     # ---- đường truyền
 
-    def _post(self, path: str, body: dict, headers: Mapping[str, str] = {}) -> Any:
+    def _post(self, path: str, body: dict, headers: Mapping[str, str] = {}, writes: bool = False) -> Any:
+        """`writes`: lệnh có ghi. Đã gửi đi mà không nhận được trả lời thì Odoo có thể đã ghi rồi, không được coi là chưa."""
         try:
             r = self.http.post(self.base + path, json=body, headers=headers)
         except httpx.HTTPError as e:
+            if writes and not isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+                raise ResultUnknown("Mất liên lạc với Odoo lúc đang ghi") from e
             raise SourceDown("Không nối được tới Odoo") from e
         if r.is_redirect:
             raise SourceRefused("Odoo chuyển sang địa chỉ khác. Hãy nhập đúng địa chỉ hiện trên trình duyệt khi mở Odoo")
+        if writes and r.status_code in (502, 503, 504):
+            raise ResultUnknown("Odoo không trả lời lúc đang ghi")
         if r.status_code in (429, 502, 503, 504):
             raise SourceDown("Odoo đang bận")
         try:
             return r.status_code, r.json()
         except ValueError:
+            if writes:
+                raise ResultUnknown("Odoo trả lời không rõ lúc đang ghi") from None
             raise SourceRefused("Địa chỉ này trả lời không giống Odoo") from None
 
-    def _rpc(self, service: str, method: str, args: list) -> Any:
-        status, got = self._post("/jsonrpc", {"jsonrpc": "2.0", "method": "call", "id": 1, "params": {"service": service, "method": method, "args": args}})
+    def _rpc(self, service: str, method: str, args: list, writes: bool = False) -> Any:
+        status, got = self._post("/jsonrpc", {"jsonrpc": "2.0", "method": "call", "id": 1, "params": {"service": service, "method": method, "args": args}}, writes=writes)
         if not isinstance(got, dict) or status >= 400:
             raise SourceRefused("Địa chỉ này trả lời không giống Odoo")
         if error := got.get("error"):
@@ -90,10 +102,10 @@ class Odoo:
                 raise SourceRefused("Địa chỉ này trả lời không giống Odoo") from None
         return self._version
 
-    def _call(self, model: str, method: str, ids: list | None = None, **kwargs) -> Any:
+    def _call(self, model: str, method: str, ids: list | None = None, writes: bool = False, **kwargs) -> Any:
         if self.version >= 19:
             headers = {"Authorization": f"bearer {self.login.key}", "X-Odoo-Database": self.login.database}
-            status, got = self._post(f"/json/2/{model}/{method}", kwargs | ({} if ids is None else {"ids": ids}), headers)
+            status, got = self._post(f"/json/2/{model}/{method}", kwargs | ({} if ids is None else {"ids": ids}), headers, writes)
             if status >= 400:
                 raise _refusal(got.get("name", "") if isinstance(got, dict) else "", status)
             return got
@@ -102,8 +114,16 @@ class Odoo:
             if not uid:
                 raise SourceRefused("Odoo không nhận tài khoản hoặc khóa API này")
             self._uid = uid
-        args = [] if ids is None else [ids]
-        return self._rpc("object", "execute_kw", [self.login.database, self._uid, self.login.key, model, method, args, kwargs])
+        # Bản cũ chỉ nhận dữ liệu của `create` theo vị trí, không theo tên.
+        args = [kwargs.pop("vals_list")] if method == "create" else [] if ids is None else [ids]
+        return self._rpc("object", "execute_kw", [self.login.database, self._uid, self.login.key, model, method, args, kwargs], writes)
+
+    def do(self, model: str, method: str, ids: list[int] | None = None, context: Mapping = {}, **kwargs) -> Any:
+        """Một lệnh ghi. Odoo báo lỗi thì chắc chắn lệnh này chưa ghi gì, vì Odoo tự lùi cả lệnh."""
+        try:
+            return self._call(model, method, ids, writes=True, context={**self.context, **context}, **kwargs)
+        except SourceRefused as e:
+            raise SourceRefused(str(e).replace("chưa được xem", "chưa được ghi").replace("từ chối câu hỏi này", "không cho ghi")) from e
 
     # ---- hỏi
 
@@ -156,14 +176,20 @@ def _refusal(name: str, status: int = 0) -> Exception:
 
 
 class OdooAdapter:
-    can_find_by_key = False
-    read_only = True
+    can_find_by_key = True
 
-    def __init__(self, odoo: Odoo, fields: Callable[[str], Mapping[str, Mapping[str, str]]]):
-        """`fields(loại dữ liệu)`: tên chuẩn → {table, field}."""
-        self.odoo, self.mapping = odoo, fields
+    def __init__(self, odoo: Odoo, fields: Callable[[str], Mapping[str, Mapping[str, str]]], may_write: bool = False, person: Callable[[str], str | None] = lambda _: None):
+        """`fields(loại dữ liệu)`: tên chuẩn → {table, field}. `person(mã người dùng)`: mã của người đó trong Odoo."""
+        self.odoo, self.mapping, self.may_write, self.person = odoo, fields, may_write, person
+
+    def refuses_to_write(self, entity: str) -> str | None:
+        if not self.may_write:
+            return "Quản trị chưa bật cho phép ghi ở trang Kết nối"
+        return None if entity in WRITABLE else "Bản này chưa ghi được loại dữ liệu này vào Odoo"
 
     def read(self, entity: str, **where) -> list[dict]:
+        if entity == "reservation":
+            return self._reservations(where)
         model, names, types = self._plan(entity)
         domain = list(ONLY.get(entity, []))
         if entity == "product" and "sale_ok" not in types:
@@ -187,11 +213,143 @@ class OdooAdapter:
             self._guess_customers(out, rows)
         return out
 
+    # ---- ghi
+
     def write(self, entity: str, op: str, data: dict, *, key: str, by: str | None) -> dict:
-        raise NotImplementedError("bản này chỉ đọc Odoo")
+        if why := self.refuses_to_write(entity):
+            raise SourceRefused(why)
+        match entity, op:
+            case "order", "create":
+                return self._create_order(data, key, by)
+            case "order", "cancel":
+                return self._cancel_order(data)
+            case "reservation", "create":
+                return self._reserve(data)
+            case "reservation", "cancel":
+                return self._release(data)
+        raise SourceRefused("Bản này chưa ghi được thay đổi này vào Odoo")
 
     def find_by_key(self, entity: str, key: str) -> dict | None:
-        raise NotImplementedError("bản này chỉ đọc Odoo")
+        """Đơn đã tạo mà chưa kịp xác nhận thì kèm `unfinished`: gọi `write` lần nữa với cùng khóa để làm nốt."""
+        if entity != "order":  # giữ hàng thì làm lại không sao: hàng đã giữ cho đơn đó thì không giữ thêm
+            return None
+        found = self.odoo.rows("sale.order", [[KEY, "=", key]], ["state"])
+        if not found:
+            return None
+        if len(found) > 1:
+            raise SourceRefused("Có hơn một đơn trong Odoo mang cùng mã hồ sơ này. Hãy xem ở Odoo rồi hủy bớt")
+        made = {"order_id": str(found[0]["id"])}
+        return made | ({"unfinished": True} if found[0]["state"] in ("draft", "sent") else {})
+
+    def _create_order(self, data: dict, key: str, by: str | None) -> dict:
+        """Tạo nháp, đối chiếu số tiền, rồi mới xác nhận. Không khớp thì xóa nháp và nói rõ."""
+        if (old := self.find_by_key("order", key)) and "unfinished" not in old:
+            return data | old
+        if old:
+            order = int(old["order_id"])
+        else:
+            order = _one_id(self.odoo.do("sale.order", "create", vals_list=[self._new_order(data, key, by)]))
+        try:
+            self._same_amount(order, data["amount"])
+            self.odoo.do("sale.order", "action_confirm", [order])
+            if self._state(order) in ("draft", "sent", "cancel", None):
+                raise SourceRefused("Odoo không xác nhận được đơn này. Hãy thử tạo một đơn tương tự trong Odoo để xem lý do")
+        except SourceRefused as e:
+            self._drop_draft(order)
+            raise e
+        except SourceDown as e:  # nháp đã có ở nguồn, nên không được coi là chưa ghi gì
+            raise ResultUnknown("Mất liên lạc với Odoo khi đơn còn là nháp") from e
+        return data | {"order_id": str(order)}
+
+    def _new_order(self, data: dict, key: str, by: str | None) -> dict:
+        prices = {r["id"]: r["lst_price"] for r in self.odoo.rows("product.product", [["id", "in", [_number(x["product_id"]) for x in data["items"]]]], ["lst_price"])}
+        if any(_number(x["product_id"]) not in prices for x in data["items"]):
+            raise SourceRefused("Có mặt hàng không còn trong Odoo")
+        # Ghi thẳng giá đã báo cho người duyệt. Để Odoo tự tính lại theo bảng giá thì đơn có thể khác số đã duyệt.
+        lines = [{"product_id": _number(x["product_id"]), "product_uom_qty": x["quantity"], "price_unit": prices[_number(x["product_id"])], "discount": data.get("discount") or 0} for x in data["items"]]
+        vals: dict[str, Any] = {"partner_id": _number(data["customer_id"]), KEY: key, "order_line": [[0, 0, x] for x in lines]}
+        if data.get("note"):
+            vals["note"] = html.escape(data["note"])
+        if by is not None:
+            who = self.person(by)
+            if who is None:
+                raise SourceRefused("Chưa biết người gửi là ai trong Odoo. Quản trị chọn ở trang Người dùng")
+            seller = self.odoo.rows("res.users", [["id", "=", _number(who)]], ["company_id"])
+            if not seller:
+                raise SourceRefused("Người gửi không còn trong Odoo. Quản trị chọn lại ở trang Người dùng")
+            vals |= {"user_id": seller[0]["id"], "company_id": seller[0]["company_id"][0]}
+        return vals
+
+    def _same_amount(self, order: int, wanted: int) -> None:
+        [made] = self.odoo.rows("sale.order", [["id", "=", order]], ["amount_untaxed", "amount_total", *self._rate()])
+        rate = made.get("currency_rate") or 1
+        got = [made["amount_untaxed"] / rate, made["amount_total"] / rate]
+        if all(abs(x - wanted) > 1 for x in got):  # giá trong bảng giá có thể đã gồm thuế, nên khớp một trong hai là được
+            say = lambda n: f"{n:,.0f}".replace(",", ".")
+            raise SourceRefused(f"Odoo tính đơn này ra {say(got[0])}, khác số {say(wanted)} đã báo, nên chưa ghi. Hãy xem lại giá và loại tiền của khách trong Odoo")
+
+    def _rate(self) -> list[str]:
+        return ["currency_rate"] if "currency_rate" in self.odoo.fields("sale.order") else []
+
+    def _state(self, order: int) -> str | None:
+        found = self.odoo.rows("sale.order", [["id", "=", order]], ["state"])
+        return found[0]["state"] if found else None
+
+    def _drop_draft(self, order: int) -> None:
+        """Bỏ đơn nháp do chính mình vừa tạo. Không bỏ được thì phải để người xem, đừng nói là chưa ghi gì."""
+        try:
+            if self._state(order) in ("draft", "sent"):
+                self.odoo.do("sale.order", "unlink", [order])
+        except (SourceRefused, SourceDown) as e:
+            raise ResultUnknown("Còn một đơn nháp trong Odoo chưa bỏ được") from e
+
+    def _cancel_order(self, data: dict) -> dict:
+        order = _number(data["order_id"])
+        state = self._state(order)
+        if state is None:
+            raise SourceRefused("Không thấy đơn này trong Odoo")
+        if state != "cancel":
+            self.odoo.do("sale.order", "action_cancel", [order], context={"disable_cancel_warning": True})
+            if self._state(order) != "cancel":
+                raise SourceRefused("Odoo không cho hủy đơn này, có thể đơn đã khóa hoặc đã giao. Hãy xử lý trong Odoo")
+        return data
+
+    # Odoo giữ hàng ngay khi xác nhận đơn, trên phiếu giao của đơn đó. Kho đặt "giữ bằng tay" thì phải bấm hộ.
+
+    def _moves(self, data: dict) -> list[dict]:
+        where = [["picking_id.sale_id", "=", _number(data["order_id"])], ["state", "not in", ["cancel", "done"]]]
+        if data.get("product_id"):
+            where.append(["product_id", "=", _number(data["product_id"])])
+        return self.odoo.rows("stock.move", where, ["picking_id", "picking_type_id", "quantity", "product_id"])
+
+    def _held(self, where: dict) -> dict[str, float]:
+        """Mặt hàng → số đang giữ. Kho giao nhiều bước có một phiếu cho mỗi bước, nên lấy bước giữ được nhiều nhất chứ không cộng."""
+        steps: Counter = Counter()
+        for m in self._moves(where):
+            steps[str(m["product_id"][0]), m["picking_type_id"][0]] += m["quantity"]
+        out: dict[str, float] = {}
+        for (product, _), n in steps.items():
+            out[product] = max(n, out.get(product, 0))
+        return out
+
+    def _reservations(self, where: dict) -> list[dict]:
+        if not where.get("order_id"):
+            raise SourceRefused("Phải nói rõ đơn nào mới xem được hàng đang giữ")
+        return [{"order_id": where["order_id"], "product_id": p, "quantity": n} for p, n in self._held(where).items() if n]
+
+    def _reserve(self, data: dict) -> dict:
+        held = lambda: self._held(data).get(str(data["product_id"]), 0)
+        if held() < data["quantity"]:
+            for picking in {m["picking_id"][0] for m in self._moves(data)}:
+                self.odoo.do("stock.picking", "action_assign", [picking])
+        if held() < data["quantity"]:
+            raise SourceRefused("Odoo chưa giữ đủ hàng cho đơn này. Hãy xem phiếu giao trong Odoo")
+        return data
+
+    def _release(self, data: dict) -> dict:
+        for picking in {m["picking_id"][0] for m in self._moves(data) if m["quantity"]}:
+            self.odoo.do("stock.picking", "do_unreserve", [picking])
+        return data
 
     def look_over(self, entities: list[str]) -> list[Finding]:
         """Thử từng loại dữ liệu, cho nút Kiểm tra."""
@@ -226,6 +384,16 @@ class OdooAdapter:
         for done, raw in zip(out, rows):
             others = [p for p in raw["partner_ids"] if p not in staff]
             done["customer_id"] = str(others[0]) if len(others) == 1 else None
+
+
+def _number(value: Any) -> int:
+    if not (str(value).isascii() and str(value).isdigit()):
+        raise SourceRefused("Mã này không phải của Odoo")
+    return int(value)
+
+
+def _one_id(made: Any) -> int:
+    return made[0] if isinstance(made, list) else made
 
 
 def _condition(field: str, kind: str, key: str, value: Any) -> list | None:

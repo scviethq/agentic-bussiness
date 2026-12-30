@@ -25,7 +25,9 @@ OVER_LIMIT = 8  # khách luôn vượt hạn mức nợ, để người tập th
 
 class DemoAdapter:
     can_find_by_key = False
-    read_only = True
+
+    def refuses_to_write(self, entity: str) -> str | None:
+        return "Số liệu mẫu này chỉ đọc được"
 
     def __init__(self, people: Iterable[str], at: datetime | None = None):
         self.people, self.at = sorted(people), at or datetime.now(LOCAL)
