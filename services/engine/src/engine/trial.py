@@ -140,7 +140,7 @@ def _prepare(engine: sa.Engine, sources: Mapping[str, FakeAdapter], workflow_id:
         raise NotAllowed("Luồng này không chạy thử được ở bản phát hành đang chạy")
     with engine.begin() as c:
         c.execute(sa.text("SELECT pg_advisory_xact_lock(hashtextextended('trial', 0))"))  # hai lần bấm cùng lúc chỉ nạp một lần
-        if c.execute(sa.text("SELECT 1 FROM registry.app_user WHERE NOT trial LIMIT 1")).first():
+        if people.real_ones(c):
             raise NotAllowed("Doanh nghiệp đã có người dùng thật nên không chạy thử ở đây nữa")
         _hire(c, program)
         _stock_up(program, sources, customer_id)

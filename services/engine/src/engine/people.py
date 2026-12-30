@@ -32,6 +32,11 @@ def place(conn: sa.Connection, program: Program, at: str, org_unit_id: str) -> s
     return next((u for u in chain if u in units and units[u]["kind"] in KINDS[at]), None)
 
 
+def real_ones(conn: sa.Connection) -> bool:
+    """Đã có người thật giữ vai trò nào chưa. Quản trị mới được mời mà chưa có vai trò thì chưa tính."""
+    return conn.execute(sa.text("SELECT 1 FROM registry.app_user u JOIN registry.user_role r ON r.user_id = u.id WHERE NOT u.trial LIMIT 1")).first() is not None
+
+
 def is_trial(conn: sa.Connection, run_id: str) -> bool:
     """Hồ sơ này do người thử lập, nên chỉ người thử xử lý."""
     return conn.execute(sa.text("SELECT u.trial FROM runtime.workflow_run w JOIN registry.app_user u ON u.id = w.requester WHERE w.id = :r"), {"r": run_id}).scalar_one()

@@ -88,7 +88,7 @@ class Clock:
 
     def _between(self, c: sa.Connection, release: Release, last: datetime, now: datetime) -> list[str]:
         doc, opened = release.program.doc, []
-        trial = not c.execute(sa.text("SELECT 1 FROM registry.app_user WHERE NOT trial LIMIT 1")).first()
+        trial = not people.real_ones(c)
         root = next(u for u, x in doc["org_units"].items() if x["parent_id"] is None)
         for role_id, duty_id, duty in scheduled(doc):
             if waiting_for(doc, duty):

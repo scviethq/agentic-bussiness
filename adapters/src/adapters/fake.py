@@ -12,7 +12,7 @@ from collections.abc import Iterator, Mapping
 
 import sqlalchemy as sa
 
-from .base import ResultUnknown, SourceDown
+from .base import ResultUnknown, SourceDown, equals, narrow
 
 IDS = {"order": ("order_id", "DH"), "einvoice": ("invoice_no", "HD"), "reservation": ("id", "GH")}
 TABLES = """
@@ -72,10 +72,10 @@ class FakeAdapter:
 
     def read(self, entity: str, **where) -> list[dict]:
         self._fault(entity, "read", "before")
-        match = json.dumps({k: v for k, v in where.items() if v is not None}, ensure_ascii=False)
+        match = json.dumps(equals(where), ensure_ascii=False)
         rows = self._run("SELECT data FROM fake_source.record WHERE system_id = :s AND entity = :e AND data @> CAST(:m AS jsonb) "
                          "AND (NOT cancelled OR entity = 'order') ORDER BY n", e=entity, m=match).scalars().all()
-        return [self._figures(entity, r) for r in rows]
+        return [self._figures(entity, r) for r in narrow(rows, where)]
 
     def _figures(self, entity: str, row: dict) -> dict:
         """Những số mà phần mềm thật tự tính: tồn khả dụng, giá trị chưa ra hóa đơn."""

@@ -15,12 +15,14 @@ dependencies = [
     "temporalio>=1.8",
     "agentic-core",
     "blueprint",
+    "agentic-login",
     "release-signing",
 ]
 
 [tool.uv.sources]
 agentic-core = { workspace = true }
 blueprint = { workspace = true }
+agentic-login = { workspace = true }
 release-signing = { workspace = true }
 
 [build-system]

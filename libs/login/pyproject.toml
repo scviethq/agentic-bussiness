@@ -1,0 +1,13 @@
+[project]
+name = "agentic-login"
+version = "0.1.0"
+description = "Mật khẩu, mã hai bước và token đăng nhập, dùng chung cho Studio và bản chạy"
+requires-python = ">=3.12,<3.13"
+dependencies = ["cryptography>=43", "segno>=1.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/login"]

@@ -161,7 +161,8 @@
         "view_visits": { "group": "Đại lý", "order": 0 },
         "view_quick_order": { "group": "Bán hàng", "order": 1 },
         "view_stock_lookup": { "group": "Bán hàng", "order": 2, "hide_methods": ["ask_make"] },
-        "view_my_kpi": { "group": "Bán hàng", "order": 3 }
+        "view_my_orders": { "group": "Bán hàng", "order": 3 },
+        "view_my_kpi": { "group": "Bán hàng", "order": 4 }
       },
       "home": {
         "kpi": { "view_id": "view_my_kpi", "block": "revenue", "order": 0, "size": "small" },
@@ -1033,6 +1034,29 @@
           "run": { "tool": "manufacturing.request_order" },
           "module_instance_id": "mi_sx1",
           "with": { "product_id": "$row.product_id" }
+        }
+      }
+    },
+    "view_my_orders": {
+      "label": "Đơn của tôi",
+      "module_instance_id": "mi_ban1",
+      "filters": { "period": { "label": "Ngày đặt", "type": "date_range", "default": "this_month" } },
+      "blocks": {
+        "list": {
+          "kind": "table",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "sales.list_orders", "with": { "period": "$filters.period" } },
+          "show": {
+            "columns": {
+              "order_code": { "label": "Số đơn", "order": 0 },
+              "customer_name": { "label": "Đại lý", "format": "person", "order": 1 },
+              "ordered_at": { "label": "Ngày đặt", "format": "date", "order": 2 },
+              "promised_at": { "label": "Hẹn giao", "format": "date", "order": 3 },
+              "amount": { "label": "Giá trị", "format": "money", "order": 4, "total": true },
+              "status": { "label": "Trạng thái", "format": "status", "order": 5 }
+            }
+          }
         }
       }
     },

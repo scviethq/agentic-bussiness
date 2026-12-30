@@ -169,7 +169,7 @@ def test_worker_environment_does_not_override_the_instance(tmp_path, monkeypatch
 
 @pytest.mark.parametrize("version, file", [
     ("0.2.0", "older/0.3.0.yaml"), ("0.3", "older/0.3.0.yaml"), ("0.3.0", "older/0.3.0.yaml"), ("0.3.1", "older/0.4.0.yaml"),
-    ("0.4.0", "older/0.4.0.yaml"), ("0.5.0", "compose.yaml"), ("0.10.0", "compose.yaml"), ("test", "compose.yaml")])
+    ("0.4.0", "older/0.4.0.yaml"), ("0.5.0", "older/0.5.0.yaml"), ("0.6.0", "compose.yaml"), ("0.10.0", "compose.yaml"), ("test", "compose.yaml")])
 def test_compose_for(version, file):
     assert compose_for(BUNDLE, version) == BUNDLE / file
 
@@ -192,7 +192,7 @@ def test_every_command_uses_the_compose_of_the_running_version(driver_with_slow_
     spec = make_spec(bundle_version="0.3.0")
     d.create(spec)
     assert str(BUNDLE / "older/0.3.0.yaml") in d._compose(spec.project, d._env_path(spec.project))
-    d.create(replace(spec, bundle_version="0.5.0"))
+    d.create(replace(spec, bundle_version="0.6.0"))
     assert str(BUNDLE / "compose.yaml") in d._compose(spec.project, d._env_path(spec.project))
 
 

@@ -19,6 +19,8 @@ from typing import Any
 import sqlalchemy as sa
 from openpyxl import load_workbook
 
+from .base import equals, narrow
+
 MAX_BYTES, MAX_ROWS, MAX_COLUMNS = 5_000_000, 50_000, 200
 MAX_UNZIPPED, MAX_TEXTS = 100_000_000, 25_000_000  # phần chữ dùng chung nằm trọn trong bộ nhớ nên giới hạn chặt hơn
 MAX_STRINGS, MAX_CELLS = 250_000, 600_000  # mỗi chuỗi, mỗi ô tốn vài chục byte dù trong file chỉ là một chữ
@@ -387,12 +389,12 @@ class SpreadsheetAdapter:
     def read(self, entity: str, **where) -> list[dict]:
         import json
 
-        match = json.dumps({k: v for k, v in where.items() if v is not None}, ensure_ascii=False)
+        match = json.dumps(equals(where), ensure_ascii=False)
         with self.engine.connect() as c:
-            return list(c.execute(sa.text(
+            return narrow(c.execute(sa.text(
                 "SELECT r.data FROM mirror.row r JOIN mirror.load l ON l.id = r.load_id "
                 "WHERE l.system_id = :s AND l.entity = :e AND l.status = 'current' AND r.data @> CAST(:m AS jsonb)"),
-                {"s": self.system_id, "e": entity, "m": match}).scalars())
+                {"s": self.system_id, "e": entity, "m": match}).scalars(), where)
 
     def loaded_at(self, entity: str) -> datetime | None:
         """Lúc file đang dùng được nạp. None là chưa nạp lần nào."""

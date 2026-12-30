@@ -100,9 +100,12 @@ async def test_trial_is_off_once_real_people_exist(live, publish, minh_phat):
     publish(minh_phat)
     with live.engine.begin() as c:
         c.execute(sa.text("INSERT INTO registry.app_user (id, name) VALUES ('u1', 'Lan')"))
+    assert (await live.trial(discount=3)).status == "done"  # quản trị vừa được mời, chưa giữ vai trò nào
+    with live.engine.begin() as c:
+        c.execute(sa.text("INSERT INTO registry.user_role VALUES ('u1', 'role_sales_rep', 'ou_trade_sales')"))
     with pytest.raises(NotAllowed, match="đã có người dùng thật"):
         await live.trial(discount=3)
-    assert live.sql("SELECT count(*) FROM registry.app_user") == [(1,)] and live.sql("SELECT 1 FROM runtime.workflow_run") == []
+    assert live.sql("SELECT count(*) FROM runtime.workflow_run") == [(1,)]
 
 
 async def test_trial_that_is_stuck_is_cancelled(live, publish, minh_phat):

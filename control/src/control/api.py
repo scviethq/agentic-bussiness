@@ -9,6 +9,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from login import Attempts
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -242,7 +243,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
         app.state.session_factory = make_session_factory(engine)
         app.state.settings = settings
         app.state.starter = starter
-        app.state.attempts = auth_api.Attempts()
+        app.state.attempts = Attempts()
         try:
             if lifespan_hook is None:
                 yield

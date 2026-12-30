@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from .base import Read, ReadTool, ToolRefused, WriteTool, matches
+from .base import Read, ReadTool, ToolRefused, WriteTool, day, matches, month, names, now, period
 
 PRODUCT = "product"
+CANCELLED = {"cancelled", "cancel", "hủy", "đã hủy", "huỷ", "đã huỷ"}
+NOT_SOLD = CANCELLED | {"draft", "sent", "nháp", "báo giá"}
+CLOSED = CANCELLED | {"done", "delivered", "đã giao", "hoàn thành"}
 
 
 def _is_number(x: object) -> bool:
@@ -53,8 +57,63 @@ def _new_order(read: Read, args: dict) -> dict:
             "note": args.get("note"), "status": "confirmed", "amount": _quote(read, args)["total"]}
 
 
+def _state(order: dict) -> str:
+    return (order.get("status") or "").strip().casefold()
+
+
+def _list_orders(read: Read, args: dict) -> list[dict]:
+    rows, today = read("order", ordered_at=period(args)), now().date()
+    if args.get("late_only"):
+        rows = [r for r in rows if (due := day(r.get("promised_at"))) and due < today and _state(r) not in CLOSED]
+    known = names(read, {r["customer_id"] for r in rows if r.get("customer_id") and not r.get("customer_name")})
+    keep = ("order_id", "amount", "ordered_at", "promised_at", "status")
+    return sorted(({**{k: r.get(k) for k in keep}, "order_code": r.get("order_code") or r["order_id"], "customer_name": r.get("customer_name") or known.get(r.get("customer_id")) or r.get("customer_id")}
+                   for r in rows), key=lambda r: (r["ordered_at"] or "", str(r["order_id"])), reverse=True)
+
+
+def _sold(read: Read, first: date, last: date) -> list[dict]:
+    return [r for r in read("order", ordered_at=(first.isoformat(), last.isoformat())) if _state(r) not in NOT_SOLD]
+
+
+def _worth(order: dict) -> int | float:
+    """Doanh số tính trước thuế; nguồn không tách thuế thì lấy giá trị đơn."""
+    return next((order[k] for k in ("revenue", "amount") if order.get(k) is not None), 0)
+
+
+def _target(read: Read, first: date, last: date) -> int | float | None:
+    """None là chưa có chỉ tiêu, kể cả khi chưa nối được nơi giữ chỉ tiêu: doanh số vẫn phải xem được."""
+    try:
+        found = read("sales_target", month=(first.isoformat(), last.isoformat()))
+    except ToolRefused:
+        return None
+    rows = [r["amount"] for r in found if r.get("amount") is not None]
+    return sum(rows) if rows else None
+
+
+def _kpi_progress(read: Read, args: dict) -> dict:
+    if args.get("metric") not in (None, "revenue"):
+        raise ToolRefused(f"Chưa tính được chỉ tiêu “{args['metric']}”, hiện mới có doanh số")
+    first, last = month(args)
+    return {"actual": sum(_worth(r) for r in _sold(read, first, last)), "target": _target(read, first, last)}
+
+
+def _kpi_by_week(read: Read, args: dict) -> list[dict]:
+    """Tuần từ thứ Hai. Chỉ tiêu tuần là phần của tháng chia theo số ngày của tuần đó nằm trong tháng."""
+    first, last = month(args)
+    target, orders, out, start = _target(read, first, last), _sold(read, first, last), [], first
+    while start <= last:
+        end = min(start + timedelta(days=6 - start.weekday()), last)
+        share = None if target is None else round(target * ((end - start).days + 1) / last.day)
+        out.append({"week": start.isoformat(), "actual": sum(_worth(r) for r in orders if start <= day(r["ordered_at"]) <= end), "target": share})
+        start = end + timedelta(days=1)
+    return out
+
+
 TOOLS: dict[str, ReadTool | WriteTool] = {
     "sales.price_list": _price_list,
+    "sales.list_orders": _list_orders,
+    "sales.kpi_progress": _kpi_progress,
+    "sales.kpi_by_week": _kpi_by_week,
     "sales.quote_order": _quote,
     "sales.open_order_value": _open_order_value,
     "sales.create_order": WriteTool(_new_order, lambda made: {"order_id": made["order_id"]}),

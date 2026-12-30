@@ -1,5 +1,6 @@
 import concurrent.futures
 import logging
+import hashlib
 import threading
 import time
 
@@ -169,8 +170,8 @@ def test_flood_of_logins_does_not_stall_everyone_else(raw_client, lan, session, 
     """Người lạ gửi dồn dập lệnh đăng nhập: BA đang làm việc không bị chậm theo, và người lạ được bảo đợi."""
     cookie = {"Cookie": f"studio={accounts.open_session(session, lan)}"}
     session.commit()
-    gate, real = threading.Event(), accounts.hashlib.scrypt
-    monkeypatch.setattr(accounts.hashlib, "scrypt", lambda *a, **kw: gate.wait(20) and real(*a, **kw))
+    gate, real = threading.Event(), hashlib.scrypt
+    monkeypatch.setattr(hashlib, "scrypt", lambda *a, **kw: gate.wait(20) and real(*a, **kw))
     with concurrent.futures.ThreadPoolExecutor(70) as pool:
         try:
             flood = [pool.submit(login, raw_client, "sai", f"nguoi{i}@example.vn", f"10.0.0.{i}") for i in range(60)]

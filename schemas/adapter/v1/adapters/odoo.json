@@ -62,6 +62,8 @@
         "customer_id": { "table": "sale.order", "field": "partner_id" },
         "status": { "table": "sale.order", "field": "state" },
         "amount": { "table": "sale.order", "field": "amount_total" },
+        "revenue": { "table": "sale.order", "field": "amount_untaxed" },
+        "ordered_at": { "table": "sale.order", "field": "date_order" },
         "promised_at": { "table": "sale.order", "field": "commitment_date" },
         "seller": { "table": "sale.order", "field": "user_id" },
         "amount_to_invoice": { "table": "sale.order", "field": "amount_to_invoice" },

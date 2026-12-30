@@ -76,6 +76,12 @@ class LinkArgs(By):
     token_hash: str  # Studio giữ token; ở đây và trên đường đi chỉ có mã băm
 
 
+class InviteArgs(By):
+    email: str = Field(max_length=300)
+    name: str = Field(min_length=1, max_length=120)
+    token_hash: str = Field(pattern="^[0-9a-f]{64}$")
+
+
 async def connect(settings: Settings):
     from temporalio.client import Client
 
@@ -159,6 +165,26 @@ async def _link(state, a: LinkArgs, request_id: str) -> dict:
     return await asyncio.to_thread(make_link, state.engine, a.system_id, a.entity, a.token_hash, a.by)
 
 
+async def _invite(state, a: InviteArgs, request_id: str) -> dict:
+    from engine.errors import NotAllowed
+    from engine.trace import audit
+    from login import clean_email
+
+    from instance_api import accounts
+
+    def go():
+        with state.engine.begin() as c:
+            if not accounts.invite_admin(c, clean_email(a.email), a.name.strip(), a.token_hash):
+                raise NotAllowed("Lệnh này đã dùng rồi")
+            audit(c, a.by, "admin.invited", email=a.email)
+
+    try:
+        await asyncio.to_thread(go)
+    except ValueError as e:
+        raise NotAllowed(str(e)) from e
+    return {"hours": accounts.LINK_HOURS}
+
+
 async def _files(state, a: NoArgs, request_id: str) -> list[dict]:
     return await asyncio.to_thread(files_state, state.engine)
 
@@ -177,5 +203,6 @@ COMMANDS: dict[str, tuple[type[BaseModel], Callable[..., Awaitable]]] = {
     "config.holidays": (HolidaysArgs, _config(lambda config, engine, a, key: config.set_holidays(engine, a.days, by=a.by, reason=a.reason, base=a.base, request_id=key))),
     "files.state": (NoArgs, _files),
     "upload.link": (LinkArgs, _link),
+    "admin.invite": (InviteArgs, _invite),
     "schedule.state": (NoArgs, _schedule),
 }

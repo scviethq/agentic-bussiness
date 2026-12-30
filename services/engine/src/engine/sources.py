@@ -6,6 +6,7 @@ from collections.abc import Iterator, Mapping
 
 import sqlalchemy as sa
 from adapters import Adapter
+from adapters.demo import DemoAdapter
 from adapters.fake import FakeSources
 from adapters.spreadsheet import SpreadsheetAdapter
 
@@ -44,3 +45,28 @@ class Sources(Mapping[str, Adapter]):
 
     def close(self) -> None:
         self.fake.close()
+
+
+class ViewSources(Mapping[str, Adapter]):
+    """Nguồn cho màn hình. Tài khoản thử luôn xem số liệu mẫu. Người thật chỉ xem nguồn thật: chưa nối thì nói là chưa nối,
+    không bao giờ đưa số giả."""
+
+    def __init__(self, engine: sa.Engine, trial: bool):
+        self.engine, self.demo = engine, None
+        if trial:
+            with engine.connect() as c:
+                self.demo = DemoAdapter(c.execute(sa.text("SELECT u.id FROM registry.app_user u JOIN registry.account a ON a.user_id = u.id WHERE u.trial")).scalars())
+
+    def __getitem__(self, system_id: str) -> Adapter:
+        if self.demo:
+            return self.demo
+        system = current(self.engine).program.doc["systems"].get(system_id, {})
+        if system.get("connection", {}).get("platform") == "spreadsheet":
+            return SpreadsheetAdapter(self.engine, system_id)
+        raise KeyError(system_id)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0

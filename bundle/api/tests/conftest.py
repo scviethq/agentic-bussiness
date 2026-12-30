@@ -46,9 +46,9 @@ def keypair():
 
 
 @pytest.fixture
-def settings(database_url, keypair):
+def settings(database_url, keypair, tmp_path):
     return Settings(database_url=database_url, instance_id="inst-test-1", business_name="Công ty Thử",
-                    release_public_keys=[keypair[1]])
+                    secrets_dir=str(tmp_path / "secrets"), release_public_keys=[keypair[1]])
 
 
 def design(**business) -> dict:

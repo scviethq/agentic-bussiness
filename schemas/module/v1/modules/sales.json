@@ -6,6 +6,7 @@
   "entities": {
     "order": {
       "label": "Đơn bán",
+      "owner": "seller",
       "fields": {
         "order_id": { "type": "string", "label": "Mã đơn", "required": true },
         "order_code": { "type": "string", "label": "Số đơn hàng" },
@@ -16,7 +17,9 @@
         "receiver_address": { "type": "string", "label": "Địa chỉ nhận", "personal": "address" },
         "status": { "type": "string", "label": "Trạng thái" },
         "amount": { "type": "money", "label": "Giá trị đơn", "required": true },
+        "revenue": { "type": "money", "label": "Giá trị trước thuế" },
         "amount_to_invoice": { "type": "money", "label": "Chưa ra hóa đơn" },
+        "ordered_at": { "type": "datetime", "label": "Ngày đặt" },
         "promised_at": { "type": "date", "label": "Ngày hẹn giao" },
         "seller": { "type": "string", "label": "Mã nhân viên bán" },
         "seller_name": { "type": "string", "label": "Tên nhân viên bán", "personal": "name" },
@@ -34,6 +37,7 @@
     },
     "sales_target": {
       "label": "Chỉ tiêu bán hàng",
+      "owner": "seller",
       "fields": {
         "team_id": { "type": "string", "label": "Mã nhóm" },
         "seller": { "type": "string", "label": "Mã nhân viên bán" },
@@ -67,10 +71,14 @@
       "input": { "period": { "type": "list" }, "late_only": { "type": "boolean" } },
       "output": {
         "order_id": { "entity": "order", "field": "order_id" },
+        "order_code": { "entity": "order", "field": "order_code" },
+        "customer_name": { "entity": "customer", "field": "name" },
+        "amount": { "entity": "order", "field": "amount" },
+        "ordered_at": { "entity": "order", "field": "ordered_at" },
         "promised_at": { "entity": "order", "field": "promised_at" },
         "status": { "entity": "order", "field": "status" }
       },
-      "reads": ["order"]
+      "reads": ["order", "customer"]
     },
     "open_order_value": {
       "label": "Tổng giá trị đơn của một khách đã nhận mà chưa ra hóa đơn",
