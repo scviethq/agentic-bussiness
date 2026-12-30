@@ -33,6 +33,8 @@ RIGHTS = {
     ("GET", ONE): ("member", None),
     ("GET", ONE + "/design"): ("member", None),
     ("GET", ONE + "/design/file"): ("member", None),
+    ("GET", ONE + "/design/doc"): ("member", None),
+    ("PATCH", ONE + "/design/items"): ("member", {"edits": [{"section": "org_units", "key": "x"}]}),
     ("PUT", ONE + "/design/file"): ("member", {"revision": 1, "doc": {}}),
     ("POST", ONE + "/design/example"): ("member", {"revision": 1}),
     ("GET", ONE + "/releases/{version}/file"): ("member", None),
@@ -162,6 +164,8 @@ def test_each_right_opens_only_its_own_work(lan, shop, session, right, allowed):
     session.commit()
     assert lan.get(shop).status_code == 200
     body = {"workflow_id": "wf_spend", "values": {}}
+    edit = lan.patch(f"{shop}/design/items", json={"edits": [{"section": "org_units", "key": "ou_x"}]})
+    assert edit.status_code == (200 if right == "can_edit" else 403)
     assert {w for w in ("publish", "pause", "trial") if lan.post(f"{shop}/{w}", json=body).status_code != 403} == allowed
 
 

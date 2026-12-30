@@ -224,3 +224,64 @@ def test_a_check_that_crashes_does_not_lock_the_page(client, upload, minh_phat, 
     assert f["blocking"] and "Chưa kiểm được bản thiết kế này" in f["message"]
     r = client.post("/api/businesses/duc-anh/publish")
     assert r.status_code == 422 and r.json()["detail"]["message"] == "Bản thiết kế còn 1 lỗi phải sửa"
+
+
+# ---- sửa từng phần tử
+
+
+@pytest.fixture
+def edit(client, business):
+    def patch(*edits):
+        return client.patch(f"{DESIGN}/items", json={"edits": list(edits)})
+
+    return patch
+
+
+def unit(name):
+    return {"kind": "department", "name": name, "parent_id": "ou_root"}
+
+
+def add(key, value, section="org_units", before=None):
+    return {"section": section, "key": key, "before": before, "value": value}
+
+
+def test_two_people_edit_different_items(client, edit, engine):
+    seen = client.get(f"{DESIGN}/doc").json()["doc"]["org_units"]["ou_root"]
+    assert edit(add("ou_sales", unit("Kinh doanh"))).status_code == 200
+    r = edit(add("ou_root", seen | {"order": 1}, before=seen))  # người này mở trang từ trước khi có phòng Kinh doanh
+    assert r.status_code == 200 and r.json()["revision"] == 3
+    assert set(draft(engine).doc["org_units"]) == {"ou_root", "ou_sales"} and draft(engine).doc["org_units"]["ou_root"]["order"] == 1
+
+
+def test_same_item_edited_twice_is_a_conflict_and_a_repeat_is_not(edit, engine):
+    old, mine, theirs = unit("Kinh doanh"), unit("Kinh doanh 1"), unit("Kinh doanh 2")
+    edit(add("ou_sales", old))
+    assert edit(add("ou_sales", theirs, before=old)).status_code == 200
+    r = edit(add("ou_sales", mine, before=old))
+    assert r.status_code == 409 and "Kinh doanh 2" in r.json()["detail"]
+    again = edit(add("ou_sales", theirs, before=old))  # mạng đứt, bấm lưu lại
+    assert again.status_code == 200 and again.json()["revision"] == 3 == draft(engine).revision
+
+
+def test_edits_are_all_or_nothing(edit, engine):
+    before = draft(engine)
+    r = edit(add("ou_sales", unit("Kinh doanh")), add("ou_bad", {"kind": "không có"}))
+    assert r.status_code == 422 and "ou_bad" in json.dumps(r.json()["detail"]["problems"]) and draft(engine) == before
+    assert edit(add("ou_sales", unit("a\u0000b"))).status_code == 422
+    assert edit(add(None, unit("x"))).status_code == 422 and edit(add("x", {}, section="business")).status_code == 422
+    assert edit(add("x", {}, section="schema_version")).status_code == 422
+    assert draft(engine) == before
+
+
+def test_removing_a_used_item_is_saved_but_blocks_publishing(client, edit, engine):
+    doc = draft(engine).doc
+    other = add("sys_2", {"no": 2, "name": "Kho"}, section="systems")
+    r = edit(other, add("sys_1", None, section="systems", before=doc["systems"]["sys_1"]))
+    assert r.status_code == 200 and "sys_1" not in r.json()["doc"]["systems"]
+    assert [f for f in client.get(DESIGN).json()["findings"] if f["blocking"]]
+
+
+def test_the_business_name_cannot_be_changed_here(edit, engine):
+    was = draft(engine).doc["business"]
+    r = edit({"section": "business", "before": was, "value": was | {"name": "Tên khác", "expected_users": "11-50"}})
+    assert r.status_code == 200 and r.json()["doc"]["business"] == was | {"expected_users": "11-50"}
