@@ -4,14 +4,18 @@ import { Accounts } from "./pages/Accounts";
 import { BusinessDetail } from "./pages/BusinessDetail";
 import { BusinessList } from "./pages/BusinessList";
 import { CreateBusiness } from "./pages/CreateBusiness";
+import { DraftPages, STEPS, type Step } from "./pages/draft/DraftPages";
 import { Login } from "./pages/Login";
 import { SetPassword } from "./pages/SetPassword";
 
-type Route = { page: "list" | "new" | "accounts" } | { page: "detail"; slug: string } | { page: "password"; token: string };
+type Route = { page: "list" | "new" | "accounts" } | { page: "detail"; slug: string } | { page: "draft"; slug: string; step: Step } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
   const detail = hash.match(/^#\/b\/([a-z0-9-]+)$/);
   if (detail) return { page: "detail", slug: detail[1] };
+  const draft = hash.match(/^#\/b\/([a-z0-9-]+)\/([a-z-]+)$/);
+  const step = STEPS.find(([key]) => key === draft?.[2])?.[0];
+  if (draft && step) return { page: "draft", slug: draft[1], step };
   const password = hash.match(/^#\/dat-mat-khau\/([\w-]+)$/);
   if (password) return { page: "password", token: password[1] };
   if (hash === "#/new") return { page: "new" };
@@ -88,6 +92,7 @@ export function App() {
     switch (route.page) {
       case "new": return <CreateBusiness onCreated={(slug) => go(`#/b/${slug}`)} onCancel={() => go("#/")} />;
       case "detail": return <BusinessDetail key={route.slug} slug={route.slug} me={me} onBack={() => go("#/")} />;
+      case "draft": return <DraftPages key={route.slug} slug={route.slug} step={route.step} />;
       case "accounts": return me.is_admin ? <Accounts me={me} /> : list;
       default: return list;
     }

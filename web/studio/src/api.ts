@@ -26,7 +26,7 @@ export type BusinessOut = {
 };
 
 export type CatalogItem = { key: string; label: string };
-export type Catalog = { business_types: CatalogItem[]; module_types: CatalogItem[] };
+export type Catalog = { business_types: CatalogItem[]; module_types: (CatalogItem & { code_prefix: string })[] };
 
 export type BusinessIn = {
   name: string;
@@ -52,6 +52,18 @@ export type DesignOut = {
   /** Bản đã gửi mà không biết bản chạy nhận chưa. */
   unanswered: number | null;
 };
+export type OrgUnit = { kind: "group" | "company" | "branch" | "department"; name: string; parent_id: string | null; order?: number; description?: string; tax_code?: string };
+export type SourceSystem = { no: number; name: string; description?: string; [more: string]: unknown };
+export type ModuleInstance = { type: string; code: string; label?: string; system_id: string; description?: string; org_unit_ids?: string[]; data?: Record<string, { system_id?: string; [more: string]: unknown }>; [more: string]: unknown };
+export type Profile = {
+  name: string; business_types: string[]; structure: "small_company" | "single_company" | "multi_company"; expected_users?: string; description?: string;
+  working_time?: { days: string[]; start: string; end: string }; [more: string]: unknown;
+};
+/** Chỉ những phần các trang đang sửa được; phần còn lại vẫn nằm nguyên trong bản nháp. */
+export type Doc = { business: Profile; org_units: Record<string, OrgUnit>; systems: Record<string, SourceSystem>; module_instances: Record<string, ModuleInstance> };
+export type DraftOut = { revision: number; doc: Doc };
+/** `before` là nội dung người sửa đã thấy, null là chưa có; `value` null là bỏ. */
+export type Edit = { section: keyof Doc; key?: string; before: unknown; value: unknown };
 export type Problem = { path: string; message: string };
 
 export type TrialField = { name: string; label: string; type: "number" | "percent" | "money" | "boolean"; required: boolean };
@@ -190,6 +202,8 @@ export const api = {
   design: (slug: string) => request<DesignOut>("GET", at(slug, "design")),
   uploadDesign: (slug: string, revision: number, doc: unknown) =>
     request<DesignOut>("PUT", at(slug, "design/file"), { revision, doc }),
+  draft: (slug: string) => request<DraftOut>("GET", at(slug, "design/doc")),
+  editDraft: (slug: string, edits: Edit[]) => request<DraftOut>("PATCH", at(slug, "design/items"), { edits }),
   useExample: (slug: string, revision: number) => request<DesignOut>("POST", at(slug, "design/example"), { revision }),
   draftFile: (slug: string) => at(slug, "design/file"),
   releaseFile: (slug: string, version: number) => at(slug, `releases/${version}/file`),

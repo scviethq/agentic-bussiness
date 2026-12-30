@@ -1,9 +1,10 @@
 """Bản thiết kế của một doanh nghiệp: nạp, tải xuống, kiểm, so với bản đang chạy, phát hành, chạy thử."""
+import copy
 import json
 import logging
 from dataclasses import asdict
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import blueprint
 import sqlalchemy as sa
@@ -114,15 +115,21 @@ def _refuse(message: str, problems: list[blueprint.Problem] = []) -> HTTPExcepti
     return HTTPException(422, {"message": message, "problems": [p.to_dict() for p in problems[:20]]})
 
 
+def _storable(value: object) -> int:
+    """Từ chối thứ PostgreSQL không lưu được. Trả độ dài khi viết ra."""
+    try:
+        text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        size = len(text.encode())
+    except ValueError:
+        raise _refuse("Có ký tự hoặc con số không lưu được") from None
+    if "\\u0000" in text:  # json.dumps viết ký tự 0 thành \\u0000
+        raise _refuse("Có ký tự không lưu được")
+    return size
+
+
 def _replace(session: Session, business: Business, user: User, revision: int, doc: dict, source: str) -> DesignOut:
     """Thay cả bản nháp. Sai hình dạng thì từ chối; sai nội dung thì vẫn lưu, vì nháp là để sửa dần."""
-    try:
-        text = json.dumps(doc, ensure_ascii=False, allow_nan=False)
-        text.encode()
-    except ValueError:
-        raise _refuse("File có ký tự hoặc con số không lưu được") from None
-    if "\\u0000" in text:  # json.dumps viết ký tự 0 thành \\u0000
-        raise _refuse("File có ký tự không lưu được")
+    _storable(doc)
     try:
         doc = blueprint.upgrade(doc)
     except blueprint.CannotUpgrade:
@@ -170,6 +177,79 @@ def use_example(slug: str, body: RevisionIn, session: SessionDep, user: CurrentU
     """Thay bản nháp bằng ví dụ đầy đủ, để BA có cái mà sửa thay vì viết từ trang trắng."""
     business = load_business(session, slug, user, "edit")
     return _replace(session, business, user, body.revision, blueprint.load_example("minh-phat"), "example")
+
+
+class DocOut(BaseModel):
+    revision: int
+    doc: dict
+
+
+Section = Literal["business", "org_units", "systems", "module_instances", "roles", "data_objects", "params", "param_checks",
+                  "rules", "workflows", "agents", "ai", "views", "tests", "layout"]
+WHOLE = {"business", "ai"}  # hai phần này là một phần tử, không có khóa bên trong
+NAMES = ("name", "label", "code")
+
+
+class EditIn(BaseModel):
+    section: Section
+    key: str | None = Field(None, max_length=200)
+    before: Any = None  # nội dung người sửa đã thấy; trống là chưa có phần tử này
+    value: Any = None  # trống là bỏ phần tử
+
+
+class EditsIn(BaseModel):
+    edits: list[EditIn] = Field(min_length=1, max_length=200)
+
+
+def _apply(doc: dict, edit: EditIn) -> None:
+    whole = edit.section in WHOLE
+    if whole == (edit.key is not None):
+        raise _refuse("Chưa rõ đang sửa phần tử nào")
+    held, key = (doc, edit.section) if whole else (doc.get(edit.section, {}), edit.key)
+    now = held.get(key)
+    if now == edit.value:
+        return  # mạng đứt rồi bấm lưu lại
+    if now != edit.before:
+        shown = now or edit.value or edit.before
+        name = next((shown[n] for n in NAMES if isinstance(shown, dict) and isinstance(shown.get(n), str)), key)
+        raise HTTPException(409, f"“{name}” vừa có người khác sửa. Hãy xem bản của họ rồi sửa lại")
+    if edit.value is None:
+        del held[key]
+    else:
+        held[key] = edit.value
+    if not whole:
+        doc[edit.section] = held
+
+
+@router.get("/design/doc")
+def get_doc(slug: str, session: SessionDep, user: CurrentUser) -> DocOut:
+    draft = session.get(Draft, load_business(session, slug, user).id)
+    return DocOut(revision=draft.revision, doc=draft.doc)
+
+
+@router.patch("/design/items")
+def edit_items(slug: str, body: EditsIn, session: SessionDep, user: CurrentUser,
+               _: Annotated[None, Depends(check_size)]) -> DocOut:
+    """Sửa vài phần tử của bản nháp, được cả hoặc không. Xung đột xét theo từng phần tử, nên hai người sửa hai chỗ khác nhau
+    không chặn nhau."""
+    business = load_business(session, slug, user, "edit")
+    draft = session.get(Draft, business.id, with_for_update=True, populate_existing=True)
+    doc = copy.deepcopy(draft.doc)
+    for edit in body.edits:
+        _apply(doc, edit)
+    if isinstance(doc.get("business"), dict):
+        doc["business"]["name"] = business.name
+    if _storable(doc) > MAX_BYTES:
+        raise HTTPException(413, "Bản thiết kế lớn hơn 1 MB")
+    if problems := blueprint.validate(doc):
+        raise _refuse("Chưa lưu được, có chỗ điền chưa đúng", problems)
+    if doc != draft.doc:
+        draft.doc, draft.revision = doc, draft.revision + 1
+        audit.record(session, user.email, "design.edited", business.id,
+                     {"revision": draft.revision, "items": [f"{e.section}/{e.key}" if e.key else e.section for e in body.edits],
+                      "content_hash": blueprint.content_hash(doc)})
+        session.commit()
+    return DocOut(revision=draft.revision, doc=draft.doc)
 
 
 @router.get("/releases/{version}/file")

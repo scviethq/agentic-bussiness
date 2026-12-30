@@ -98,7 +98,7 @@ def test_catalog_lists_seeded_keys(client):
     assert {"mfg_make_to_order", "wholesale", "retail", "warranty_repair"} <= set(bt) and len(bt) == 11
     assert mt == ["crm", "sales", "purchasing", "inventory", "manufacturing", "warranty", "projects",
                   "accounting", "hr", "assets"]
-    assert cat["module_types"][1] == {"key": "sales", "label": "Bán hàng"}
+    assert cat["module_types"][1] == {"key": "sales", "label": "Bán hàng", "code_prefix": "BAN"}
 
 
 def test_creator_becomes_a_member(client, create_business, session):

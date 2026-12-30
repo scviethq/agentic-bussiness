@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState, type ChangeEvent } from "react";
 import { ApiError, api, type BusinessOut, type Change, type DesignOut, type Problem } from "../api";
 import { when } from "../format";
+import { STEPS } from "./draft/DraftPages";
 import { Panel } from "./Panel";
 
 const MAX_BYTES = 1_000_000;
@@ -92,6 +93,8 @@ export function Design({ business: b, busy, act }: Props) {
     <section className="stack section" aria-labelledby={title}>
       <h2 id={title}>Bản thiết kế</h2>
       <div className="row">
+        {STEPS.map(([key, label]) => <a key={key} className="button" href={`#/b/${b.slug}/${key}`}>{label}</a>)}
+        <span className="grow" />
         <a className="button" href={api.draftFile(b.slug)} download>Tải file xuống</a>
         <label className="button upload">
           Tải file lên

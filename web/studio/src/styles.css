@@ -91,3 +91,13 @@ details[open] summary { margin-bottom: 0.4rem; }
 .story { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .story li { display: grid; grid-template-columns: max-content 1fr; gap: 0.75rem; }
 .story time { color: var(--ink2); font-size: 0.85rem; font-variant-numeric: tabular-nums; padding-top: 0.1rem; }
+main.design { max-width: 48rem; }
+.tabs { display: flex; gap: 1.25rem; margin: 1rem 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs a { padding: 0.5rem 0; text-decoration: none; color: var(--ink2); white-space: nowrap; border-bottom: 2px solid transparent; }
+.tabs a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--red); }
+.tree { list-style: none; margin: 0; padding-left: 1.25rem; border-left: 1px solid var(--line); }
+.tree.top-level { padding-left: 0; border-left: none; }
+.unit { padding: 0.45rem 0; }
+.unit .small { max-width: none; }
+.unit button.link, .design .row > button.link { margin: 0; }
+details.note { background: var(--redsoft); border-radius: 8px; padding: 0.6rem 0.8rem; }

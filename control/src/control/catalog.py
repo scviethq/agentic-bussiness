@@ -10,8 +10,8 @@ def business_types(session: Session) -> list[dict]:
 
 
 def module_types(session: Session) -> list[dict]:
-    rows = session.execute(sa.text("SELECT key, label FROM catalog.module_type ORDER BY sort"))
-    return [{"key": k, "label": lbl} for k, lbl in rows]
+    rows = session.execute(sa.text("SELECT key, label, code_prefix FROM catalog.module_type ORDER BY sort"))
+    return [{"key": k, "label": lbl, "code_prefix": prefix} for k, lbl, prefix in rows]
 
 
 def module_prefixes(session: Session) -> dict[str, str]:

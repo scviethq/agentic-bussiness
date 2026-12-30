@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FileFeed } from "../api";
 import { business, mockFetch, type Route } from "../testing";
@@ -30,7 +30,7 @@ test("thấy file đang dùng, lấy đường dẫn rồi mở ở thẻ khác"
   routes[0].body = { available: true, reason: null, files: [{ ...DEBT, loads: [{ ...DEBT.loads[0], rows: 1300, loaded_at: "2026-12-30T03:05:00Z" }] }] };
   act(() => { window.dispatchEvent(new Event("focus")); }); // nạp xong quay lại thẻ này
   expect(await screen.findByText(/1.300 dòng/)).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Mở trang nạp file" })).toBeNull(); // đường dẫn đã dùng
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Mở trang nạp file" })).toBeNull()); // đường dẫn đã dùng
   expect(screen.getByRole("button", { name: "Nạp file mới" })).toBeInTheDocument();
 });
 
