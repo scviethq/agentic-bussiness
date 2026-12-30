@@ -118,11 +118,9 @@ test("đường dẫn hỏng thì nói phải làm gì", async () => {
 });
 
 test("Studio bật bước hai: quét mã, gõ sai rồi đúng thì vào", async () => {
-  const user = userEvent.setup();
   const step = { method: "POST", path: "/api/second-step", status: 422, body: { detail: "Mã không đúng" } as unknown };
-  const { calls } = mockFetch([{ path: "/api/me", status: 401 }, { ...LOGIN, body: { ...LAN, next: "setup" } },
+  const { calls, user } = open("", [OUT, { ...LOGIN, body: { ...LAN, next: "setup" } },
     { method: "POST", path: "/api/second-step/setup", body: { secret: "ABCDEFGH", held: "giu-ho", qr: ["10", "01"] } }, step, { path: "/api/businesses", body: [] }]);
-  render(<App />);
   await login(user);
   expect(await screen.findByRole("img", { name: /Mã QR/ })).toBeInTheDocument();
   expect(calls.some((c) => c.path === "/api/businesses")).toBe(false);
