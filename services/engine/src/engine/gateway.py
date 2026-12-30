@@ -111,13 +111,17 @@ class Gateway:
         """Như `look`, cho AI: mã trong tham số được dịch lại trước khi hỏi nguồn, dữ liệu đã khai thành mã trước khi trả ra.
         Không trả gì khi phần chuyển đổi hỏng: lỗi cứ ném ra để lượt AI dừng."""
         program = current(self.engine).program
-        shared = {next(iter(e["fields"])): kind for kind, e in program.catalog.entities.items() if e.get("shared")}  # customer_id → customer
         holder = lambda entity: self._held_at(program, call.module_instance_id, entity)
-        system_of = lambda name: self._system(program, holder(shared[name]), shared[name]) if name in shared and holder(shared[name]) else None
-        call = replace(call, args=veil.args(call.args, system_of))
+        call = replace(call, args=self.real_args(program, call.module_instance_id, call.args, veil))
         data, seen, refused = self.look(call, scope, veil)
         data, kept = veil.result(program, holder, call.tool, data)
         return data, seen, refused + ([f"Không gửi {', '.join(kept)} vì chưa chắc đã chuyển thành mã"] if kept else [])
+
+    def real_args(self, program: Program, module_instance_id: str, args: dict, veil: Veil) -> dict:
+        """Mã thay thế trong tham số AI đưa: ở ô mã khách thì thành mã khách ở nguồn, ở ô chữ thì thành giá trị thật."""
+        shared = {next(iter(e["fields"])): kind for kind, e in program.catalog.entities.items() if e.get("shared")}  # customer_id → customer
+        holder = lambda entity: self._held_at(program, module_instance_id, entity)
+        return veil.args(args, lambda name: self._system(program, holder(shared[name]), shared[name]) if name in shared and holder(shared[name]) else None)
 
     def look(self, call: Call, scope: Scope, veil: Veil | None = None) -> tuple[dict | list[dict], list[tuple[str, str]], list[str]]:
         """Đọc cho một màn hình, chỉ các dòng trong phạm vi người xem: (kết quả, các (hệ thống, loại dữ liệu) đã đọc,

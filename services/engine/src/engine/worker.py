@@ -14,7 +14,7 @@ from adapters import Adapter
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from . import deliveries
+from . import ai, deliveries
 from .activities import Activities, AgentRunner
 from .clock import Clock
 from .desk import TASK_QUEUE, Desk
@@ -58,6 +58,7 @@ async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
                 if turn % WATCH_EVERY == 0:
                     await desk.watch()
                     await asyncio.to_thread(drop_abandoned, engine)
+                    await asyncio.to_thread(ai.tidy, engine)
                     if isinstance(adapters, Sources):
                         await deliveries.look(engine, desk, adapters.real())
             except Exception:

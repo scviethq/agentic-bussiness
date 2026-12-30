@@ -23,14 +23,16 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from . import config, people, trace, waits
+from .ai import AiOff
 from .gateway import Call, Caller, Denied, Gateway, Result
+from .reader import Unreadable
 from .releases import NoRelease, at, current
 
 BEAT = 5  # giây giữa hai lần báo còn sống
 HEARTBEAT_TIMEOUT = timedelta(seconds=3 * BEAT)
 
-#: agent_runner(agent_id, given) -> các trường đã khai ở `output` của bước.
-AgentRunner = Callable[[str, dict], dict]
+#: agent_runner(chỗ trong hồ sơ, agent_id, given, output, nguồn) -> các trường đã khai ở `output` của bước.
+AgentRunner = Callable[["Place", str, dict, dict, Mapping[str, Adapter]], dict]
 
 
 class Refused(Exception):
@@ -40,7 +42,7 @@ class Refused(Exception):
 log = logging.getLogger(__name__)
 #: Lỗi trong mã, không phải sự cố: thử lại ngay cũng vậy. Hồ sơ vào hàng ngoại lệ thay vì chạy lại mãi mà không ai hay.
 BUGS = (LookupError, TypeError, ValueError, AttributeError)
-FINAL = (Refused, ToolRefused, Denied, NoRule, MissingValue, NoRelease)
+FINAL = (Refused, ToolRefused, Denied, NoRule, MissingValue, NoRelease, AiOff, Unreadable)
 
 
 def step(fn: Callable) -> Callable:
@@ -114,10 +116,13 @@ class Activities:
     def __init__(self, engine: sa.Engine, sources: Mapping[str, Adapter], agent_runner: AgentRunner | None = None):
         self.engine, self.sources, self.agent_runner = engine, sources, agent_runner
 
-    def gateway(self, run_id: str) -> Gateway:
+    def sources_of(self, run_id: str) -> Mapping[str, Adapter]:
         """Người lập hồ sơ là ai thì quyết định hồ sơ đọc ghi ở đâu."""
         of_run = getattr(self.sources, "of_run", None)
-        return Gateway(self.engine, of_run(run_id) if of_run else self.sources)
+        return of_run(run_id) if of_run else self.sources
+
+    def gateway(self, run_id: str) -> Gateway:
+        return Gateway(self.engine, self.sources_of(run_id))
 
     # ---- đầu và cuối hồ sơ
 
@@ -183,7 +188,7 @@ class Activities:
     def run_agent(self, place: Place, agent_id: str, given: dict, output: dict) -> dict:
         if self.agent_runner is None:
             raise Refused("Chưa bật AI nên bước này cần người làm thay")
-        got = {k: v for k, v in self.agent_runner(agent_id, given).items() if k in output}
+        got = {k: v for k, v in self.agent_runner(place, agent_id, given, output, self.sources_of(place.run_id)).items() if k in output}
         with self.engine.begin() as c:
             trace.add(c, place.run_id, place.step, place.visit, "agent", agent_id=agent_id, result=got)
         return got

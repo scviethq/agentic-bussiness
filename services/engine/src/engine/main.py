@@ -21,8 +21,10 @@ from temporalio.api.workflowservice.v1 import DescribeNamespaceRequest, Describe
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
+from .ai import Ai
 from .connections import Connections
 from .desk import TASK_QUEUE
+from .reader import Reader
 from .sources import Sources
 from .vault import open_box
 from .worker import open_database, serve
@@ -88,11 +90,12 @@ async def main() -> None:
     with suppress(asyncio.CancelledError):
         client = await connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
         engine = open_database(url)
-        sources = Sources(engine, url, Connections(engine, open_box(os.environ.get("SECRETS_DIR", "/secrets"))).adapter)
+        box = open_box(os.environ.get("SECRETS_DIR", "/secrets"))
+        sources = Sources(engine, url, Connections(engine, box).adapter)
         sources.prepare()
         async with asyncio.TaskGroup() as g:
             g.create_task(beat(client, engine, version, task_queue))
-            g.create_task(serve(client, engine, sources, task_queue=task_queue))
+            g.create_task(serve(client, engine, sources, Reader(Ai(engine), box), task_queue=task_queue))
 
 
 if __name__ == "__main__":

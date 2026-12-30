@@ -32,7 +32,7 @@ def _client(key: str) -> anthropic.Anthropic:
 
 
 def profile(name: str) -> tuple[str, str]:
-    model, _, effort = os.environ.get(f"AI_MODEL_{name.upper()}", PROFILES[name]).partition(":")
+    model, _, effort = (os.environ.get(f"AI_MODEL_{name.upper()}") or PROFILES[name]).partition(":")
     return model, effort or "medium"
 
 

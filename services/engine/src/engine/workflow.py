@@ -25,6 +25,7 @@ with workflow.unsafe.imports_passed_through():
     from .waits import APPROVAL, EVENT, TASK
 
 ONE_TRY = timedelta(minutes=2)
+AGENT_TRY = timedelta(minutes=10)  # nhiều lượt hỏi model nối nhau
 SOURCE_TRIES = 5  # hết lượt thì vào hàng ngoại lệ; việc với CSDL của mình thì thử mãi
 MAX_DEPTH = 4
 RESULTS = {"success": "done", "stopped": "stopped", "cancelled": "cancelled"}
@@ -79,11 +80,11 @@ class TemporalEffects:
         self.undoing: set[str] = set()  # các bước đang được lùi: hồ sơ đã đóng nên bấm hủy không còn tác dụng
         self.asking = asyncio.Lock()  # nhiều luồng con cùng kẹt thì hỏi chủ từng việc một
 
-    async def act(self, fn: Callable, *args: Any, tries: int = 0, must: bool = False) -> Any:
+    async def act(self, fn: Callable, *args: Any, tries: int = 0, must: bool = False, limit: timedelta = ONE_TRY) -> Any:
         """Chạy một activity. `must`: không có nó thì hồ sơ không đi đâu được, nên thử mãi kể cả khi mã có lỗi."""
         try:
             return await workflow.execute_activity_method(
-                fn, args=args, start_to_close_timeout=ONE_TRY, heartbeat_timeout=HEARTBEAT_TIMEOUT,
+                fn, args=args, start_to_close_timeout=limit, heartbeat_timeout=HEARTBEAT_TIMEOUT,
                 retry_policy=RetryPolicy(initial_interval=timedelta(seconds=1), maximum_interval=timedelta(seconds=30), maximum_attempts=tries,
                                          non_retryable_error_types=[] if must else ["Bug"]))
         except ActivityError as e:
@@ -162,7 +163,7 @@ class TemporalEffects:
         return await self.act(Activities.ask_rule, self.place(v), step["rule_id"], given, self.inp.release_seq, tries=SOURCE_TRIES)
 
     async def agent(self, v: Visit, step: dict, given: dict) -> dict:
-        return await self.act(Activities.run_agent, self.place(v), step["agent_id"], given, step["output"], tries=SOURCE_TRIES)
+        return await self.act(Activities.run_agent, self.place(v), step["agent_id"], given, step["output"], tries=2, limit=AGENT_TRY)
 
     async def human_task(self, v: Visit, step: dict, until: datetime, note: str | None) -> Outcome:
         row_id = str(workflow.uuid4())

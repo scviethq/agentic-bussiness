@@ -141,7 +141,7 @@ def test_removed_then_rebuilt_then_purged(control, worker, env):  # Điểm soá
     press(control, slug, "remove", **confirm)
     assert wait_idle(control, slug)["status"] == "removed"
     assert docker("ps", "-aq", *by_label) == ""
-    assert set(docker("volume", "ls", "-q", *by_label).split()) == {f"{name}_{v}" for v in ("pgdata", "backups", "results", "secrets")}
+    assert set(docker("volume", "ls", "-q", *by_label).split()) == {f"{name}_{v}" for v in ("pgdata", "backups", "results", "secrets", "ai-secrets")}
 
     press(control, slug, "rebuild")
     inst = wait_idle(control, slug)

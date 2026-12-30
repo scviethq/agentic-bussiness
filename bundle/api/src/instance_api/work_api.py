@@ -124,7 +124,8 @@ def pick(key: str, person: SignedIn, request: Request, q: str = "") -> list[dict
     program = current(engine).program
     with engine.connect() as c:
         roles = work.held_roles(c, person.id)
-    if not any(roles & people.starters(program, w) or roles & {s.get("role_id") for s in flow["steps"].values()} for w, flow in program.workflows.items()):
+        reads = key == "customer_id" and any(m["type"] == "crm" and people.readers(c, program, person.id, "crm.find_customer", i) for i, m in program.doc["module_instances"].items())
+    if not reads and not any(roles & people.starters(program, w) or roles & {s.get("role_id") for s in flow["steps"].values()} for w, flow in program.workflows.items()):
         raise HTTPException(403, "Bạn không có quyền xem danh mục này")
     return work.find(program, _sources(request, person), key, q=q)
 

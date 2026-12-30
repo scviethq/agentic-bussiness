@@ -9,7 +9,7 @@ import pytest
 from .harness import REPO, SLUG, container, docker, press, project, psql, wait_idle, wait_until
 
 pytestmark = pytest.mark.e2e
-SERVICES = ("db", "api", "temporal", "worker", "web", "backup")
+SERVICES = ("db", "api", "temporal", "worker", "ai-gateway", "web", "backup")
 ASKS = "cần Trưởng phòng duyệt"
 DEBTS = "Danh sách công nợ,,\nMã khách,Số tiền còn nợ,Hạn mức nợ\nDL-01,90.000.000,100.000.000\nDL-02,0,1.000.000.000\n"
 

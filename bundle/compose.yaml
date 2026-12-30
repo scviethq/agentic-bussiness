@@ -123,6 +123,21 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Đường duy nhất tới nhà cung cấp AI. Không có mật khẩu database và không gắn /secrets: nó không dịch được mã nào về
+  # tên thật. Khóa AI nằm ở volume riêng của nó, api và worker không đọc được.
+  ai-gateway:
+    image: ${IMAGE_PREFIX:-agentic}/instance-api:${BUNDLE_VERSION:?}
+    command: ["uvicorn", "--factory", "ai_gateway.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      USD_VND: ${USD_VND:-27000}       # để ước lượng tiền AI ra đồng
+      AI_MODEL_FAST: ${AI_MODEL_FAST:-}          # dạng model:mức-suy-nghĩ, trống là dùng mặc định của phần mềm
+      AI_MODEL_DEFAULT: ${AI_MODEL_DEFAULT:-}
+      AI_MODEL_STRONG: ${AI_MODEL_STRONG:-}
+      DEPLOY_ID: ${DEPLOY_ID:-}
+    volumes: [ai-secrets:/ai-secrets]
+    mem_limit: 192m
+    restart: unless-stopped
+
   web:
     image: ${IMAGE_PREFIX:-agentic}/instance-web:${BUNDLE_VERSION:?}
     environment:
@@ -165,3 +180,4 @@ volumes:
   backups:
   results:
   secrets:                             # khóa mã hóa của bản chạy, cố ý không nằm trong bản sao lưu
+  ai-secrets:                          # khóa của nhà cung cấp AI, cũng không nằm trong bản sao lưu
