@@ -44,6 +44,11 @@ class _Say:
         """Số bản mà Studio hiện. Dùng lại một bản cũ thì số lần gửi tăng mà số bản không đổi."""
         return self.versions.get(seq, seq)
 
+    def numbers(self, d: dict) -> str:
+        """Theo bản phát hành nào, và theo những lần doanh nghiệp tự đổi con số nào."""
+        own = ", ".join(str(n) for n in d.get("config", []))
+        return f"bản phát hành số {self.version(d['release'])}" + (f", cấu hình số {own}" if own else "")
+
     def who(self, user_id: str | None) -> str:
         return self.names.get(user_id, user_id) if user_id else "Hệ thống"
 
@@ -76,10 +81,10 @@ class _Say:
         source = d.get("source") or {}
         where = f" ({source['document']}{', mục ' + source['clause'] if 'clause' in source else ''})" if source.get("document") else ""
         then = "đi tiếp, không cần duyệt" if d["action"] == "auto" else f"cần {self.levels(d['levels'])} duyệt" if d["levels"] else f"kết quả {d['action']}"
-        return f"Quy tắc “{d['name']}”{where}, dòng {d['row'] + 1}, bản phát hành số {self.version(d['release'])}: {then}"
+        return f"Quy tắc “{d['name']}”{where}, dòng {d['row'] + 1}, {self.numbers(d)}: {then}"
 
     def hard_rule(self, d: dict) -> str:
-        return f"Quy tắc {self.rule_name(d['rule_id'])}, bản phát hành số {self.version(d['release'])}: {'vướng' if d['hit'] else 'không vướng'}"
+        return f"Quy tắc {self.rule_name(d['rule_id'])}, {self.numbers(d)}: {'vướng' if d['hit'] else 'không vướng'}"
 
     def waived(self, d: dict) -> str:
         return f"Đã được duyệt cho qua quy tắc {self.rule_name(d['rule_id'])}"

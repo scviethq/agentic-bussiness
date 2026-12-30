@@ -9,11 +9,12 @@ from __future__ import annotations
 import asyncio
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Protocol
 
+from .params import used
 from .refs import MissingValue, resolve
 from .rules import NoRule
 from .worktime import add_wait
@@ -74,6 +75,9 @@ class Effects(Protocol):
     def cancelled(self) -> bool:
         """Hồ sơ đã bị hủy. Đúng cả sau khi `stuck` trả `cancel`, để các nhánh khác thôi chờ."""
 
+    async def params(self, v: Visit) -> dict:
+        """Giá trị lúc này của các tham số áp dụng ngay (`live`)."""
+
     async def tool(self, v: Visit, step: dict, given: dict, line: int | None) -> Outcome:
         """ok, blocked, cancelled"""
 
@@ -116,8 +120,10 @@ class nested:
         return do if name in ("now", "cancelled") else lambda v, *args: do(replace(v, step=self._prefix + v.step), *args)
 
 
-async def run_flow(definition: dict, start: dict, params: dict, working_time: dict | None, fx: Effects) -> FlowResult:
-    return await _Run(definition, start, params, working_time, fx).go()
+async def run_flow(definition: dict, start: dict, params: dict, working_time: dict | None, fx: Effects,
+                   holidays: Collection[date] = (), live: Collection[str] = ()) -> FlowResult:
+    """`live`: tham số áp dụng ngay cho cả hồ sơ đang dở, nên hỏi lại trước mỗi bước dùng tới nó."""
+    return await _Run(definition, start, params, working_time, fx, holidays, live).go()
 
 
 def needed_fields(definition: dict, name: str) -> set[str]:
@@ -146,7 +152,8 @@ def _say(value: Any) -> str:
 
 
 class _Run:
-    def __init__(self, definition, start, params, working_time, fx):
+    def __init__(self, definition, start, params, working_time, fx, holidays=(), live=()):
+        self.holidays, self.live = holidays, set(live)
         self.steps, self.ends, self.first = definition["steps"], definition["ends"], definition["first"]
         self.definition, self.working_time, self.fx = definition, working_time, fx
         declared = definition.get("start", {}).get("manual", {}).get("input", {})
@@ -190,6 +197,8 @@ class _Run:
             choice = None
             while choice is None or choice.name == "skip":
                 try:
+                    if self.live & used(step):
+                        self.scope["params"] = {**self.scope["params"], **await self.fx.params(v)}
                     to = self.skip(name, step, choice) if choice else await getattr(self, f"do_{step['type']}")(v, step)
                     if self.ends.get(to, {}).get("result") != "exception":
                         if choice:
@@ -262,7 +271,7 @@ class _Run:
         return resolve(step.get(key, {}), {**self.scope, **more})
 
     def until(self, step: dict, key: str) -> datetime:
-        return add_wait(self.fx.now(), resolve(step[key], self.scope), self.working_time)
+        return add_wait(self.fx.now(), resolve(step[key], self.scope), self.working_time, self.holidays)
 
     def settle(self, step: dict, name: str, got: Outcome, good: str) -> str:
         """Bước phải chờ: chỉ kết quả tốt mới để lại dữ liệu cho bước sau."""

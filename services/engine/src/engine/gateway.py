@@ -24,7 +24,7 @@ from core.rules import hard_rules, triggered
 from core.worktime import LOCAL, add_wait
 from modules import TOOLS, NoWrite, ToolRefused, WriteTool
 
-from . import people, trace
+from . import config, people, trace
 from .releases import Release, current
 
 LOCK_WAIT = "30s"  # chờ lâu hơn thì báo lỗi để Temporal thử lại, không giữ kết nối mãi
@@ -266,15 +266,17 @@ class Gateway:
     def _check_rules(self, release: Release, call: Call, args: dict, rules: list[str]) -> Result | None:
         """Chạy mọi quy tắc. Có cái chặn hẳn thì chặn; còn lại lần lượt xin duyệt từng cái."""
         asks: list[tuple[str, dict, dict]] = []
+        found = config.values(self.engine, release.program, run_id=call.caller.run_id, org_unit_id=call.caller.org_unit_id)
         for rid in rules:
             rule = release.program.rules[rid]
             given = {k: args.get(k) for k in rule["input"]}
-            facts, missing = self.facts(release.program, rule, given)
+            facts, missing = self.facts(release.program, rule, given, found.params)
             if missing and any(rule["facts"][n]["on_missing"] == "exception" for n in missing):
                 raise ToolRefused(self.no_figure(rule, missing))
-            hit = bool(missing) or self._hit(rule, given, facts, release.program)
+            hit = bool(missing) or self._hit(rule, given, facts, found.params)
             with self.engine.begin() as c:
-                self._trace(c, call, "hard_rule", rule_id=rid, input=given, facts=facts, hit=hit, release=release.seq)
+                self._trace(c, call, "hard_rule", rule_id=rid, input=given, facts=facts, hit=hit, release=release.seq,
+                            config=config.versions_used(release.program, found, rule))
             if missing:
                 return Result("blocked", reason=self.no_figure(rule, missing), rule_id=rid)
             if hit and rule["effect"] == "block" and "waiver" not in rule:
@@ -287,9 +289,9 @@ class Gateway:
         return None
 
     @staticmethod
-    def _hit(rule: dict, given: dict, facts: dict, program: Program) -> bool:
+    def _hit(rule: dict, given: dict, facts: dict, params: dict) -> bool:
         try:
-            return triggered(rule, given, facts, program.params)
+            return triggered(rule, given, facts, params)
         except MissingValue as e:
             raise ToolRefused(f"Quy tắc “{rule['name']}” thiếu số để xét: {e}") from e
 
@@ -298,13 +300,13 @@ class Gateway:
         where = ", ".join(f"{n} (từ {rule['facts'][n]['tool']})" for n in missing)
         return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”"
 
-    def facts(self, program: Program, rule: dict, given: dict) -> tuple[dict, list[str]]:
+    def facts(self, program: Program, rule: dict, given: dict, params: dict) -> tuple[dict, list[str]]:
         facts: dict[str, Any] = {}
         for name, f in rule.get("facts", {}).items():
             tool = TOOLS.get(f["tool"])
             if tool is None:
                 raise ToolRefused(f"Tool {f['tool']} đã khai nhưng chưa làm")
-            wanted = {k: v for k, v in resolve(f.get("with", {}), {"input": given, "params": program.params}).items() if v is not None}
+            wanted = {k: v for k, v in resolve(f.get("with", {}), {"input": given, "params": params}).items() if v is not None}
             got = tool(self._reader(program, f["module_instance_id"]), wanted)
             facts[name] = got.get(f["field"]) if isinstance(got, dict) else None
         return facts, [n for n, v in facts.items() if v is None]
@@ -329,7 +331,8 @@ class Gateway:
             approval_id, due = (str(row["id"]), row["due_at"]) if row else (str(uuid.uuid4()), None)
             if row is None:
                 levels = [waiver["approvers"]] if waiver else rule["levels"]
-                due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"))
+                due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"),
+                               config.holidays(self.engine))
                 requester = c.execute(sa.text("SELECT requester FROM runtime.workflow_run WHERE id = :r"), {"r": who.run_id}).scalar_one()
                 if not all(people.eligible(c, release.program, level, who.org_unit_id, people.asking(c, who.run_id) | {who.user_id or requester}) for level in levels):
                     raise ToolRefused(f"{rule['message']} {people.nobody(release.program, levels)}")

@@ -15,12 +15,14 @@ from typing import Any
 
 import sqlalchemy as sa
 from core.compiler import Program
+from core.params import used
 from temporalio.client import Client, WorkflowExecutionStatus
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
-from . import forms, people, trace, waits
+from . import config, forms, people, trace, waits
+from .errors import NotAllowed
 from .explain import TraceLine, explain
 from .releases import at, current
 from .workflow import BusinessRun, RunInput, subflows_of
@@ -29,10 +31,6 @@ TASK_QUEUE = "engine"
 TAKEN = "Đã có người xử lý"
 HALTED = "Lỗi trong hệ thống nên hồ sơ đang đứng. Cần người vận hành xem nhật ký"
 log = logging.getLogger(__name__)
-
-
-class NotAllowed(Exception):
-    """Không làm được, với câu tiếng Việt để hiện cho người bấm."""
 
 
 class Desk:
@@ -261,9 +259,12 @@ class Desk:
         with self.engine.connect() as c:
             run = c.execute(sa.text("SELECT * FROM runtime.workflow_run WHERE id = :r"), {"r": run_id}).mappings().one()
         program: Program = at(self.engine, run["release_seq"]).program
-        return RunInput(run_id=str(run["id"]), definition=program.workflows[run["workflow_id"]], subflows=subflows_of(program.workflows, run["workflow_id"]),
-                        release_seq=run["release_seq"], params=program.params, working_time=program.doc["business"].get("working_time"),
-                        start=run["input"], requester=run["requester"], org_unit_id=run["org_unit_id"])
+        definition, subflows = program.workflows[run["workflow_id"]], subflows_of(program.workflows, run["workflow_id"])
+        live = sorted(p for p in used([definition, subflows]) if program.doc["params"][p]["apply"] == "immediately")
+        return RunInput(run_id=str(run["id"]), definition=definition, subflows=subflows, release_seq=run["release_seq"],
+                        params=config.values(self.engine, program, run_id=run_id).params, working_time=program.doc["business"].get("working_time"),
+                        start=run["input"], requester=run["requester"], org_unit_id=run["org_unit_id"],
+                        holidays=sorted(str(d) for d in config.holidays(self.engine)), live=live)
 
     async def _poke(self, run_id: str, kind: str, row_id: str) -> None:
         if await self._signal(run_id, BusinessRun.poke, row_id):

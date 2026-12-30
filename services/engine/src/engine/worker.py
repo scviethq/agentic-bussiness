@@ -34,7 +34,7 @@ def make_worker(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
                 task_queue: str = TASK_QUEUE) -> Worker:
     a = Activities(engine, Gateway(engine, adapters), agent_runner)
     return Worker(client, task_queue=task_queue, workflows=[BusinessRun],
-                  activities=[a.begin, a.finish, a.call_tool, a.undo_with_tool, a.find_written, a.ask_rule, a.run_agent, a.allow_again,
+                  activities=[a.begin, a.finish, a.call_tool, a.undo_with_tool, a.find_written, a.ask_rule, a.fresh_params, a.run_agent, a.allow_again,
                               a.open_task, a.open_approval, a.open_wait, a.look, a.remind, a.notify],
                   activity_executor=ThreadPoolExecutor(ACTIVITIES), max_concurrent_activities=ACTIVITIES,
                   graceful_shutdown_timeout=timedelta(seconds=10))

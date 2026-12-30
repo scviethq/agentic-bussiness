@@ -21,7 +21,7 @@ from modules import ToolRefused
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from . import people, trace, waits
+from . import config, people, trace, waits
 from .gateway import Call, Caller, Denied, Gateway, Result
 from .releases import NoRelease, at, current
 
@@ -155,14 +155,22 @@ class Activities:
         rid = pick_rule(program, rule_id, org_unit_id=place.org_unit_id, on=datetime.now(LOCAL).date())
         rule = program.rules[rid]
         given = {k: given.get(k) for k in rule.get("input", {})}
-        facts, missing = self.gateway.facts(program, rule, given)
+        found = config.values(self.engine, program, run_id=place.run_id)
+        facts, missing = self.gateway.facts(program, rule, given, found.params)
         if missing:
             raise Refused(self.gateway.no_figure(rule, missing))
-        got = decide(rule, given, facts, program.params)
+        got = decide(rule, given, facts, found.params)
         with self.engine.begin() as c:
             trace.add(c, place.run_id, place.step, place.visit, "rule", rule_id=rid, name=rule["name"], source=rule.get("source"),
-                      release=release.seq, input=given, facts=facts, row=got["row"], action=got["action"], levels=got["levels"])
+                      release=release.seq, input=given, facts=facts, row=got["row"], action=got["action"], levels=got["levels"],
+                      config=config.versions_used(program, found, rule))
         return got
+
+    @step
+    def fresh_params(self, run_id: str, release_seq: int, names: list[str]) -> dict:
+        """Con số lúc này của những tham số áp dụng ngay cho cả hồ sơ đang dở."""
+        found = config.values(self.engine, at(self.engine, release_seq).program, run_id=run_id).params
+        return {k: found[k] for k in names}
 
     @step
     def run_agent(self, place: Place, agent_id: str, given: dict, output: dict) -> dict:

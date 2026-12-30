@@ -41,6 +41,15 @@ def minutes(v: Any) -> Any:
     return int(m[1]) * {"m": 1, "h": 60, "d": 1440, "wh": 60, "wd": 480}[m[2]] if m else v
 
 
+def used(node: Any) -> set[str]:
+    """Các tham số mà phần này của bản thiết kế nhắc tới."""
+    if isinstance(node, dict):
+        node = list(node.values())
+    if isinstance(node, list):
+        return {p for x in node for p in used(x)}
+    return {node.removeprefix("$params.")} if isinstance(node, str) and node.startswith("$params.") else set()
+
+
 def wrong(p: dict, value: Any) -> Literal["type", "range", "options"] | None:
     """Giá trị này sai ở đâu so với khai báo của tham số."""
     kind = KINDS.get(p["type"])

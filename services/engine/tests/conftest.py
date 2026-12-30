@@ -63,6 +63,25 @@ def minh_phat(_example):
 
 
 @pytest.fixture
+def patched():
+    """Bản sao của bản thiết kế với từng (đường dẫn, giá trị) đặt vào; None là bỏ đi."""
+
+    def go(doc, changes):
+        doc = copy.deepcopy(doc)
+        for path, value in changes:
+            node = doc
+            for k in path[:-1]:
+                node = node.setdefault(k, {}) if isinstance(node, dict) else node[k]
+            if value is None:
+                del node[path[-1]]
+            else:
+                node[path[-1]] = value
+        return doc
+
+    return go
+
+
+@pytest.fixture
 def publish(engine):
     """Đưa một bản phát hành vào CSDL bản chạy, như thể trung tâm vừa gửi. Trả số thứ tự."""
     return lambda doc: put_release(engine, doc)
@@ -89,6 +108,11 @@ class World:
         self.engine, self.url, self.publish = engine, url, publish
         self.sources = open_sources(url)
         fill(self.sources)
+
+    def program(self):
+        from engine.releases import current
+
+        return current(self.engine).program
 
     def source(self, entity):
         return self.sources["sys_3" if entity in ("order", "customer") else "sys_1"]

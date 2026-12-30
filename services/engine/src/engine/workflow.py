@@ -8,8 +8,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
@@ -43,6 +43,9 @@ class RunInput:
     start: dict
     requester: str
     org_unit_id: str
+    # Thêm từ 0.5.0. Hồ sơ dở từ bản trước không có, nên giữ nguyên hạn và con số cũ.
+    holidays: list[str] = field(default_factory=list)
+    live: list[str] = field(default_factory=list)  # tham số phải hỏi lại trước mỗi bước dùng tới
 
 
 @workflow.defn
@@ -63,7 +66,7 @@ class BusinessRun:
     async def run(self, inp: RunInput) -> str:
         fx = TemporalEffects(self, inp)
         self.cancel |= await fx.act(Activities.begin, inp.run_id, must=True)
-        r = await run_flow(inp.definition, inp.start, inp.params, inp.working_time, fx)
+        r = await run_flow(inp.definition, inp.start, inp.params, inp.working_time, fx, fx.holidays, inp.live)
         await fx.act(Activities.finish, inp.run_id, RESULTS[r.result], r.end, must=True)
         return RESULTS[r.result]
 
@@ -71,6 +74,7 @@ class BusinessRun:
 class TemporalEffects:
     def __init__(self, run: BusinessRun, inp: RunInput):
         self.run, self.inp = run, inp
+        self.holidays = frozenset(date.fromisoformat(d) for d in inp.holidays)
         self.by: dict[str, str | None] = {}  # bước giao việc hay duyệt → người đã làm
         self.undoing: set[str] = set()  # các bước đang được lùi: hồ sơ đã đóng nên bấm hủy không còn tác dụng
         self.asking = asyncio.Lock()  # nhiều luồng con cùng kẹt thì hỏi chủ từng việc một
@@ -89,6 +93,9 @@ class TemporalEffects:
             if isinstance(why, ApplicationError) and why.type in ("SourceDown", "ResultUnknown"):
                 raise StepFailed(f"{why.message}, đã thử {tries} lần") from e
             raise StepFailed("Lỗi trong hệ thống, cần người vận hành xem nhật ký") from e
+
+    def later(self, wait: str) -> datetime:
+        return add_wait(workflow.now(), wait, self.inp.working_time, self.holidays)
 
     def place(self, v: Visit) -> Place:
         return Place(self.inp.run_id, self.inp.org_unit_id, v.step, v.n, v.attempt)
@@ -116,7 +123,7 @@ class TemporalEffects:
                     return await self.act(Activities.look, kind, row_id, "expired", must=True)
                 with suppress(StepFailed):  # không nhắc được thì vẫn chờ tiếp
                     await self.act(Activities.remind, kind, row_id, str(workflow.uuid4()))
-                remind_at = add_wait(workflow.now(), every, self.inp.working_time) if every else None
+                remind_at = self.later(every) if every else None
                 continue
             if cancelled():
                 await self.act(Activities.look, kind, row_id, "cancelled", must=True)
@@ -148,6 +155,9 @@ class TemporalEffects:
             if (await self.settle(APPROVAL, got.approval_id, got.due_at)).name == "cancelled":
                 return Outcome("cancelled")
 
+    async def params(self, v: Visit) -> dict:
+        return await self.act(Activities.fresh_params, self.inp.run_id, self.inp.release_seq, self.inp.live)
+
     async def rule(self, v: Visit, step: dict, given: dict) -> dict:
         return await self.act(Activities.ask_rule, self.place(v), step["rule_id"], given, self.inp.release_seq, tries=SOURCE_TRIES)
 
@@ -157,7 +167,7 @@ class TemporalEffects:
     async def human_task(self, v: Visit, step: dict, until: datetime, note: str | None) -> Outcome:
         row_id = str(workflow.uuid4())
         await self.act(Activities.open_task, NewTask(row_id, self.place(v), "human", step["role_id"], step.get("at", "unit"), step.get("output", {}), note, until))
-        remind = add_wait(workflow.now(), step["remind_after"], self.inp.working_time) if "remind_after" in step else None
+        remind = self.later(step["remind_after"]) if "remind_after" in step else None
         got = await self.settle(TASK, row_id, until, remind)
         self.by[v.step] = got.by
         return got
@@ -165,7 +175,7 @@ class TemporalEffects:
     async def approval(self, v: Visit, step: dict, levels: list, until: datetime) -> Outcome:
         row_id, every = str(workflow.uuid4()), step.get("remind_every")
         await self.act(Activities.open_approval, NewApproval(row_id, self.place(v), levels, until, "return_to" in step))
-        got = await self.settle(APPROVAL, row_id, until, add_wait(workflow.now(), every, self.inp.working_time) if every else None, every)
+        got = await self.settle(APPROVAL, row_id, until, self.later(every) if every else None, every)
         self.by[v.step] = got.by
         return got
 
@@ -190,7 +200,8 @@ class TemporalEffects:
     async def subflow(self, v: Visit, step: dict, given: dict) -> FlowResult:
         if v.step.count("/") >= MAX_DEPTH:
             raise StepFailed("luồng gọi luồng con quá nhiều tầng")
-        return await run_flow(self.inp.subflows[step["workflow_id"]], given, self.inp.params, self.inp.working_time, nested(self, v))
+        return await run_flow(self.inp.subflows[step["workflow_id"]], given, self.inp.params, self.inp.working_time,
+                              nested(self, v), self.holidays, self.inp.live)
 
     async def stuck(self, v: Visit, reason: str, needs: list[str] | None) -> Outcome:
         closing, row_id = v.step in self.undoing, str(workflow.uuid4())
