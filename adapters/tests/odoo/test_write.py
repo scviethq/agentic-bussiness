@@ -20,7 +20,16 @@ def seed():
     return json.loads(os.environ["ODOO_SEED"])
 
 
+def say_why(response):
+    """Lý do Odoo từ chối, chỉ in ở máy thử: dữ liệu ở đây đều bịa."""
+    body = response.read()
+    if b'"error"' in body or response.status_code >= 400:
+        print("ODOO:", body.decode()[-1500:])
+
+
 def connect(seed, client=None, may_write=True, login="ghi@example.vn", key="write_key"):
+    client = client or httpx.Client(timeout=60)
+    client.event_hooks = {"response": [say_why]}
     people = {"lan": seed["seller"], "nam": seed["seller_two"]}
     return OdooAdapter(Odoo(Login(os.environ["ODOO_URL"], "thu", login, seed[key]), client), lambda e: DECLARED[e].get("fields", {}), may_write, people.get)
 

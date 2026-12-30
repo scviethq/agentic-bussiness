@@ -296,10 +296,12 @@ class OdooAdapter:
         return found[0]["state"] if found else None
 
     def _drop_draft(self, order: int) -> None:
-        """Bỏ đơn nháp do chính mình vừa tạo. Không bỏ được thì phải để người xem, đừng nói là chưa ghi gì."""
+        """Hủy đơn nháp do chính mình vừa tạo và gỡ mã hồ sơ khỏi nó, để lần sau không nhầm nó là đơn đã ghi. Không xóa,
+        vì nhân viên bán hàng của Odoo không có quyền xóa đơn. Không hủy được thì phải để người xem, đừng nói là chưa ghi gì."""
         try:
             if self._state(order) in ("draft", "sent"):
-                self.odoo.do("sale.order", "unlink", [order])
+                self.odoo.do("sale.order", "write", [order], vals={KEY: False})
+                self.odoo.do("sale.order", "action_cancel", [order], context={"disable_cancel_warning": True})
         except (SourceRefused, SourceDown) as e:
             raise ResultUnknown("Còn một đơn nháp trong Odoo chưa bỏ được") from e
 
