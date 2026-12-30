@@ -98,6 +98,7 @@
             "properties": {
               "type": { "$ref": "#/$defs/type" },
               "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "required": { "type": "boolean", "description": "true: nạp từ file thì cột này phải có, và không dòng nào được để trống." },
               "personal": {
                 "enum": [
                   "name",

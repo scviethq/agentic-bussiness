@@ -478,21 +478,21 @@ def test_refusal_reads_as_vietnamese(acts, published, remote):
     assert e.value.message == "Bản chạy từ chối: Bản thiết kế có 5 lỗi (K16 lỗi 0; K16 lỗi 1; K16 lỗi 2; …)"
 
 
-def test_run_trial_sends_a_signed_command(acts, published, remote, settings):
+def test_ask_sends_a_signed_command(acts, published, remote, settings):
     acts.reserve_endpoint(published)
-    assert acts.run_trial(published, "wf_x", {"discount": 6}) == {"status": "done", "lines": []}
+    assert acts.ask_instance(published, "trial", {"discount": 6}) == {"status": 200, "problem": None, "body": {"status": "done", "lines": []}}
     payload = verify(SignedRelease(**remote.received[0]), settings.signing_public_keys)
     sent = datetime.fromisoformat(payload.pop("issued_at"))
-    assert payload == {"command": "trial", "instance_id": published, "args": {"workflow_id": "wf_x", "values": {"discount": 6}}}
+    assert payload == {"command": "trial", "instance_id": published, "args": {"discount": 6}}
     assert abs(datetime.now(sent.tzinfo) - sent) < timedelta(minutes=1)
 
 
-@pytest.mark.parametrize("answer, said", [
-    (httpx.Response(409, json={"detail": "Chưa nhập Chiết khấu"}), "Chưa nhập Chiết khấu"),
-    (httpx.Response(503, json={"detail": "Bộ máy chạy luồng chưa lên"}), "Bộ máy chạy luồng chưa lên"),
-    (httpx.Response(502, text="<html>"), "Bản chạy trả lời mã 502"),
-    (httpx.ReadTimeout("x"), "Không gọi được bản chạy")])
-def test_run_trial_says_why_not(acts, published, remote, answer, said):
+@pytest.mark.parametrize("answer, status, said", [
+    (httpx.Response(409, json={"detail": "Chưa nhập Chiết khấu"}), 409, "Chưa nhập Chiết khấu"),
+    (httpx.Response(503, json={"detail": "Bộ máy chạy luồng chưa lên"}), 503, "Bộ máy chạy luồng chưa lên"),
+    (httpx.Response(502, text="<html>"), 502, "Bản chạy trả lời mã 502"),
+    (httpx.ReadTimeout("x"), 503, "Không gọi được bản chạy")])
+def test_ask_says_why_not(acts, published, remote, answer, status, said):
     def reply(request):
         if isinstance(answer, Exception):
             raise answer
@@ -500,5 +500,5 @@ def test_run_trial_says_why_not(acts, published, remote, answer, said):
 
     acts.reserve_endpoint(published)
     remote.command = reply
-    with pytest.raises(ApplicationError, match=said):
-        acts.run_trial(published, "wf_x", {})
+    got = acts.ask_instance(published, "trial", {})
+    assert got["status"] == status and said in got["problem"]

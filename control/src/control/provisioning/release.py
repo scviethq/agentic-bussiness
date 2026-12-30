@@ -1,4 +1,4 @@
-"""Gửi bản phát hành, và chạy thử một đơn trên bản chạy. Không dựng lại container nào."""
+"""Gửi bản phát hành, và gửi một lệnh cho bản chạy rồi chờ nó trả lời. Không dựng lại container nào."""
 from datetime import timedelta
 
 from temporalio import workflow
@@ -29,13 +29,14 @@ class PublishRelease:
 
 
 @workflow.defn
-class RunTrial:
+class AskInstance:
+    """Trả {"status", "problem", "body"}: `problem` là câu của bản chạy khi nó từ chối."""
+
     @workflow.run
-    async def run(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+    async def run(self, instance_id: str, command: str, args: dict) -> dict:
         try:
-            got = await workflow.execute_activity_method(
-                ProvisionActivities.run_trial, args=[instance_id, workflow_id, values],
+            return await workflow.execute_activity_method(
+                ProvisionActivities.ask_instance, args=[instance_id, command, args],
                 start_to_close_timeout=timedelta(seconds=54), retry_policy=RetryPolicy(maximum_attempts=1))
         except ActivityError as e:
-            return {"problem": root_message(e)}
-        return {**got, "problem": None}
+            return {"status": 503, "problem": root_message(e), "body": None}

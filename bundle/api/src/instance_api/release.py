@@ -5,6 +5,7 @@ import sqlalchemy as sa
 from blueprint import READABLE_VERSIONS
 from core.catalog import load_catalog
 from core.checks import check
+from engine import config
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 from release_signing import InvalidReleaseSignature, SignedRelease, verify
@@ -62,6 +63,9 @@ def receive_release(body: SignedRelease, request: Request) -> dict:
             if wrong := [f for f in check(payload.blueprint, load_catalog()) if f.blocking]:
                 raise HTTPException(422, {"message": f"Bản thiết kế có {len(wrong)} lỗi",
                                           "findings": [{"code": f.code, "message": f.message} for f in wrong[:20]]})
+            if wrong := config.unusable(c, payload.blueprint):
+                raise HTTPException(422, {"message": "Doanh nghiệp đang đặt con số không hợp với bản này, hãy đổi con số đó trước rồi phát hành lại. "
+                                                     + "; ".join(wrong)})
         c.execute(
             sa.text("INSERT INTO design.release (seq, version, payload, signature, key_id) "
                     "VALUES (:seq, :version, CAST(:payload AS jsonb), :signature, :key_id)"),

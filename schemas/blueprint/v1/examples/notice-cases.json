@@ -48,6 +48,13 @@
       "expect": "K19b",
       "contains": "Nhân viên kinh doanh: không có quyền gọi manufacturing.request_order",
       "set": [[["roles", "role_sales_rep", "menu", "view_stock_lookup", "hide_methods"], null]]
+    },
+    {
+      "name": "Công nợ nạp mỗi ngày mà quy tắc đòi số không cũ quá 30 phút",
+      "expect": "K28",
+      "contains": "phần lớn thời gian quy tắc sẽ chặn",
+      "count": 2,
+      "set": [[["module_instances", "mi_kt1", "data", "receivable"], { "mode": "synced", "every": "1d", "master": true, "system_id": "sys_5" }]]
     }
   ]
 }

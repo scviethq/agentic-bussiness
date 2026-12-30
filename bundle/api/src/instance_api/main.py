@@ -10,6 +10,7 @@ from instance_api.identity import engine_state, ensure_identity
 from instance_api.migrate import database_known
 from instance_api.release import router as release_router
 from instance_api.settings import Settings
+from instance_api.uploads import router as upload_router
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -48,6 +49,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     app.include_router(release_router)
     app.include_router(command_router)
+    app.include_router(upload_router)
     return app
 
 

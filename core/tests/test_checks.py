@@ -57,7 +57,7 @@ def test_undo_tool_that_cannot_get_its_input(minh_phat, catalog):
 def test_compile_gives_what_the_engine_reads(minh_phat, catalog):
     p = compile_blueprint(minh_phat, catalog)
     assert p.params["self_approve_max"] == 5 and p.params["approval_deadline"] == "48h"
-    assert set(p.workflows) == {"wf_wholesale_order", "wf_quick_order"}
+    assert set(p.workflows) == {"wf_wholesale_order", "wf_quick_order", "wf_remind_debt_file"}
     assert p.ruled_tools >= {"sales.create_order", "inventory.reserve"}
     assert len(p.content_hash) == 64
 

@@ -21,7 +21,7 @@ from modules import ToolRefused
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from . import people, trace, waits
+from . import config, people, trace, waits
 from .gateway import Call, Caller, Denied, Gateway, Result
 from .releases import NoRelease, at, current
 
@@ -155,14 +155,22 @@ class Activities:
         rid = pick_rule(program, rule_id, org_unit_id=place.org_unit_id, on=datetime.now(LOCAL).date())
         rule = program.rules[rid]
         given = {k: given.get(k) for k in rule.get("input", {})}
-        facts, missing = self.gateway.facts(program, rule, given)
+        found = config.values(self.engine, program, run_id=place.run_id)
+        facts, missing = self.gateway.facts(program, rule, given, found.params)
         if missing:
             raise Refused(self.gateway.no_figure(rule, missing))
-        got = decide(rule, given, facts, program.params)
+        got = decide(rule, given, facts, found.params)
         with self.engine.begin() as c:
             trace.add(c, place.run_id, place.step, place.visit, "rule", rule_id=rid, name=rule["name"], source=rule.get("source"),
-                      release=release.seq, input=given, facts=facts, row=got["row"], action=got["action"], levels=got["levels"])
+                      release=release.seq, input=given, facts=facts, row=got["row"], action=got["action"], levels=got["levels"],
+                      config=config.versions_used(program, found, rule))
         return got
+
+    @step
+    def fresh_params(self, run_id: str, release_seq: int, names: list[str]) -> dict:
+        """Con số lúc này của những tham số áp dụng ngay cho cả hồ sơ đang dở."""
+        found = config.values(self.engine, at(self.engine, release_seq).program, run_id=run_id).params
+        return {k: found[k] for k in names}
 
     @step
     def run_agent(self, place: Place, agent_id: str, given: dict, output: dict) -> dict:
@@ -183,12 +191,12 @@ class Activities:
     def open_task(self, new: NewTask) -> None:
         program, p = current(self.engine).program, new.place
         with self.engine.begin() as c:
-            role_id, where, unit = new.role_id, new.at, p.org_unit_id
+            role_id, where, unit, trial = new.role_id, new.at, p.org_unit_id, people.is_trial(c, p.run_id)
             if new.kind == "stuck":
                 role_id, where = program.doc["business"].get("approval_policy", {}).get("owner_role_id", ""), "group"
             elif new.kind == "undo":  # giao cho người giữ vai trò ở gần nhất, tính ngược lên
-                unit = next((u for u in ancestors(people.org_units(c, program, unit), unit) if people.holders(c, program, role_id, "unit", u)), None)
-            if new.kind != "stuck" and (unit is None or not people.holders(c, program, role_id, where, unit)):
+                unit = next((u for u in ancestors(people.org_units(c, program, unit), unit) if people.holders(c, program, role_id, "unit", u, trial)), None)
+            if new.kind != "stuck" and (unit is None or not people.holders(c, program, role_id, where, unit, trial)):
                 raise Refused(f"Chưa có ai giữ vai trò {people.label(program, role_id)} để giao việc")
             made = c.execute(sa.text(
                 "INSERT INTO runtime.task (id, run_id, step, visit, attempt, kind, role_id, at, org_unit_id, fields, note, due_at) "
@@ -247,7 +255,7 @@ class Activities:
             if row["status"] != "open":
                 return
             if kind == waits.TASK:
-                who = people.holders(c, program, row["role_id"], row["at"], row["org_unit_id"])
+                who = people.holders(c, program, row["role_id"], row["at"], row["org_unit_id"], people.is_trial(c, row["run_id"]))
             else:
                 who = people.eligible(c, program, row["levels"][row["level"]], row["run_unit"], people.asking(c, row["run_id"]) | {row["requested_by"]})
             name = program.workflows.get(row["workflow_id"], {}).get("name", row["workflow_id"])
@@ -257,7 +265,7 @@ class Activities:
     def notify(self, notice_id: str, place: Place, user_id: str | None, role: dict | None, customer_id: str | None, text: str) -> None:
         program = current(self.engine).program
         with self.engine.begin() as c:
-            who = [user_id] if user_id else people.holders(c, program, role["role_id"], role["at"], place.org_unit_id) if role else []
+            who = [user_id] if user_id else people.holders(c, program, role["role_id"], role["at"], place.org_unit_id, people.is_trial(c, place.run_id)) if role else []
             self._send(c, notice_id, place.run_id, who, customer_id, text)
             trace.add(c, place.run_id, place.step, place.visit, "notice", to=who, customer_id=customer_id, text=text)
 

@@ -8,23 +8,23 @@
       "label": "Mặt hàng",
       "shared": true,
       "fields": {
-        "product_id": { "type": "string" },
-        "product_code": { "type": "string" },
-        "product_name": { "type": "string" },
-        "price": { "type": "money" },
-        "floor_price": { "type": "money" }
+        "product_id": { "type": "string", "label": "Mã hàng", "required": true },
+        "product_code": { "type": "string", "label": "Mã vạch" },
+        "product_name": { "type": "string", "label": "Tên hàng" },
+        "price": { "type": "money", "label": "Giá bán" },
+        "floor_price": { "type": "money", "label": "Giá sàn" }
       }
     },
     "stock": {
       "label": "Tồn kho",
       "fields": {
-        "product_id": { "type": "string" },
-        "product_code": { "type": "string" },
-        "warehouse_id": { "type": "string" },
-        "on_hand": { "type": "number" },
-        "reserved": { "type": "number" },
-        "available": { "type": "number" },
-        "incoming_date": { "type": "date" }
+        "product_id": { "type": "string", "label": "Mã hàng", "required": true },
+        "product_code": { "type": "string", "label": "Mã vạch" },
+        "warehouse_id": { "type": "string", "label": "Mã kho" },
+        "on_hand": { "type": "number", "label": "Tồn kho", "required": true },
+        "reserved": { "type": "number", "label": "Đang giữ" },
+        "available": { "type": "number", "label": "Tồn khả dụng" },
+        "incoming_date": { "type": "date", "label": "Ngày hàng về" }
       }
     },
     "reservation": {

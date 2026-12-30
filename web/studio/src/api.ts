@@ -56,10 +56,65 @@ export type Problem = { path: string; message: string };
 
 export type TrialField = { name: string; label: string; type: "number" | "percent" | "money" | "boolean"; required: boolean };
 export type TrialFlow = { workflow_id: string; name: string; fields: TrialField[] };
-export type TrialOffer = { available: boolean; reason: string | null; flows: TrialFlow[] };
+export type TrialOffer = {
+  available: boolean; reason: string | null; flows: TrialFlow[];
+  /** Công nợ lấy từ file nên phải thử với một khách có trong file. */
+  customer_from_file: boolean;
+};
 export type TrialResult = {
   status: "done" | "stopped" | "cancelled";
   lines: { at: string; step: string | null; text: string }[];
+};
+
+/** Phần chỉ bản chạy biết. Chưa hỏi được thì `reason` nói vì sao. */
+type Asked = { available: boolean; reason: string | null };
+
+export type Value = number | boolean | string;
+export type NumberType = "number" | "percent" | "money" | "boolean" | "duration" | "time" | "choice";
+export type BusinessNumber = {
+  param: string; label: string; type: NumberType; description: string | null; unit: string | null;
+  default: Value; value: Value; min: number | null; max: number | null; options: Value[] | null;
+  /** Số của lần đổi đang áp dụng; trống là đang theo mặc định. */
+  version: number | null;
+  /** Có số tự đặt mà bản đang chạy không nhận. */
+  fallen_back: boolean;
+  /** Có tự đặt ở chính chỗ này, đang dùng hoặc đã hẹn, nên bỏ được. */
+  held: boolean;
+  planned: PlannedNumber[];
+  second_approval: boolean; per_org_unit: boolean;
+  /** Những đơn vị có thể khác mức chung, kể cả đơn vị chỉ theo cấp trên của nó. */
+  units: UnitNumber[];
+};
+/** Số sẽ dùng từ lúc đó, sớm nhất đứng trước. */
+export type PlannedNumber = { value: Value; effective_at: string };
+export type UnitNumber = { org_unit_id: string; name: string; value: Value; version: number | null; fallen_back: boolean; held: boolean; planned: PlannedNumber[] };
+export type NumberChange = { param: string; org_unit_id: string | null; value: Value | null };
+export type NumberVersion = {
+  no: number; kind: "params" | "holidays"; status: "waiting" | "applied" | "rejected"; reason: string;
+  proposed_by: string; proposed_at: string; effective_at: string | null;
+  decided_by: string | null; decided_at: string | null; decision_note: string | null; changes: NumberChange[];
+};
+export type NumbersState = {
+  base: number; params: BusinessNumber[]; versions: NumberVersion[]; holidays: [string, string][]; org_units: Record<string, string>;
+};
+export type ConfigOut = Asked & {
+  /** Có tài khoản khác xác nhận được không. */
+  others: boolean;
+  held: string[]; state: NumbersState | null;
+};
+
+export type FileLoad = {
+  rows: number; loaded_by: string; loaded_at: string; current: boolean;
+  totals: { label: string; value: number; before: number | null }[];
+};
+export type FileFeed = { system_id: string; system: string; entity: string; label: string; every: string | null; loads: FileLoad[] };
+export type FilesOut = Asked & { files: FileFeed[] };
+
+export type ScheduleOut = Asked & {
+  state: {
+    duties: { duty_id: string; name: string; role: string; next_at: string | null; waiting_for: "ai" | "person" | "input" | null; units_differ: boolean }[];
+    past: { duty_id: string; name: string; unit: string; planned_at: string; run_id: string | null; status: string | null; skipped_reason: string | null }[];
+  } | null;
 };
 
 export type Me = { email: string; name: string; is_admin: boolean };
@@ -134,8 +189,20 @@ export const api = {
   draftFile: (slug: string) => at(slug, "design/file"),
   releaseFile: (slug: string, version: number) => at(slug, `releases/${version}/file`),
   trialOffer: (slug: string) => request<TrialOffer>("GET", at(slug, "trial")),
-  runTrial: (slug: string, workflow_id: string, values: Record<string, number | boolean>) =>
-    request<TrialResult>("POST", at(slug, "trial"), { workflow_id, values }),
+  runTrial: (slug: string, workflow_id: string, values: Record<string, number | boolean>, customer_id?: string) =>
+    request<TrialResult>("POST", at(slug, "trial"), { workflow_id, values, customer_id }),
+  config: (slug: string) => request<ConfigOut>("GET", at(slug, "config")),
+  /** `base`: lần đổi mới nhất đang nhìn thấy, để không đè lên số người khác vừa đổi. */
+  propose: (slug: string, body: { changes: NumberChange[]; reason: string; base: number; effective_at: string | null }) =>
+    request<ConfigOut>("POST", at(slug, "config"), body),
+  setHolidays: (slug: string, body: { days: Record<string, string>; reason: string; base: number }) =>
+    request<ConfigOut>("POST", at(slug, "config/holidays"), body),
+  decide: (slug: string, no: number, approve: boolean, note: string) =>
+    request<ConfigOut>("POST", at(slug, `config/${no}/decision`), { approve, note }),
+  files: (slug: string) => request<FilesOut>("GET", at(slug, "files")),
+  fileLink: (slug: string, system_id: string, entity: string) =>
+    request<{ url: string; expires_at: string }>("POST", at(slug, "files/link"), { system_id, entity }),
+  schedule: (slug: string) => request<ScheduleOut>("GET", at(slug, "schedule")),
   retry: (slug: string) => request<BusinessOut>("POST", at(slug, "retry")),
   servers: () => request<Server[]>("GET", "/api/servers"),
   pause: (slug: string) => request<BusinessOut>("POST", at(slug, "pause")),

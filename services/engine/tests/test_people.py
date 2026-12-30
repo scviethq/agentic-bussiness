@@ -65,3 +65,23 @@ def test_write_stops_at_the_units_the_module_serves(conn, program):
     assert not people.may_write(conn, program, "u_sale", "sales.create_order", "mi_ban1")  # mi_ban1 phục vụ Phòng Kinh doanh
     conn.execute(sa.text("UPDATE registry.user_role SET org_unit_id = 'ou_trade' WHERE user_id = 'u_sale'"))
     assert people.may_write(conn, program, "u_sale", "sales.create_order", "mi_ban1")  # công ty mẹ của phòng đó
+
+
+@pytest.fixture
+def trial_head(conn):
+    """Một người thử giữ đúng vai trò của Trưởng phòng thật."""
+    conn.execute(sa.text("INSERT INTO registry.app_user (id, name, trial) VALUES ('a_thu', 'Người thử', true)"))
+    conn.execute(sa.text("INSERT INTO registry.user_role VALUES ('a_thu', 'role_dept_head', :o)"), {"o": SALES})
+
+
+def test_trial_people_never_approve_real_runs(conn, program, trial_head):
+    level = [{"role_id": "role_dept_head", "at": "unit"}]
+    assert people.holders(conn, program, "role_dept_head", "unit", SALES) == ["u_head"]
+    assert people.eligible(conn, program, level, SALES, {"u_sale"}) == ["u_head"]
+
+
+def test_real_people_never_get_trial_work(conn, program, trial_head):
+    conn.execute(sa.text("INSERT INTO registry.app_user (id, name, trial) VALUES ('b_thu', 'Người lập thử', true)"))
+    level = [{"role_id": "role_dept_head", "at": "unit"}]
+    assert people.holders(conn, program, "role_dept_head", "unit", SALES, trial=True) == ["a_thu"]
+    assert people.eligible(conn, program, level, SALES, {"b_thu"}) == ["a_thu"]

@@ -146,7 +146,16 @@ def test_trial_offers_the_flows_of_the_running_release(client, running):
     client.post(f"{DESIGN}/example", json={"revision": 2})
     assert client.get(TRIAL).json() == {"available": True, "reason": None, "flows": [
         {"workflow_id": "wf_quick_order", "name": "Đơn nhân viên nhập tay", "fields": [
-            {"name": "discount", "label": "Chiết khấu, ghi 0 nếu không có", "type": "percent", "required": True}]}]}
+            {"name": "discount", "label": "Chiết khấu, ghi 0 nếu không có", "type": "percent", "required": True}]}], "customer_from_file": False}
+
+
+def test_trial_needs_a_real_customer_when_debts_come_from_a_file(client, upload, minh_phat, engine):
+    minh_phat["module_instances"]["mi_kt1"]["data"]["receivable"] = {"mode": "synced", "every": "1d", "master": True, "system_id": "sys_5"}
+    upload(minh_phat)
+    client.post("/api/businesses/duc-anh/publish")
+    with engine.begin() as c:
+        c.execute(sa.text("UPDATE design.deployment SET result = 'accepted v1'"))
+    assert client.get(TRIAL).json()["customer_from_file"] is True
 
 
 def test_trial(client, running, starter, instance_id, engine):
@@ -189,9 +198,9 @@ def test_trial_wrong_request(client, running, starter, body):
 
 
 def test_trial_problem_is_shown(client, running, starter):
-    from control.provisioning.starter import TrialFailed
+    from control.provisioning.starter import InstanceRefused
 
-    starter.fail_with(TrialFailed("Chiết khấu phải là số từ 0 đến 100"))
+    starter.fail_with(InstanceRefused("Chiết khấu phải là số từ 0 đến 100"))
     r = client.post(TRIAL, json=ORDER)
     assert r.status_code == 503 and "Chiết khấu phải là số từ 0 đến 100" in r.json()["detail"]
 

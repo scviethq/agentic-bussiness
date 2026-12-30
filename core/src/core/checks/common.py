@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 
 from ..catalog import Catalog
-from ..rules import OPS  # noqa: F401  structure dùng
 
 as_list = lambda x: x if isinstance(x, list) else [x]
 POOLS = {"ou": "org_units", "sys": "systems", "mi": "module_instances", "role": "roles", "rule": "rules",
@@ -49,11 +48,6 @@ def units_of(doc, ids):
         more = {u for u, o in doc["org_units"].items() if o["parent_id"] in got} - got
         got, grew = got | more, bool(more)
     return got
-
-
-def minutes(v):
-    m = re.fullmatch(r"(\d+)(m|h|d|wh|wd)", v) if isinstance(v, str) else None
-    return int(m[1]) * {"m": 1, "h": 60, "d": 1440, "wh": 60, "wd": 480}[m[2]] if m else v
 
 
 def source_of(doc, adapters, mid, entity, field=None):

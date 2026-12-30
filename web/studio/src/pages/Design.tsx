@@ -39,6 +39,7 @@ export function Design({ business: b, busy, act }: Props) {
   const title = useId();
   const [design, setDesign] = useState<DesignOut | null>(null);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [held, setHeld] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState<"example" | number | null>(null);
   const { status, operation } = b.instance;
@@ -48,6 +49,14 @@ export function Design({ business: b, busy, act }: Props) {
   const load = useCallback(() => { api.design(b.slug).then(setDesign).catch(fail); }, [b.slug]);
   // Thao tác vừa xong thì bản đang chạy có thể đã khác.
   useEffect(load, [load, operation, b.running_version, b.release_version]);
+
+  // Sửa mặc định của một con số mà doanh nghiệp đã tự đặt thì phát hành xong vẫn không thấy gì đổi: nói trước.
+  const edited = !!design?.changes.some((c) => c.section === "params");
+  const revision = design?.revision;
+  useEffect(() => {
+    if (!edited) return setHeld([]);
+    api.config(b.slug).then((x) => setHeld(x.held), () => setHeld([]));
+  }, [b.slug, edited, revision]);
 
   async function replace(call: () => Promise<DesignOut>) {
     setSaving(true);
@@ -128,6 +137,9 @@ export function Design({ business: b, busy, act }: Props) {
               <h3>Khác với bản {live} đang chạy</h3>
               <ul className="bullets">{design.changes.map((c, i) => <li key={i}>{changeText(c)}</li>)}</ul>
             </div>
+          )}
+          {held.length > 0 && (
+            <p className="note">Doanh nghiệp đang tự đặt {held.join(", ")}. Mặc định mới trong bản nháp chưa có tác dụng cho tới khi họ thôi tự đặt, ở phần Con số của doanh nghiệp.</p>
           )}
           {same && <p className="muted">Bản nháp giống bản {live} đang chạy.</p>}
           <div className="row">

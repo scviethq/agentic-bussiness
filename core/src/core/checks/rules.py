@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from .common import Checker, as_list, feed_of, strings
+from ..params import minutes
+from .common import Checker, as_list, feed_of, source_of, strings
 
 
 def rules(ck: Checker) -> None:
@@ -60,6 +61,18 @@ def rules(ck: Checker) -> None:
         base = RULES.get(rule.get("replaces", ""))
         if base and (base["kind"] != "dynamic" or set(base.get("input", {})) != set(inp) or "replaces" in base):
             add("K24", f"{rid}: chỉ thay được một quy tắc động chung có cùng dữ liệu vào")
+
+
+def file_ages(ck: Checker) -> None:
+    """K28, chỉ nhắc: số liệu nạp từ file chỉ mới tới lần nạp gần nhất, không tự đồng bộ lại được."""
+    doc, A = ck.doc, ck.catalog.adapters
+    for rid, rule in doc.get("rules", {}).items():
+        for name, f in rule.get("facts", {}).items():
+            for e in ck.catalog.tools[f["tool"]].get("reads", []):
+                feed, (sid, adapter, _) = feed_of(doc, f["module_instance_id"], e) or {}, source_of(doc, A, f["module_instance_id"], e)
+                if adapter and adapter["transport"] == "file" and "max_age" in f and "every" in feed and minutes(f["max_age"]) < minutes(feed["every"]):
+                    ck.add("K28", f"{rid}.facts.{name}: số chỉ được cũ {f['max_age']} mà file ở {doc['systems'][sid]['name']} nạp mỗi {feed['every']}, "
+                                  "nên phần lớn thời gian quy tắc sẽ chặn")
 
 
 def overlaps(ck: Checker) -> None:

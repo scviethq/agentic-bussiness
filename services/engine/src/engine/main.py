@@ -14,7 +14,6 @@ from contextlib import suppress
 from datetime import timedelta
 
 import sqlalchemy as sa
-from adapters.fake import FakeSources
 from google.protobuf.duration_pb2 import Duration
 from temporalio.api.enums.v1 import TaskQueueType
 from temporalio.api.taskqueue.v1 import TaskQueue
@@ -23,6 +22,7 @@ from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
 from .desk import TASK_QUEUE
+from .sources import Sources
 from .worker import open_database, serve
 
 NAMESPACE = "default"
@@ -85,7 +85,8 @@ async def main() -> None:
     task_queue = os.environ.get("TASK_QUEUE", TASK_QUEUE)
     with suppress(asyncio.CancelledError):
         client = await connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
-        engine, sources = open_database(url), FakeSources(url)
+        engine = open_database(url)
+        sources = Sources(engine, url)
         sources.prepare()
         async with asyncio.TaskGroup() as g:
             g.create_task(beat(client, engine, version, task_queue))

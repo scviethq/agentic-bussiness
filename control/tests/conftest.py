@@ -86,6 +86,8 @@ class FakeStarter:
         self.started: list[tuple[str, str]] = []
         self.fleets: list[tuple[list[str], str]] = []
         self.trials: list[tuple[str, str, dict]] = []
+        self.asked: list[tuple[str, dict]] = []
+        self.answers: dict = {}  # lệnh → câu trả lời của bản chạy
         self._errors: list[Exception] = []
         self._always: Exception | None = None
 
@@ -108,10 +110,13 @@ class FakeStarter:
             raise self._always
         return self.backups
 
-    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+    def ask(self, instance_id: str, command: str, args: dict) -> object:
         if self._always is not None:
             raise self._always
-        self.trials.append((instance_id, workflow_id, values))
+        if command != "trial":
+            self.asked.append((command, args))
+            return self.answers[command]
+        self.trials.append((instance_id, args["workflow_id"], args["values"]))
         return {"status": "done", "lines": [{"at": "2026-12-29T09:30:00Z", "step": None, "text": "Hồ sơ hoàn tất"}]}
 
     def start_fleet(self, slugs: list[str], target: str) -> None:

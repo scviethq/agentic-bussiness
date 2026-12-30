@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { DesignOut } from "../api";
-import { LAN, business, design, mockFetch, type Route } from "../testing";
+import { LAN, business, config, design, mockFetch, type Route } from "../testing";
 import { BusinessDetail } from "./BusinessDetail";
 
 const URL_ = "/api/businesses/duc-anh";
@@ -147,4 +147,9 @@ test("đang có thao tác thì không phát hành hay dùng lại được, vẫ
 test("tải bản nháp xuống", async () => {
   const { section } = await open({});
   expect(section.getByRole("link", { name: "Tải file xuống" })).toHaveAttribute("href", `${URL_}/design/file`);
+});
+
+test("sửa mặc định của con số doanh nghiệp đang tự đặt thì nói trước là chưa có tác dụng", async () => {
+  const { section } = await open({ changes: CHANGED }, [{ path: `${URL_}/config`, body: config({}, { held: ["Mức chiết khấu tự duyệt"] }) }]);
+  expect(await section.findByText(/đang tự đặt Mức chiết khấu tự duyệt/)).toHaveTextContent("chưa có tác dụng");
 });

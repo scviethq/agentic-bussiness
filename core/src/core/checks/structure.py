@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 
-from .common import Checker, OPS, FREE_TEXT, PII, POOLS, known_columns, minutes, source_of, strings, units_of
+from ..params import holds, wrong
+from .common import Checker, FREE_TEXT, PII, POOLS, known_columns, source_of, strings, units_of
 
 
 def references(ck: Checker) -> None:
@@ -56,24 +57,15 @@ def organization(ck: Checker) -> None:
     for sid, s in SYS.items():
         if not s["name"].strip():
             add("K16", f"{sid}: chưa đặt tên")
-    kinds = {"number": (int, float), "percent": (int, float), "money": (int, float), "boolean": bool, "duration": str, "time": str}
+    said = {"type": "mặc định sai kiểu {}", "range": "mặc định nằm ngoài khoảng cho phép", "options": "mặc định không nằm trong danh sách chọn"}
     for pid, p in PARAMS.items():
-        v = p["default"]
-        good = kinds.get(p["type"])
-        if good and (not isinstance(v, good) or isinstance(v, bool) and p["type"] != "boolean"):
-            add("K01", f"params.{pid}: mặc định sai kiểu {p['type']}")
-        elif p["type"] == "duration" and minutes(v) == v or p["type"] == "time" and not re.fullmatch(r"\d\d:\d\d", v):
-            add("K01", f"params.{pid}: mặc định sai kiểu {p['type']}")
-        elif isinstance(v, (int, float)) and not p.get("min", v) <= v <= p.get("max", v):
-            add("K01", f"params.{pid}: mặc định nằm ngoài khoảng cho phép")
-        elif "options" in p and v not in p["options"] or p["type"] == "choice" and "options" not in p:
-            add("K01", f"params.{pid}: mặc định không nằm trong danh sách chọn")
+        if why := wrong(p, p["default"]):
+            add("K01", f"params.{pid}: {said[why].format(p['type'])}")
     for cid, c in doc.get("param_checks", {}).items():
         if c["left"] not in PARAMS or c["right"] not in PARAMS:
             add("K01", f"{cid}: dùng tham số không có")
             continue
-        a, b = (minutes(PARAMS[c[k]]["default"]) for k in ("left", "right"))
-        if type(a) is not type(b) and not (isinstance(a, (int, float)) and isinstance(b, (int, float))) or not OPS[c["op"]](a, b):
+        if not holds(c, {k: p["default"] for k, p in PARAMS.items()}):
             add("K01", f"{cid}: giá trị mặc định đã vi phạm: {c['message']}")
     hours = doc["business"].get("working_time")
     if hours and hours["end"] <= hours["start"]:

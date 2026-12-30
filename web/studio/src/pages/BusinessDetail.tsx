@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type BusinessOut, type Me } from "../api";
 import { Design } from "./Design";
+import { Files } from "./Files";
 import { InstanceActions } from "./InstanceActions";
 import { Members } from "./Members";
+import { Numbers } from "./Numbers";
 import { StatusBadge } from "./StatusBadge";
+import { Timetable } from "./Timetable";
 import { Trial } from "./Trial";
 
 const POLL_MS = 2000;
@@ -64,6 +67,13 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
           {working && <p className="muted">Trang tự cập nhật, có thể đóng lại trong lúc chờ.</p>}
           <InstanceActions business={b} busy={busy} act={act} />
           <Design business={b} busy={busy} act={act} />
+          {b.running_version !== null && (
+            <>
+              <Numbers business={b} me={me} />
+              <Files business={b} />
+              <Timetable business={b} />
+            </>
+          )}
           <Trial business={b} />
           <Members slug={slug} me={me} onLeft={onBack} />
         </>

@@ -22,7 +22,7 @@ HISTORIES = Path(__file__).parent / "histories"
 LINES = [{"product_id": "SP-1", "quantity": 2}, {"product_id": "SP-2", "quantity": 1}]
 
 
-@pytest.mark.parametrize("name", ["straight", "approved", "undone", "lost", "nested"])
+@pytest.mark.parametrize("name", ["straight", "approved", "undone", "lost", "nested", "numbers"])
 async def test_saved_runs_still_replay(name):
     text = (HISTORIES / f"{name}.json").read_text(encoding="utf-8")
     await Replayer(workflows=[BusinessRun]).replay_workflow(WorkflowHistory.from_json(f"run-{name}", text))
@@ -96,8 +96,26 @@ async def nested(office):
     return run_id, "cancelled"
 
 
+async def numbers(office):
+    """Có ngày nghỉ và một con số áp dụng ngay: luồng đọc lại số trước mỗi bước, và hạn duyệt nhảy qua ngày nghỉ."""
+    from datetime import UTC, datetime, timedelta
+
+    from engine import config
+
+    doc = json.loads((Path(__file__).resolve().parents[3] / "schemas/blueprint/v1/examples/minh-phat.json").read_text(encoding="utf-8"))
+    doc["params"]["approval_deadline"] |= {"apply": "immediately", "options": ["24h", "1wd"]} | {"default": "24h"}
+    office.world.publish(doc)
+    off = (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
+    config.set_holidays(office.world.engine, {off: "Nghỉ"}, by="lan@example.vn", reason="Nghỉ", base=0)
+    config.propose(office.world.engine, [config.Change("approval_deadline", None, "1wd")], by="lan@example.vn", others=True, reason="Gấp", base=1)
+    run_id = await office.order(discount=8, items=LINES)
+    await office.desk.decide(str((await office.approval(run_id))["id"]), "u_head", "approved")
+    await office.deliver(await office.waiting_delivery(run_id))
+    return run_id, "done"
+
+
 @pytest.mark.skipif("RECORD_HISTORIES" not in os.environ, reason="chỉ chạy khi cần lưu thêm lịch sử")
-@pytest.mark.parametrize("play", [straight, approved, undone, lost, nested], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("play", [straight, approved, undone, lost, nested, numbers], ids=lambda f: f.__name__)
 async def test_record(office, play):
     file = HISTORIES / f"{play.__name__}.json"
     if file.exists():

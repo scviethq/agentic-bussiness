@@ -9,7 +9,7 @@ Mọi lệnh chạy từ thư mục gốc của kho, trừ khi ghi "trên server
 ## Server cần gì
 
 - Đặt tại Việt Nam. Server ở nước khác thì không phát hành được.
-- Linux, Docker, và Coolify **đúng phiên bản 4.7.13**, tắt tự cập nhật. Phiên bản khác thì phần mềm từ chối chạy, vì cách Coolify trả lời có thể đã đổi. Muốn lên bản Coolify mới thì chạy lại bộ test ở cuối trang trước.
+- Linux, Docker từ bản 25 (bản chạy 0.5.0 cần), và Coolify **đúng phiên bản 4.7.13**, tắt tự cập nhật. Phiên bản khác thì phần mềm từ chối chạy, vì cách Coolify trả lời có thể đã đổi. Muốn lên bản Coolify mới thì chạy lại bộ test ở cuối trang trước.
 - Tên miền wildcard, ví dụ `*.chay.example.vn`, trỏ về server.
 - Khoảng 1,5 GB RAM là mức trần cho một bản chạy từ 0.4.0 (0.3.0 là 900 MB). Lúc rảnh dùng ít hơn nhiều, xem mục "RAM".
 - Mỗi bản chạy dùng một mạng Docker. Docker cài mặc định chỉ tạo được khoảng 30 mạng, nên một server chứa **nhiều nhất khoảng 20 doanh nghiệp**, và ít hơn nếu đã có ứng dụng khác. RAM có thể hết trước, xem mục "RAM". Muốn nhiều hơn thì khai thêm `default-address-pools` trong `/etc/docker/daemon.json` và khởi động lại Docker, tức là mọi ứng dụng trên server bị ngắt trong lúc đó.
@@ -56,7 +56,7 @@ GitHub tự đóng gói image mỗi khi có tag phiên bản, và cất ở `ghc
 Ra một phiên bản mới:
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0
+git tag v<phiên bản> && git push origin v<phiên bản>
 ```
 
 Theo dõi ở https://github.com/scviethq/agentic-bussiness/actions. Số phiên bản đã có trên kho thì bị từ chối; sửa thêm thì tăng số.
@@ -141,7 +141,7 @@ Hai số trên là của 0.3.0. Từ 0.4.0 có thêm bộ máy chạy luồng. �
 | Sau 12 đơn, rảnh | **383 MB** | **20%** |
 | So sánh: bản 0.3.0, rảnh sau 16 giờ | 108 MB | 15% |
 
-Hơn nửa CPU lúc rảnh nằm ở api, nhiều khả năng do lệnh kiểm tra sức khỏe chạy 3 giây một lần.
+Hơn nửa CPU lúc rảnh nằm ở api, nhiều khả năng do lệnh kiểm tra sức khỏe chạy 3 giây một lần. Từ 0.5.0 lệnh này chạy 30 giây một lần khi bản chạy đã lên. Chưa đo lại trên server.
 
 RAM ở bảng này đã trừ bộ nhớ đệm của Linux. `docker stats` không trừ: api của bản 0.3.0 chạy 16 giờ hiện 220 MB trên trần 256 MB, nhưng 150 MB trong đó là bộ nhớ đệm, hệ thống tự lấy lại khi cần. Muốn biết số thật thì cộng `anon` và `slab_unreclaimable` trong file `memory.stat` của container.
 

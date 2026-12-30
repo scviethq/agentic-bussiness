@@ -205,6 +205,14 @@
           "agent_id": "agent_debt_watch",
           "start": { "schedule": { "days": ["mon"], "time": "08:00" } }
         },
+        "duty_debt_file": {
+          "name": "Nhắc nạp file công nợ",
+          "module_instance_ids": ["mi_kt1"],
+          "writes": false,
+          "performed_by": "person",
+          "workflow_id": "wf_remind_debt_file",
+          "start": { "schedule": { "days": ["mon", "tue", "wed", "thu", "fri", "sat"], "time": "07:30" } }
+        },
         "duty_match": {
           "name": "So khớp tiền về với công nợ",
           "module_instance_ids": ["mi_kt1"],
@@ -794,6 +802,22 @@
       },
       "ends": { "done": { "result": "success" }, "stopped": { "result": "stopped", "undo": true }, "stuck": { "result": "exception" } },
       "description": "Chạy khi bấm Gửi đơn ở màn hình Lên đơn nhanh. Cùng quy tắc duyệt và hạn mức nợ với đơn đọc từ tin nhắn."
+    },
+    "wf_remind_debt_file": {
+      "name": "Nhắc nạp file công nợ",
+      "start": { "schedule": { "days": ["mon", "tue", "wed", "thu", "fri", "sat"], "time": "07:30" } },
+      "first": "tell",
+      "steps": {
+        "tell": {
+          "type": "notify",
+          "name": "Nhắc Kế toán trưởng",
+          "to": { "role_id": "role_chief_accountant", "at": "company" },
+          "text": "Hãy kiểm tra số công nợ hôm nay. Nếu doanh nghiệp lấy công nợ từ Excel thì nạp file mới trước 8:00, vì đơn bán cần số này để xét hạn mức nợ.",
+          "next": "done"
+        }
+      },
+      "ends": { "done": { "result": "success" } },
+      "description": "Tự chạy 7:30 các ngày làm việc."
     }
   },
   "views": {

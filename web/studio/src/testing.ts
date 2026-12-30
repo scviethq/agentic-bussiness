@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { BusinessOut, DesignOut, InstanceOut, Me, TrialOffer } from "./api";
+import type { BusinessNumber, BusinessOut, ConfigOut, DesignOut, InstanceOut, Me, NumbersState, NumberVersion, TrialOffer } from "./api";
 
 export type Route = { method?: string; path: string; status?: number; body?: unknown };
 
@@ -57,7 +57,7 @@ export function design(over: Partial<DesignOut> = {}): DesignOut {
 }
 
 export const OFFER: TrialOffer = {
-  available: true, reason: null,
+  available: true, reason: null, customer_from_file: false,
   flows: [
     { workflow_id: "wf_quick_order", name: "Đơn nhân viên nhập tay",
       fields: [{ name: "discount", label: "Chiết khấu", type: "percent", required: true }] },
@@ -67,3 +67,26 @@ export const OFFER: TrialOffer = {
       { name: "days", label: "Số ngày", type: "number", required: false }] },
   ],
 };
+
+export function businessNumber(over: Partial<BusinessNumber> = {}): BusinessNumber {
+  return {
+    param: "self_approve_max", label: "Mức chiết khấu tự duyệt", type: "percent", description: null, unit: "%",
+    default: 5, value: 5, min: 0, max: 10, options: null, version: null, fallen_back: false, held: false, planned: [],
+    second_approval: true, per_org_unit: false, units: [], ...over,
+  };
+}
+
+export function numberVersion(over: Partial<NumberVersion> = {}): NumberVersion {
+  return {
+    no: 1, kind: "params", status: "waiting", reason: "Khuyến mãi Tết", proposed_by: "lan@example.vn",
+    proposed_at: "2026-12-30T02:00:00Z", effective_at: null, decided_by: null, decided_at: null, decision_note: null,
+    changes: [{ param: "self_approve_max", org_unit_id: null, value: 7 }], ...over,
+  };
+}
+
+export function config(state: Partial<NumbersState> = {}, over: Partial<ConfigOut> = {}): ConfigOut {
+  return {
+    available: true, reason: null, others: true, held: [], ...over,
+    state: { base: 0, params: [businessNumber()], versions: [], holidays: [], org_units: { ou_kd: "Phòng Kinh doanh", ou_bd: "Chi nhánh Bình Dương" }, ...state },
+  };
+}

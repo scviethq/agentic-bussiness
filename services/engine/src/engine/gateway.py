@@ -24,7 +24,7 @@ from core.rules import hard_rules, triggered
 from core.worktime import LOCAL, add_wait
 from modules import TOOLS, NoWrite, ToolRefused, WriteTool
 
-from . import people, trace
+from . import config, people, trace
 from .releases import Release, current
 
 LOCK_WAIT = "30s"  # chờ lâu hơn thì báo lỗi để Temporal thử lại, không giữ kết nối mãi
@@ -183,6 +183,8 @@ class Gateway:
         program, who = release.program, call.caller
         entity, op = spec["writes"]["entity"], spec["writes"]["op"]
         source = self._source(program, call.module_instance_id, entity)
+        if getattr(source, "read_only", False):
+            raise ToolRefused(f"{call.tool} cần ghi vào một bảng tính, mà bảng tính chỉ đọc được")
         rules = hard_rules(program, call.tool, call.module_instance_id, org_unit_id=who.org_unit_id, on=datetime.now(LOCAL).date())
         with self._one_at_a_time(f"key:{call.key}", f"data:{call.module_instance_id}:{entity}", *(f"rule:{r}" for r in rules)):
             known = self._earlier(call, args)
@@ -266,15 +268,17 @@ class Gateway:
     def _check_rules(self, release: Release, call: Call, args: dict, rules: list[str]) -> Result | None:
         """Chạy mọi quy tắc. Có cái chặn hẳn thì chặn; còn lại lần lượt xin duyệt từng cái."""
         asks: list[tuple[str, dict, dict]] = []
+        found = config.values(self.engine, release.program, run_id=call.caller.run_id, org_unit_id=call.caller.org_unit_id)
         for rid in rules:
             rule = release.program.rules[rid]
             given = {k: args.get(k) for k in rule["input"]}
-            facts, missing = self.facts(release.program, rule, given)
+            facts, missing = self.facts(release.program, rule, given, found.params)
             if missing and any(rule["facts"][n]["on_missing"] == "exception" for n in missing):
                 raise ToolRefused(self.no_figure(rule, missing))
-            hit = bool(missing) or self._hit(rule, given, facts, release.program)
+            hit = bool(missing) or self._hit(rule, given, facts, found.params)
             with self.engine.begin() as c:
-                self._trace(c, call, "hard_rule", rule_id=rid, input=given, facts=facts, hit=hit, release=release.seq)
+                self._trace(c, call, "hard_rule", rule_id=rid, input=given, facts=facts, hit=hit, release=release.seq,
+                            config=config.versions_used(release.program, found, rule))
             if missing:
                 return Result("blocked", reason=self.no_figure(rule, missing), rule_id=rid)
             if hit and rule["effect"] == "block" and "waiver" not in rule:
@@ -287,27 +291,51 @@ class Gateway:
         return None
 
     @staticmethod
-    def _hit(rule: dict, given: dict, facts: dict, program: Program) -> bool:
+    def _hit(rule: dict, given: dict, facts: dict, params: dict) -> bool:
         try:
-            return triggered(rule, given, facts, program.params)
+            return triggered(rule, given, facts, params)
         except MissingValue as e:
             raise ToolRefused(f"Quy tắc “{rule['name']}” thiếu số để xét: {e}") from e
 
     @staticmethod
-    def no_figure(rule: dict, missing: list[str]) -> str:
+    def no_figure(rule: dict, missing: dict[str, str | None]) -> str:
         where = ", ".join(f"{n} (từ {rule['facts'][n]['tool']})" for n in missing)
-        return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”"
+        why = ". ".join(dict.fromkeys(w for w in missing.values() if w))
+        return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”" + (f". {why}" if why else "")
 
-    def facts(self, program: Program, rule: dict, given: dict) -> tuple[dict, list[str]]:
+    def facts(self, program: Program, rule: dict, given: dict, params: dict) -> tuple[dict, dict[str, str | None]]:
+        """(số liệu, những số không có và vì sao). Số liệu nạp từ file mà đã quá cũ thì coi như không có."""
         facts: dict[str, Any] = {}
+        missing: dict[str, str | None] = {}
         for name, f in rule.get("facts", {}).items():
             tool = TOOLS.get(f["tool"])
             if tool is None:
                 raise ToolRefused(f"Tool {f['tool']} đã khai nhưng chưa làm")
-            wanted = {k: v for k, v in resolve(f.get("with", {}), {"input": given, "params": program.params}).items() if v is not None}
+            wanted = {k: v for k, v in resolve(f.get("with", {}), {"input": given, "params": params}).items() if v is not None}
             got = tool(self._reader(program, f["module_instance_id"]), wanted)
             facts[name] = got.get(f["field"]) if isinstance(got, dict) else None
-        return facts, [n for n, v in facts.items() if v is None]
+            files = [self._file_age(program, f["module_instance_id"], entity, f.get("max_age")) for entity in program.catalog.tools[f["tool"]].get("reads", [])]
+            if old := next((why for why, stale in files if stale), None):
+                facts[name] = None
+            if facts[name] is None:
+                missing[name] = old or next((why for why, _ in files if why), None)
+        return facts, missing
+
+    def _file_age(self, program: Program, module_instance_id: str, entity: str, max_age: str | None) -> tuple[str | None, bool]:
+        """(câu nói về file đang dùng, file có quá cũ không). Loại dữ liệu không lấy từ file thì (None, False)."""
+        try:
+            source = self._source(program, module_instance_id, entity)
+        except ToolRefused:
+            return None, False
+        if not hasattr(source, "loaded_at"):
+            return None, False
+        what, at = program.catalog.entities[entity]["label"], source.loaded_at(entity)
+        if at is None:
+            return f"Chưa nạp file {what} lần nào", True
+        said = f"File {what} nạp lúc {at.astimezone(LOCAL):%H:%M ngày %d/%m/%Y}"
+        if max_age and add_wait(at, max_age, None) < datetime.now(LOCAL):
+            return f"{said} đã cũ hơn mức cho phép là {max_age}, hãy nạp file mới", True
+        return f"{said} không có dòng nào cho trường hợp này", False
 
     def _ask_approval(self, release: Release, call: Call, args: dict, rid: str, given: dict, facts: dict) -> Result | None:
         """None là đã được duyệt cho đúng hồ sơ này với đúng các số này."""
@@ -329,7 +357,8 @@ class Gateway:
             approval_id, due = (str(row["id"]), row["due_at"]) if row else (str(uuid.uuid4()), None)
             if row is None:
                 levels = [waiver["approvers"]] if waiver else rule["levels"]
-                due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"))
+                due = add_wait(datetime.now(LOCAL), (waiver or rule)["expires_after"], release.program.doc["business"].get("working_time"),
+                               config.holidays(self.engine))
                 requester = c.execute(sa.text("SELECT requester FROM runtime.workflow_run WHERE id = :r"), {"r": who.run_id}).scalar_one()
                 if not all(people.eligible(c, release.program, level, who.org_unit_id, people.asking(c, who.run_id) | {who.user_id or requester}) for level in levels):
                     raise ToolRefused(f"{rule['message']} {people.nobody(release.program, levels)}")

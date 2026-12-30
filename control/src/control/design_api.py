@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 import blueprint
 import sqlalchemy as sa
-from core.catalog import load_catalog
+from core.catalog import file_feeds, load_catalog
 from core.changes import changes
 from core.checks import Finding, check
 from core.trial import trial_flows
@@ -31,7 +31,7 @@ from control.api_common import (
 )
 from control.models import Business, Deployment, Draft, Instance, Release, User
 from control.operations import STATUS_WORDS, begin_operation, lock_idle
-from control.provisioning.starter import TrialFailed
+from control.provisioning.starter import InstanceRefused
 from control.versions import is_newer
 
 MAX_BYTES = 1_000_000  # nginx của Studio cũng chặn ở 1 MB
@@ -292,11 +292,13 @@ class TrialOfferOut(BaseModel):
     available: bool
     reason: str | None
     flows: list[TrialFlowOut]
+    customer_from_file: bool = False  # công nợ lấy từ file, nên phải thử với một khách có trong file
 
 
 class TrialIn(BaseModel):
     workflow_id: str = Field(max_length=100)
     values: dict[str, bool | Annotated[int, Field(ge=-10**15, le=10**15)] | Annotated[float, Field(ge=-1e15, le=1e15)]] = Field(max_length=50)
+    customer_id: str | None = Field(None, max_length=100)  # một khách có trong file đã nạp; trống là khách thử
 
 
 class TrialLineOut(BaseModel):
@@ -324,7 +326,8 @@ def _offer(session: Session, inst: Instance) -> TrialOfferOut:
         reason = f"Bản chạy đang ở phiên bản {inst.bundle_version}, chưa có phần chạy luồng. Hãy bấm Nâng cấp trước"
     elif not flows:
         reason = "Bản đang chạy chưa có luồng nào chạy thử được: luồng phải bắt đầu bằng tay và không có bước AI"
-    return TrialOfferOut(available=reason is None, reason=reason, flows=flows)
+    feeds = file_feeds(release.doc, load_catalog()) if release else {}
+    return TrialOfferOut(available=reason is None, reason=reason, flows=flows, customer_from_file=any(e == "receivable" for _, e in feeds))
 
 
 @router.get("/trial")
@@ -341,11 +344,11 @@ def run_trial(slug: str, body: TrialIn, session: SessionDep, user: CurrentUser, 
         raise HTTPException(409, offer.reason)
     if body.workflow_id not in {f.workflow_id for f in offer.flows}:
         raise HTTPException(422, "Luồng này không chạy thử được ở bản đang chạy")
-    audit.record(session, user.email, "trial.run", business.id, body.model_dump())
+    audit.record(session, user.email, "trial.run", business.id, body.model_dump(exclude={"customer_id"}))  # nhật ký giữ mãi nên không ghi mã khách; lịch sử lệnh thì tự xóa sau 72 giờ
     instance_id = str(inst.id)
     session.commit()
     session.close()  # đừng giữ kết nối CSDL trong lúc chờ worker
     try:
-        return request.app.state.starter.run_trial(instance_id, body.workflow_id, body.values)
-    except (TrialFailed, ConnectionError) as e:
+        return request.app.state.starter.ask(instance_id, "trial", body.model_dump())
+    except (InstanceRefused, ConnectionError) as e:
         raise HTTPException(503, f"Chưa chạy thử được. {e}") from e
