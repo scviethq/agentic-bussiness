@@ -51,6 +51,7 @@ Chưa có khóa thì lệnh này chỉ kiểm đường đi. **Có khóa thì t�
 
 ### Chưa làm được
 
+- Trường nào bản khai phần mềm chưa ghi nằm ở cột nào thì AI chỉ thấy "(không gửi được)", vì chưa biết đó có phải dữ liệu cá nhân không. Hiện gặp ở đơn hàng của KiotViet, giá và sổ ngân hàng của NetSuite, và phần mềm sản xuất. Màn hình vẫn hiện đủ.
 - Chưa chạy với model thật lần nào, nên chưa có số đo về chất lượng, tốc độ và chi phí.
 - Chưa hỏi AI ngay từ một màn hình hay một hồ sơ đang mở.
 - Chưa có agent tự chạy nền, ví dụ tự canh nợ quá hạn.

@@ -1,4 +1,6 @@
 """Bộ chuyển đổi dữ liệu cá nhân. Ví dụ và tiêu chí đạt: mục 14 của bản thiết kế bộ chuyển đổi."""
+import json
+
 import pytest
 from login import Box
 
@@ -162,3 +164,15 @@ def test_declaring_a_field_takes_effect_from_the_next_call(ask_as_ai, world, min
     assert ask_as_ai("crm.find_customer", "mi_crm1", {"q": "hai"})[0][0]["customer_name"] == "Đại lý Hai"
     world.publish(minh_phat)
     assert ask_as_ai("crm.find_customer", "mi_crm1", {"q": "hai"})[0][0]["customer_name"].startswith("cus_")
+
+
+def test_the_practice_design_lets_the_ai_name_the_goods_it_counts():
+    from core.catalog import load_catalog
+    from core.compiler import compile_blueprint
+    from engine.demo import EXAMPLE
+    from engine.gateway import Gateway
+
+    program = compile_blueprint(json.loads(EXAMPLE.read_text("utf-8")), load_catalog(), accepted=True)
+    holder = lambda entity: Gateway._held_at(program, "mi_kho1", entity)
+    out = program.catalog.tools["inventory.check_stock"]["output"]
+    assert [k for k, o in out.items() if not Veil._may_pass(program, holder, o)] == ["incoming_date"]

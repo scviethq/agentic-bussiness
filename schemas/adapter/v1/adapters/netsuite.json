@@ -22,7 +22,18 @@
         "phone": { "table": "customer", "field": "phone" }
       }
     },
-    "product": { "read": "live", "changed_since": true, "write": [], "evidence": "documented" },
+    "product": {
+      "read": "live",
+      "changed_since": true,
+      "write": [],
+      "evidence": "documented",
+      "fields_evidence": "third_party",
+      "fields": {
+        "product_id": { "table": "item", "field": "id" },
+        "product_code": { "table": "item", "field": "itemid" },
+        "product_name": { "table": "item", "field": "displayname" }
+      }
+    },
     "stock": {
       "read": "live",
       "changed_since": true,
