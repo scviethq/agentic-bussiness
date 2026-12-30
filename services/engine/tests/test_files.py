@@ -4,6 +4,8 @@ import uuid
 
 import pytest
 
+from engine.sources import drop_abandoned
+
 FILE_FEED = {"mode": "synced", "every": "1d", "master": True, "system_id": "sys_5"}
 
 
@@ -128,3 +130,12 @@ def test_a_spreadsheet_is_never_written(world, publish, minh_phat, patched, data
         Gateway(engine, sources).call(Call("sales.create_order", "mi_ban1", {"customer_id": "KH-1", "items": [{"product_id": "SP-1", "quantity": 1}], "discount": 0},
                                            f"{run}:order:1", Caller("u_sale", "ou_trade_sales", run, "order", 1)))
     sources.close()
+
+
+def test_files_read_but_never_accepted_are_dropped_after_an_hour(world):
+    """Người nạp bỏ dở thì dữ liệu khách không nằm lại trong database và bản sao lưu."""
+    for age, status in ((61, "checked"), (59, "checked"), (999, "current")):
+        world.sql("INSERT INTO mirror.load (id, system_id, entity, status, rows, totals, mapping, loaded_by, checked_at) "
+                  "VALUES (gen_random_uuid(), 'sys_5', 'receivable', :s, 0, '{}', '{}', 'lan@example.vn', now() - make_interval(mins => :a))", s=status, a=age)
+    drop_abandoned(world.engine)
+    assert sorted(r["status"] for r in world.sql("SELECT status FROM mirror.load")) == ["checked", "current"]

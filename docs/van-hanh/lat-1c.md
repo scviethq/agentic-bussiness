@@ -24,16 +24,18 @@ Vài điều nên biết:
 | Chuyện | Kết quả |
 |---|---|
 | Đơn đang chờ duyệt lúc bạn đổi số | Vẫn theo số cũ. Chỉ đơn mới theo số mới. Riêng số nào bản thiết kế ghi `"apply": "immediately"` thì áp dụng ngay cho mọi đơn |
-| Muốn đổi trước dịp Tết rồi đổi về | Điền **Áp dụng từ** cho lần đổi thứ nhất, gửi thêm một lần đổi về cho ngày sau Tết. Số cần hai người thì phải xác nhận xong lần đầu mới gửi được lần sau |
+| Muốn đổi trước dịp Tết rồi đổi về | Gửi mức Tết với **Áp dụng từ** là ngày bắt đầu, rồi gửi mức cũ với ngày sau Tết. Số cần hai người thì phải xác nhận xong lần đầu mới gửi được lần sau. Các số đã hẹn hiện ngay cạnh số đang dùng |
+| Hẹn nhầm | Gửi lại số bạn muốn với đúng ngày giờ đã hẹn. Lần sau thay lần trước |
 | Doanh nghiệp đặt 7, sau đó bạn phát hành bản có mặc định 8 | Vẫn chạy 7. Muốn theo mặc định thì vào Đổi con số, chọn **Thôi tự đặt** |
-| Bản thiết kế mới chỉ cho tối đa 6 mà doanh nghiệp đang đặt 7 | Chưa phát hành được. Đổi con số trước |
+| Bản thiết kế mới chỉ cho tối đa 6 mà doanh nghiệp đang đặt 7, hoặc đã hẹn 7 | Chưa phát hành được. Đổi con số trước, kể cả số đã hẹn |
+| Bạn đang sửa thì có người khác đổi trước | Chưa gửi được. Trang ghi số đó vừa đổi từ mấy thành mấy; số bạn gõ còn nguyên, xem lại rồi bấm **Gửi** lần nữa |
 | Quay về một bản cũ không cho mức 7 | Vẫn quay về được. Số không hợp dùng mặc định của bản cũ, và trang ghi rõ điều đó |
 
-Mọi lần đổi, kể cả lần bị từ chối, nằm ở **Các lần đổi** và không xóa được.
+Mọi lần đổi, kể cả lần bị từ chối, được giữ lại và không xóa được. Trang hiện 50 lần gần nhất ở **Các lần đổi**.
 
 ### 2. Ngày nghỉ
 
-Mở **Ngày nghỉ**, thêm ngày, ghi lý do, bấm **Lưu ngày nghỉ**. Hạn tính theo giờ làm việc sẽ bỏ qua các ngày này. Ngày nghỉ áp dụng ngay, không cần người thứ hai.
+Mở **Ngày nghỉ**, thêm ngày, ghi lý do, bấm **Lưu ngày nghỉ**. Hạn tính theo giờ làm việc sẽ bỏ qua các ngày này. Ngày nghỉ áp dụng ngay cho đơn mới, không cần người thứ hai. Đơn đang dở giữ danh sách ngày nghỉ lúc nó bắt đầu.
 
 Luồng chạy theo lịch **vẫn chạy vào ngày nghỉ**.
 
@@ -54,17 +56,17 @@ Phát hành xong, phần **Dữ liệu lấy từ file** hiện mục công nợ
 **Nạp file:**
 
 1. Bấm **Nạp file mới**, rồi **Mở trang nạp file**. Trang này nằm ở địa chỉ của doanh nghiệp, không phải Studio, vì file có dữ liệu khách.
-2. Chọn file `.xlsx` hoặc `.csv`, tối đa 5 MB và 50.000 dòng.
+2. Chọn file `.xlsx` hoặc `.csv`, tối đa 5 MB, 50.000 dòng và 600.000 ô. File đầy 50.000 dòng thì chỉ nên có khoảng 12 cột.
 3. Kiểm mỗi mục đang lấy ở cột nào. Trang tự đoán theo tên cột, và nhớ cách chọn của lần trước.
-4. So số dòng và tổng tiền với lần trước, rồi bấm nhận.
+4. Xem số dòng và tổng tiền chênh bao nhiêu so với lần trước, rồi bấm nhận. Chênh nhiều bất thường thì có thể là nhầm file.
 
 Đường dẫn dùng một lần và hết hạn sau 15 phút. **Ai có đường dẫn là nạp được file**, nên đừng gửi vào nhóm chat.
 
-Sai một dòng là cả file không được nhận. Trang chỉ ra từng dòng sai, sửa trong Excel rồi chọn lại file. Số đang dùng không đổi cho tới khi bạn bấm nhận. Mỗi lần nhận **thay toàn bộ** lần trước, nên file phải có đủ mọi khách.
+Sai một dòng là cả file không được nhận. Trang chỉ ra từng dòng sai, tối đa 50 dòng đầu. Sửa trong Excel rồi chọn lại file. Số đang dùng không đổi cho tới khi bạn bấm nhận. Mỗi lần nhận **thay toàn bộ** lần trước, nên file phải có đủ mọi khách.
 
-**Khách không có trong file thì đơn của họ bị chặn,** không phải coi như nợ 0. Phần mềm không biết khách đó không nợ, hay kế toán quên ghi. Vì vậy file cần có cả khách không nợ, ghi số nợ là `0`. Khách mới cũng phải thêm vào file.
+**Khách không có trong file thì đơn của họ bị chặn,** không phải coi như nợ 0. Phần mềm không biết khách đó không nợ, hay kế toán quên ghi. Vì vậy file cần có cả khách không nợ, ghi số nợ là `0`. Khách mới cũng phải thêm vào file. Một khách có nhiều dòng thì số nợ được cộng lại; nếu các dòng ghi hạn mức khác nhau thì đơn của khách đó cũng bị chặn, vì không biết hạn mức nào đúng.
 
-File gốc không được lưu. Chỉ các cột đã chọn được giữ, của 3 lần nạp gần nhất.
+File gốc không được lưu. Chỉ các cột đã chọn được giữ, của 3 lần nạp gần nhất. File đọc thử mà không bấm nhận thì dữ liệu tự xóa sau khoảng một giờ.
 
 **Chạy thử** lúc này có thêm ô **Mã khách trong file công nợ**. Nhập mã của một khách có trong file.
 
@@ -81,7 +83,9 @@ Phần **Lịch chạy** liệt kê các việc bản thiết kế khai theo l�
 
 Mẫu có một việc chạy thật: 7:30 sáng, thứ Hai tới thứ Bảy, nhắc Kế toán trưởng nạp file công nợ. Lúc này chưa có trang cho Kế toán trưởng xem lời nhắc; bạn xem nó đã chạy hay chưa ở **Các lần gần nhất**.
 
-Mỗi việc chạy nhiều nhất một lần mỗi ngày. Đổi giờ từ 9:00 sang 8:50 khi đồng hồ đã qua 8:50 thì hôm nay không chạy nữa, ngày làm việc sau mới chạy.
+Mỗi việc chạy nhiều nhất một lần mỗi ngày. Lịch đang là 8:00, lúc 7:30 bạn đổi thành 7:00: hôm nay chưa chạy nên nó chạy luôn. Giờ mới đã qua hơn 1 giờ thì hôm nay bỏ, và **Các lần gần nhất** ghi lý do. Hôm nay đã chạy rồi thì đổi giờ chỉ có tác dụng từ ngày sau.
+
+Giờ hiện trên trang là giờ chung. Đơn vị nào đặt giờ riêng thì trang có ghi, và nó chạy theo giờ riêng đó.
 
 ## Phần 2. Cho người vận hành
 

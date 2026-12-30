@@ -10,8 +10,8 @@ def _customer_debt(read: Read, args: dict) -> dict:
     rows = read("receivable", customer_id=args["customer_id"])
     if not rows or any(r.get("amount") is None for r in rows):
         return {"amount": None, "credit_limit": None}
-    return {"amount": sum(r["amount"] for r in rows),
-            "credit_limit": next((r["credit_limit"] for r in rows if r.get("credit_limit") is not None), None)}
+    limits = {r["credit_limit"] for r in rows if r.get("credit_limit") is not None}  # hai hạn mức khác nhau thì không đoán
+    return {"amount": sum(r["amount"] for r in rows), "credit_limit": limits.pop() if len(limits) == 1 else None}
 
 
 TOOLS: dict[str, ReadTool | WriteTool] = {

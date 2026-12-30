@@ -1,6 +1,6 @@
 # Lát 1c: Đổi con số, nạp Excel, luồng theo lịch — kế hoạch triển khai
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Phạm vi:** phần 1c, phần cuối của lát 1 trong [lộ trình](../../../thiet-ke-chi-tiet.md). [Lát 1b](2026-12-29-lat-1b-bo-may-len-server.md) đã chạy trên tino2 từ 30/12/2026.
 
@@ -102,7 +102,7 @@
 - `problems(doc, settings: list[Setting], at: datetime) -> list[str]`: sai kiểu, ngoài khoảng, ngoài danh sách chọn, đặt theo đơn vị cho tham số không có `per_org_unit`, phạm `param_checks` ở bất kỳ đơn vị nào và ở mọi mốc hiệu lực từ `at` trở đi.
 - `effective(doc, settings, *, started_at, now, org_unit_id) -> Values(params: dict, versions: dict[str, int], fallen_back: list[str])`. Tham số `on_start` lấy số có hiệu lực lúc `started_at`, `immediately` lấy lúc `now`. Mỗi tham số lấy dòng có `effective_at` mới nhất, cùng lúc thì số phiên bản lớn hơn; riêng đơn vị thắng chung, đơn vị gần thắng đơn vị xa. Giá trị không hợp lệ với `doc` thì dùng mặc định và ghi tên vào `fallen_back`.
 
-- [ ] **Bước 1: Viết test.**
+- [x] **Bước 1: Viết test.**
 
 ```python
 def test_default_when_nothing_is_set(): ...                    # self_approve_max == 5, versions == {}
@@ -118,9 +118,9 @@ def test_two_numbers_that_contradict_later(): ...              # tự duyệt 6 
 def test_old_release_falls_back(): ...                         # số ngoài khoảng của doc -> mặc định, có trong fallen_back
 ```
 
-- [ ] **Bước 2: Chạy, thấy FAIL.** `uv run pytest core/tests/test_params.py -q`
-- [ ] **Bước 3: Viết code.** Phần kiểm kiểu và khoảng dùng chung với K01: chuyển từ `core/checks/structure.py` sang `params.py`, câu báo K01 giữ nguyên.
-- [ ] **Bước 4: Chạy cả `core`, thấy PASS. Commit.** `feat(core): numbers a business sets for itself`
+- [x] **Bước 2: Chạy, thấy FAIL.** `uv run pytest core/tests/test_params.py -q`
+- [x] **Bước 3: Viết code.** Phần kiểm kiểu và khoảng dùng chung với K01: chuyển từ `core/checks/structure.py` sang `params.py`, câu báo K01 giữ nguyên.
+- [x] **Bước 4: Chạy cả `core`, thấy PASS. Commit.** `feat(core): numbers a business sets for itself`
 
 ### Task 2: Bộ máy dùng con số và ngày nghỉ của doanh nghiệp
 
@@ -136,7 +136,7 @@ def test_old_release_falls_back(): ...                         # số ngoài kho
 - `holidays(engine) -> frozenset[date]`: lấy trọn danh sách của bản `holidays` mới nhất đang hiệu lực.
 - `RunInput.holidays: list[str] = []`. Hồ sơ dở từ 0.4.0 không có trường này nên giữ nguyên hạn cũ.
 
-- [ ] **Bước 1: Viết test.**
+- [x] **Bước 1: Viết test.**
 
 ```python
 def test_number_that_needs_two_people_waits(engine): ...            # status waiting, giá trị đang dùng chưa đổi
@@ -153,9 +153,9 @@ async def test_deadline_skips_a_holiday(office): ...                # hạn 2wd,
 def test_history_from_0_4_0_still_replays(): ...
 ```
 
-- [ ] **Bước 2: Chạy, thấy FAIL.** `uv run pytest services/engine core -q -n 6`
-- [ ] **Bước 3: Viết code.** Mọi chỗ đang đọc `program.params` chuyển sang `config.values(conn, program, run)`. Không gọi tới nó ngoài một hồ sơ thì `started_at` là bây giờ. Lưu lịch sử của một hồ sơ 0.4.0 vào `services/engine/tests/histories/` trước khi sửa.
-- [ ] **Bước 4: Chạy lại cùng `-m slow`, thấy PASS. Commit.** `feat(engine): use the numbers a business sets`
+- [x] **Bước 2: Chạy, thấy FAIL.** `uv run pytest services/engine core -q -n 6`
+- [x] **Bước 3: Viết code.** Mọi chỗ đang đọc `program.params` chuyển sang `config.values(conn, program, run)`. Không gọi tới nó ngoài một hồ sơ thì `started_at` là bây giờ. Lưu lịch sử của một hồ sơ 0.4.0 vào `services/engine/tests/histories/` trước khi sửa.
+- [x] **Bước 4: Chạy lại cùng `-m slow`, thấy PASS. Commit.** `feat(engine): use the numbers a business sets`
 
 ### Task 3: Đổi con số qua Studio
 
@@ -171,7 +171,7 @@ def test_history_from_0_4_0_still_replays(): ...
 - `others` tính ở trung tâm: có tài khoản đang dùng nào khác, là quản trị hoặc tham gia doanh nghiệp này không.
 - Bản chạy từ chối bản phát hành mới (422) khi số đang đặt không hợp lệ với nó, trừ khi `accepted_before`. `DesignOut` thêm `held: list[str]`: các tham số doanh nghiệp đã tự đặt mà bản nháp đổi mặc định.
 
-- [ ] **Bước 1: Viết test.**
+- [x] **Bước 1: Viết test.**
 
 ```python
 def test_two_accounts_change_a_number(client, instance): ...
@@ -184,9 +184,9 @@ def test_going_back_is_never_blocked(instance_client): ...
 def test_publish_warns_when_the_new_default_will_not_apply(client): ...
 ```
 
-- [ ] **Bước 2: Chạy, thấy FAIL.** `uv run pytest control bundle/api -q -n 6`
-- [ ] **Bước 3: Viết code.**
-- [ ] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat(control): change a number with a second person`
+- [x] **Bước 2: Chạy, thấy FAIL.** `uv run pytest control bundle/api -q -n 6`
+- [x] **Bước 3: Viết code.**
+- [x] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat(control): change a number with a second person`
 
 ### Task 4: Đọc Excel và dùng làm nguồn
 
@@ -206,7 +206,7 @@ def test_publish_warns_when_the_new_default_will_not_apply(client): ...
 - K28 thêm cảnh báo khi `max_age` ngắn hơn `every` của nguồn.
 - Chạy thử nhận thêm `customer_id` (trống là khách thử), để thử được với một khách có trong file.
 
-- [ ] **Bước 1: Viết test.** File mẫu tạo ngay trong test bằng `openpyxl`, số liệu bịa.
+- [x] **Bước 1: Viết test.** File mẫu tạo ngay trong test bằng `openpyxl`, số liệu bịa.
 
 ```python
 def test_money_written_the_vietnamese_way(): ...   # "1.200.000", "1,200,000", 1200000.0, "1.200.000 đ" -> 1200000
@@ -221,9 +221,9 @@ async def test_stale_file_blocks(office): ...            # quá max_age -> bị 
 async def test_customer_missing_from_the_file_blocks(office): ...
 ```
 
-- [ ] **Bước 2: Chạy, thấy FAIL.** `uv run pytest adapters services/engine core -q -n 6`
-- [ ] **Bước 3: Viết code.** `"1.200"` mơ hồ giữa 1200 và 1,2 nên là lỗi, trừ khi cả cột đều viết một kiểu có ít nhất hai nhóm ba số.
-- [ ] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat: read debts from an Excel file`
+- [x] **Bước 2: Chạy, thấy FAIL.** `uv run pytest adapters services/engine core -q -n 6`
+- [x] **Bước 3: Viết code.** `"1.200"` mơ hồ giữa 1200 và 1,2 nên là lỗi, trừ khi cả cột đều viết một kiểu có ít nhất hai nhóm ba số.
+- [x] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat: read debts from an Excel file`
 
 ### Task 5: Trang nạp file
 
@@ -237,7 +237,7 @@ async def test_customer_missing_from_the_file_blocks(office): ...
 - `GET …/files` và `POST …/files/link` ở Studio. Đường dẫn: `https://<bản chạy>/nap-file.html#<token>`; phần sau `#` không vào log nào.
 - `POST /api/uploads/check` (file, ghép cột) → số dòng, tổng từng cột tiền, tổng của lần trước, các lỗi, `load_id`. `POST /api/uploads/accept` `{load_id}` → thành `current`. Cả hai nhận token ở header `X-Upload-Token`.
 
-- [ ] **Bước 1: Viết test.**
+- [x] **Bước 1: Viết test.**
 
 ```python
 def test_check_then_accept(client): ...                 # trước accept, công nợ vẫn là lần cũ
@@ -250,9 +250,9 @@ def test_mapping_is_remembered(client): ...
 def test_link_command_needs_a_spreadsheet_system(client): ...  # NetSuite -> 409
 ```
 
-- [ ] **Bước 2: Chạy, thấy FAIL.** `uv run pytest bundle/api control -q -n 6`
-- [ ] **Bước 3: Viết code.** Trang là một file HTML với JavaScript thuần, không tải gì từ ngoài. nginx giới hạn 6 MB riêng cho `/api/uploads/`.
-- [ ] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat(bundle): upload a file straight to the instance`
+- [x] **Bước 2: Chạy, thấy FAIL.** `uv run pytest bundle/api control -q -n 6`
+- [x] **Bước 3: Viết code.** Trang là một file HTML với JavaScript thuần, không tải gì từ ngoài. nginx giới hạn 6 MB riêng cho `/api/uploads/`.
+- [x] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat(bundle): upload a file straight to the instance`
 
 ### Task 6: Luồng theo lịch
 
@@ -270,7 +270,7 @@ def test_link_command_needs_a_spreadsheet_system(client): ...  # NetSuite -> 409
 - Cột `registry.app_user.trial` có thêm tác dụng: `people.holders` chỉ trả người thử khi người lập hồ sơ cũng là người thử, và ngược lại. Lịch chỉ dùng người thử khi doanh nghiệp chưa có người thật.
 - Lệnh `schedule.state` cho phần "Lịch chạy" của Studio.
 
-- [ ] **Bước 1: Viết test.** Giờ truyền vào hàm, không chờ thời gian thật.
+- [x] **Bước 1: Viết test.** Giờ truyền vào hàm, không chờ thời gian thật.
 
 ```python
 def test_due_by_day_month_and_last_day(): ...         # days, month_day 1..28 và "last"; tháng 2
@@ -284,9 +284,9 @@ def test_agent_duty_waits_for_ai(): ...
 def test_trial_people_never_approve_real_runs(engine): ...
 ```
 
-- [ ] **Bước 2: Chạy, thấy FAIL.** `uv run pytest core services/engine -q -n 6`
-- [ ] **Bước 3: Viết code.** Mẫu Minh Phát thêm `wf_remind_debt_file` và việc `duty_debt_file` của Kế toán trưởng, 7:30 các ngày làm việc.
-- [ ] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat(engine): start runs on a timetable`
+- [x] **Bước 2: Chạy, thấy FAIL.** `uv run pytest core services/engine -q -n 6`
+- [x] **Bước 3: Viết code.** Mẫu Minh Phát thêm `wf_remind_debt_file` và việc `duty_debt_file` của Kế toán trưởng, 7:30 các ngày làm việc.
+- [x] **Bước 4: Chạy lại, thấy PASS. Commit.** `feat(engine): start runs on a timetable`
 
 ### Task 7: Studio, `agb`, test cả đường, tài liệu
 
@@ -299,12 +299,12 @@ def test_trial_people_never_approve_real_runs(engine): ...
 - `agb blueprint diff <cũ> <mới> [--json]` in các mục của `core.changes`; `agb blueprint simulate <file> [--test <mã>] [--json]` chạy kịch bản mẫu, thoát 1 khi có kịch bản sai.
 - Healthcheck của `api` và `web`: `interval: 30s`, `start_period: 60s`, `start_interval: 3s`.
 
-- [ ] **Bước 1: Viết test giao diện.** Ô sửa số hiện mặc định, khoảng, ai đang chờ xác nhận; người đề nghị không thấy nút Xác nhận; bản chạy 0.4.0 thấy lời nhắc nâng cấp; việc AI ghi "chờ AI".
-- [ ] **Bước 2: Viết `test_numbers.py`:** hai tài khoản đổi mức 5 thành 7, chạy thử 6% không cần duyệt mà container không dựng lại; nạp file, đơn vượt hạn mức cần Giám đốc; sao lưu, đổi số, khôi phục thì số quay lại; nâng từ 0.4.0 khi còn hồ sơ dở.
-- [ ] **Bước 3: Chạy, thấy FAIL, rồi viết code.** `pnpm vitest run`, `uv run pytest -m "docker or e2e" -q -n 3`
-- [ ] **Bước 4:** Mở Studio thật trên máy, bấm hết các nút mới, xem cả màn hình điện thoại.
-- [ ] **Bước 5:** Tài liệu cho BA và người vận hành. Sửa spec: mục 4.5 theo quyết định 10, 5.5 theo quyết định 1 và 4, 12 thêm các bảng mới, 16 cập nhật 1b và 1c.
-- [ ] **Bước 6:** Chạy toàn bộ test, kể cả `slow`, `docker`, `e2e`. **Commit.** `feat(studio): numbers, files and timetable`
+- [x] **Bước 1: Viết test giao diện.** Ô sửa số hiện mặc định, khoảng, ai đang chờ xác nhận; người đề nghị không thấy nút Xác nhận; bản chạy 0.4.0 thấy lời nhắc nâng cấp; việc AI ghi "chờ AI".
+- [x] **Bước 2: Viết `test_numbers.py`:** hai tài khoản đổi mức 5 thành 7, chạy thử 6% không cần duyệt mà container không dựng lại; nạp file, đơn vượt hạn mức cần Giám đốc; sao lưu, đổi số, khôi phục thì số quay lại; nâng từ 0.4.0 khi còn hồ sơ dở.
+- [x] **Bước 3: Chạy, thấy FAIL, rồi viết code.** `pnpm vitest run`, `uv run pytest -m "docker or e2e" -q -n 3`
+- [x] **Bước 4:** Mở Studio thật trên máy, bấm hết các nút mới, xem cả màn hình điện thoại.
+- [x] **Bước 5:** Tài liệu cho BA và người vận hành. Sửa spec: mục 4.5 theo quyết định 10, 5.5 theo quyết định 1 và 4, 12 thêm các bảng mới, 16 cập nhật 1b và 1c.
+- [x] **Bước 6:** Chạy toàn bộ test, kể cả `slow`, `docker`, `e2e`. **Commit.** `feat(studio): numbers, files and timetable`
 
 ### Task 8: Lên tino2
 

@@ -71,7 +71,7 @@ export const OFFER: TrialOffer = {
 export function businessNumber(over: Partial<BusinessNumber> = {}): BusinessNumber {
   return {
     param: "self_approve_max", label: "Mức chiết khấu tự duyệt", type: "percent", description: null, unit: "%",
-    default: 5, value: 5, min: 0, max: 10, options: null, version: null, fallen_back: false,
+    default: 5, value: 5, min: 0, max: 10, options: null, version: null, fallen_back: false, held: false, planned: [],
     second_approval: true, per_org_unit: false, units: [], ...over,
   };
 }

@@ -78,9 +78,16 @@ export type BusinessNumber = {
   version: number | null;
   /** Có số tự đặt mà bản đang chạy không nhận. */
   fallen_back: boolean;
+  /** Có tự đặt ở chính chỗ này, đang dùng hoặc đã hẹn, nên bỏ được. */
+  held: boolean;
+  planned: PlannedNumber[];
   second_approval: boolean; per_org_unit: boolean;
-  units: { org_unit_id: string; name: string; value: Value; version: number }[];
+  /** Những đơn vị có thể khác mức chung, kể cả đơn vị chỉ theo cấp trên của nó. */
+  units: UnitNumber[];
 };
+/** Số sẽ dùng từ lúc đó, sớm nhất đứng trước. */
+export type PlannedNumber = { value: Value; effective_at: string };
+export type UnitNumber = { org_unit_id: string; name: string; value: Value; version: number | null; fallen_back: boolean; held: boolean; planned: PlannedNumber[] };
 export type NumberChange = { param: string; org_unit_id: string | null; value: Value | null };
 export type NumberVersion = {
   no: number; kind: "params" | "holidays"; status: "waiting" | "applied" | "rejected"; reason: string;
@@ -105,7 +112,7 @@ export type FilesOut = Asked & { files: FileFeed[] };
 
 export type ScheduleOut = Asked & {
   state: {
-    duties: { duty_id: string; name: string; role: string; next_at: string | null; waiting_for: "ai" | "person" | "input" | null }[];
+    duties: { duty_id: string; name: string; role: string; next_at: string | null; waiting_for: "ai" | "person" | "input" | null; units_differ: boolean }[];
     past: { duty_id: string; name: string; unit: string; planned_at: string; run_id: string | null; status: string | null; skipped_reason: string | null }[];
   } | null;
 };

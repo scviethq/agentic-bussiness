@@ -6,6 +6,7 @@ là bỏ: chỉ giữ các dòng đã đổi sang tên chuẩn, và câu báo l�
 import asyncio
 import hashlib
 import json
+import logging
 import uuid
 from dataclasses import asdict
 from datetime import datetime
@@ -23,6 +24,7 @@ SHOWN = 5
 EXPIRED = "Đường dẫn này đã hết hạn hoặc đã dùng rồi. Hãy lấy đường dẫn mới trong Studio"
 
 router = APIRouter(prefix="/api/uploads")
+log = logging.getLogger(__name__)
 _one_file = asyncio.Lock()  # đọc file tốn bộ nhớ nên lần lượt từng cái
 
 
@@ -140,6 +142,9 @@ async def check(link: Opened, request: Request, x_file_name: Annotated[str, Head
             return await asyncio.to_thread(_check, request.app.state.engine, link, unquote(x_file_name), data, mapping)
         except BadFile as e:
             raise HTTPException(422, str(e)) from None
+        except sa.exc.DBAPIError as e:  # câu lỗi của PostgreSQL có thể chép lại dòng đang ghi, nên chỉ ghi tên lỗi
+            log.error("không ghi được file nạp: %s", type(e.orig).__name__)
+            raise HTTPException(503, "Chưa ghi được dữ liệu của file. Hãy thử lại sau ít phút, vẫn lỗi thì báo người vận hành") from None
 
 
 def _check(engine: sa.Engine, link: Link, name: str, data: bytes, mapping: dict | None) -> dict:

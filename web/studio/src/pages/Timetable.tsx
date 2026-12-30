@@ -11,7 +11,12 @@ const ENDED: Record<string, string> = {
 
 function Next({ duty }: { duty: State["duties"][number] }) {
   if (duty.waiting_for) return <span className="muted">{WAITING[duty.waiting_for]}</span>;
-  return <>{duty.next_at ? when(duty.next_at) : "Giờ khai trong bản thiết kế không đọc được"}</>;
+  return (
+    <>
+      {duty.next_at ? when(duty.next_at) : "Giờ khai trong bản thiết kế không đọc được"}
+      {duty.units_differ && <><br /><span className="muted small">Có đơn vị đặt giờ riêng, xem ở Con số của doanh nghiệp</span></>}
+    </>
+  );
 }
 
 export function Timetable({ business }: { business: BusinessOut }) {

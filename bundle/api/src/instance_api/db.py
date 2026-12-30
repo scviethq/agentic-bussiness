@@ -8,7 +8,7 @@ _ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
 def make_engine(database_url: str) -> sa.Engine:
-    return sa.create_engine(database_url, pool_pre_ping=True)
+    return sa.create_engine(database_url, pool_pre_ping=True, hide_parameters=True)  # log không được có dữ liệu khách
 
 
 def run_migrations(database_url: str) -> None:

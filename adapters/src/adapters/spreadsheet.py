@@ -11,6 +11,7 @@ import re
 import unicodedata
 import zipfile
 from collections.abc import Iterator
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -20,6 +21,9 @@ from openpyxl import load_workbook
 
 MAX_BYTES, MAX_ROWS, MAX_COLUMNS = 5_000_000, 50_000, 200
 MAX_UNZIPPED, MAX_TEXTS = 100_000_000, 25_000_000  # phần chữ dùng chung nằm trọn trong bộ nhớ nên giới hạn chặt hơn
+MAX_STRINGS, MAX_CELLS = 250_000, 600_000  # mỗi chuỗi, mỗi ô tốn vài chục byte dù trong file chỉ là một chữ
+LAST_ROW = 1_048_576  # dòng cuối của Excel; file ghi số dòng lớn hơn là file hỏng
+MAX_NUMBER = 10**15  # Excel chỉ giữ đúng 15 chữ số
 HEADER_WITHIN = 20
 MAX_ERRORS = 50
 LOCAL = timezone(timedelta(hours=7))
@@ -99,9 +103,10 @@ def _xlsx_lines(data: bytes) -> tuple[str, Iterator[tuple[int, list[Any]]]]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             sizes = {i.filename: i.file_size for i in z.infolist()}
-        if sum(sizes.values()) > MAX_UNZIPPED or sizes.get("xl/sharedStrings.xml", 0) > MAX_TEXTS:
-            raise BadFile("Nội dung file quá lớn. Hãy xóa bớt các sheet không cần rồi nạp lại")
-        values, formulas = (load_workbook(io.BytesIO(data), read_only=True, data_only=x) for x in (True, False))
+            texts = [n for n in sizes if n.lower().endswith("sharedstrings.xml")]
+            if sum(sizes.values()) > MAX_UNZIPPED or any(sizes[n] > MAX_TEXTS or _strings(z, n) > MAX_STRINGS for n in texts):
+                raise BadFile("Nội dung file quá lớn. Hãy xóa bớt các sheet không cần rồi nạp lại")
+        values = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         sheet = next((s.title for s in values.worksheets if s.sheet_state == "visible" and _has_rows(s)), None)
     except BadFile:
         raise
@@ -109,7 +114,21 @@ def _xlsx_lines(data: bytes) -> tuple[str, Iterator[tuple[int, list[Any]]]]:
         raise BadFile("File .xlsx không đọc được, có thể bị hỏng") from None
     if sheet is None:
         raise BadFile("File không có dòng tiêu đề")
-    return sheet, _cells(values[sheet], formulas[sheet])
+    # Đọc lại chính sheet đó dưới dạng công thức, dùng chung bảng chữ: mở file lần hai thì tốn gấp đôi bộ nhớ.
+    formulas, raw = copy(values), copy(values[sheet])
+    formulas._data_only, raw.parent = False, formulas
+    return sheet, _cells(values[sheet], raw)
+
+
+def _strings(z: zipfile.ZipFile, name: str) -> int:
+    count, tail = 0, b""
+    with z.open(name) as f:
+        while part := f.read(1 << 20):
+            text = tail + part
+            whole = text.rfind(b"<") if len(part) == 1 << 20 else len(text)
+            count += len(re.findall(rb"<(?:\w+:)?si[\s/>]", text[:whole]))
+            tail = text[whole:][-100:]
+    return count
 
 
 def _has_rows(sheet) -> bool:
@@ -119,8 +138,14 @@ def _has_rows(sheet) -> bool:
 
 def _cells(values, formulas) -> Iterator[tuple[int, list[Any]]]:
     values.reset_dimensions(), formulas.reset_dimensions()
+    last = None
     try:
         for n, (row, raw) in enumerate(zip(values.iter_rows(max_col=MAX_COLUMNS), formulas.iter_rows(max_col=MAX_COLUMNS)), 1):
+            if n > LAST_ROW:
+                raise BadFile("File có quá nhiều dòng. Hãy xóa các dòng trống ở cuối rồi nạp lại")
+            if row is last:
+                continue  # khoảng trống giữa hai dòng có dữ liệu: openpyxl trả lại đúng một dòng trống, có khi cả triệu lần
+            last = row
             yield n, [_cell(c, f) for c, f in zip(row, raw)]
     except BadFile:
         raise
@@ -137,21 +162,30 @@ def _cell(cell, raw) -> Any:
     if isinstance(v, str):
         return v.strip() or None
     # Ô số hiện "00123" nhờ định dạng 00000: người nhìn thấy số 0 ở đầu, nên giữ như họ thấy.
-    if isinstance(v, int) and not isinstance(v, bool) and re.fullmatch("0{2,}", cell.number_format or ""):
-        return _Padded(v, str(v).zfill(len(cell.number_format)))
+    if isinstance(v, int) and not isinstance(v, bool):
+        style = re.sub(r"_.$", "", (cell.number_format or "").split(";")[0])
+        if re.fullmatch("0{2,}", style) and v >= 0:
+            return _Padded(v, str(v).zfill(len(style)))
+        if re.search(r'"|\\|00|0-0', style.split(".")[0]):
+            return _Padded(v, None)
     return v
 
 
 class _Padded(int):
-    def __new__(cls, value: int, shown: str):
+    """Số nguyên hiện khác giá trị của nó. `shown` trống là không chắc người xem thấy gì."""
+
+    def __new__(cls, value: int, shown: str | None):
         made = super().__new__(cls, value)
         made.shown = shown
         return made
 
 
 def _table(sheet: str | None, lines: Iterator[tuple[int, list[Any]]]) -> Table:
-    top, rows = [], []
+    top, rows, count = [], [], 0
     for n, cells in lines:
+        count += sum(c is not None for c in cells)
+        if count > MAX_CELLS:
+            raise BadFile("File có quá nhiều ô. Hãy chỉ giữ các cột cần dùng rồi nạp lại")
         if n <= HEADER_WITHIN:
             top.append((n, cells))
         elif any(c is not None for c in cells):
@@ -171,7 +205,7 @@ def _table(sheet: str | None, lines: Iterator[tuple[int, list[Any]]]) -> Table:
     names: list[str] = []
     for i in range(width):
         cell = header[1][i] if i < len(header[1]) else None
-        name = " ".join(str(cell).split()) if cell is not None and not isinstance(cell, _Mark) else ""
+        name = " ".join(CONTROL.sub("", str(cell)).split()) if cell is not None and not isinstance(cell, _Mark) else ""
         if not name and all(i >= len(c) or c[i] is None for _, c in rows):
             name = None
         names.append(name if name is None else _unique(name or f"Cột {_letter(i)}", names))
@@ -254,14 +288,21 @@ def _value(v: Any, spec: dict, sep: str | None) -> Any:
 
 def _text(v: Any, kind: str, sep: str | None) -> str:
     if isinstance(v, _Padded):
+        if v.shown is None:
+            raise ValueError("số trong ô khác với chữ đang hiện, hãy đổi cột này sang dạng Text")
         return v.shown
     if isinstance(v, str):
+        if CONTROL.search(v):
+            raise ValueError("có ký tự không đọc được, hãy gõ lại ô này")
         return v
     if isinstance(v, bool) or isinstance(v, float) and not v.is_integer():
         raise ValueError("phải là chữ hoặc số nguyên")
     if isinstance(v, (int, float)):
         return str(int(v))
     raise ValueError("phải là chữ, đang là ngày giờ")
+
+
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def _yes(v: Any, kind: str, sep: str | None) -> bool:
@@ -288,6 +329,15 @@ def _separator(cells: Iterator[Any]) -> str | None:
 
 def _number(v: Any, kind: str, sep: str | None) -> int | float:
     what = "số tiền" if kind == "money" else "con số"
+    if isinstance(v, (int, float)) and not abs(v) < MAX_NUMBER or isinstance(v, str) and len(v) > 40:
+        raise ValueError(f"{what} quá lớn")
+    got = _read_number(v, kind, sep, what)
+    if abs(got) >= MAX_NUMBER:
+        raise ValueError(f"{what} quá lớn")
+    return got
+
+
+def _read_number(v: Any, kind: str, sep: str | None, what: str) -> int | float:
     if isinstance(v, bool) or not isinstance(v, (int, float, str)):
         raise ValueError(f"không phải {what}")
     if not isinstance(v, str):

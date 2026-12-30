@@ -341,7 +341,7 @@ Quy tắc của bản cấu hình:
 - Doanh nghiệp đã tự đặt số nào thì số đó thắng mặc định của bản phát hành, kể cả khi bản mới đổi mặc định. Muốn theo mặc định thì bấm thôi tự đặt.
 - Quay về bản phát hành cũ thì không bị chặn. Số nào không hợp với bản cũ sẽ dùng mặc định của bản đó.
 - Hồ sơ đang dở giữ con số lúc nó bắt đầu. Riêng tham số `apply: immediately` được đọc lại trước mỗi bước.
-- Ngày nghỉ đổi là áp dụng ngay, không cần người thứ hai.
+- Ngày nghỉ đổi là áp dụng ngay cho hồ sơ mới, không cần người thứ hai.
 - Trước lát 2a, Workspace chưa có đăng nhập, nên đổi số làm trên Studio và người thứ hai là một tài khoản Studio khác có quyền vận hành doanh nghiệp đó. Số vẫn nằm ở bản chạy; Studio đọc và đổi bằng lệnh đã ký. Lát 2a chuyển phần này sang người của doanh nghiệp, dữ liệu giữ nguyên.
 - Agent không có quyền đặt luật. Agent chỉ được soạn đề xuất đổi tham số.
 - Tham số có `per_org_unit: true` đặt được giá trị riêng cho từng pháp nhân, chi nhánh.

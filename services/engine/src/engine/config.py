@@ -9,12 +9,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 import sqlalchemy as sa
 from core import params as numbers
 from core.compiler import Program
 from core.params import Setting, Values
+from core.rules import ancestors
 
 from . import trace
 from .errors import NotAllowed
@@ -37,11 +39,22 @@ class Change:
 
 
 @dataclass(frozen=True)
+class Later:
+    """Số sẽ dùng ở chỗ này từ lúc đó."""
+
+    value: Any
+    effective_at: datetime
+
+
+@dataclass(frozen=True)
 class UnitNumber:
     org_unit_id: str
     name: str
-    value: Any
-    version: int
+    value: Any  # số đơn vị này đang dùng, kể cả khi theo đơn vị cấp trên
+    version: int | None
+    fallen_back: bool
+    held: bool  # chính đơn vị này có đặt riêng, đang dùng hoặc đã hẹn
+    planned: list[Later]
 
 
 @dataclass(frozen=True)
@@ -54,6 +67,8 @@ class Number:
     value: Any  # mức chung đang dùng
     version: int | None  # trống là đang theo mặc định
     fallen_back: bool  # có số tự đặt mà bản phát hành này không nhận
+    held: bool  # có mức chung tự đặt, đang dùng, đã hẹn, hay bản phát hành này không nhận
+    planned: list[Later]
     unit: str | None = None
     min: float | None = None
     max: float | None = None
@@ -61,7 +76,7 @@ class Number:
     description: str | None = None
     second_approval: bool = False
     per_org_unit: bool = False
-    units: list[UnitNumber] = field(default_factory=list)
+    units: list[UnitNumber] = field(default_factory=list)  # chỉ những đơn vị có thể khác mức chung
 
 
 @dataclass(frozen=True)
@@ -106,6 +121,11 @@ def at_moment(c: sa.Connection, doc: dict, now: datetime, org_unit_id: str | Non
     settings = _settings(c)
     changed = max((s.effective_at for s in settings if s.param in watched and s.effective_at <= now), default=None)
     return numbers.effective(doc, settings, started_at=now, now=now, org_unit_id=org_unit_id).params, changed
+
+
+def set_by_units(c: sa.Connection, now: datetime) -> set[str]:
+    """Các tham số đang có đơn vị đặt riêng."""
+    return {s.param for s in numbers.live(_settings(c), now) if s.org_unit_id and s.value is not None and s.effective_at <= now}
 
 
 def versions_used(program: Program, found: Values, node: Any) -> list[int]:
@@ -176,7 +196,7 @@ def propose(engine: sa.Engine, changes: list[Change], *, by: str, others: bool, 
 
 
 def set_holidays(engine: sa.Engine, days: Mapping[str, str], *, by: str, reason: str, base: int, request_id: str | None = None) -> int:
-    """Thay cả danh sách ngày nghỉ. Không cần người thứ hai: ngày nghỉ chỉ làm hạn dài ra."""
+    """Thay cả danh sách ngày nghỉ. Không cần người thứ hai: ngày nghỉ chỉ dời hạn, không nới quyền của ai."""
     rows = []
     for day, name in days.items():
         try:
@@ -268,17 +288,25 @@ def state(engine: sa.Engine) -> State:
                                  "FROM config.version ORDER BY status = 'waiting' DESC, no DESC LIMIT :n"), {"n": SHOWN}).mappings().all()
         changed, off = _changes(c, [r["no"] for r in rows]), _holidays(c)
 
-    def at(unit: str | None) -> Values:
-        return numbers.effective(doc, settings, started_at=now, now=now, org_unit_id=unit)
+    alive = numbers.live(settings, now)
+    held, moments = {(s.param, s.org_unit_id) for s in alive if s.value is not None}, sorted({s.effective_at for s in alive if s.effective_at > now})
 
-    shared, by_unit = at(None), {u: at(u) for u in {s.org_unit_id for s in settings} if u in doc["org_units"]}
-    own = {(s.param, s.org_unit_id): s.version for s in settings if s.effective_at <= now}  # đặt sau đè đặt trước cùng chỗ
+    def over_time(unit: str | None) -> list[tuple[datetime, Values]]:
+        return [(m, numbers.effective(doc, settings, started_at=m, now=m, org_unit_id=unit)) for m in (now, *moments)]
+
+    def planned(steps: list[tuple[datetime, Values]], pid: str) -> list[Later]:
+        return [Later(v.params[pid], m) for (_, before), (m, v) in pairwise(steps) if v.params[pid] != before.params[pid]]
+
+    units = doc["org_units"]
+    chains = {u: tuple(ancestors(units, u)) for u in units}
+    shared, by_unit = over_time(None), {u: over_time(u) for u, chain in chains.items() if any((pid, x) in held for pid in doc.get("params", {}) for x in chain)}
     shown = []
     for pid, p in doc.get("params", {}).items():
-        units = [UnitNumber(u, doc["org_units"][u]["name"], v.params[pid], v.versions[pid]) for u, v in sorted(by_unit.items())
-                 if pid in v.versions and (pid, u) in own and v.versions[pid] != shared.versions.get(pid)]
-        shown.append(Number(pid, p["label"], p["type"], p["apply"], p["default"], shared.params[pid], shared.versions.get(pid), pid in shared.fallen_back,
-                            units=units, **{k: p[k] for k in ("unit", "min", "max", "options", "description", "second_approval", "per_org_unit") if k in p}))
+        own = [UnitNumber(u, units[u]["name"], steps[0][1].params[pid], steps[0][1].versions.get(pid), pid in steps[0][1].fallen_back, (pid, u) in held, planned(steps, pid))
+               for u, steps in sorted(by_unit.items()) if any((pid, x) in held for x in chains[u])]
+        v = shared[0][1]
+        shown.append(Number(pid, p["label"], p["type"], p["apply"], p["default"], v.params[pid], v.versions.get(pid), pid in v.fallen_back, (pid, None) in held,
+                            planned(shared, pid), units=own, **{k: p[k] for k in ("unit", "min", "max", "options", "description", "second_approval", "per_org_unit") if k in p}))
     return State(base, shown, [Version(**r, changes=changed.get(r["no"], [])) for r in rows], off,
                  {u: x["name"] for u, x in doc["org_units"].items()})
 

@@ -12,6 +12,12 @@ from adapters.spreadsheet import SpreadsheetAdapter
 from .releases import NoRelease, current
 
 
+def drop_abandoned(engine: sa.Engine) -> None:
+    """Bỏ các lần đọc thử file mà người nạp không bấm nhận."""
+    with engine.begin() as c:
+        c.execute(sa.text("DELETE FROM mirror.load WHERE status = 'checked' AND checked_at < now() - interval '1 hour'"))
+
+
 class Sources(Mapping[str, Adapter]):
     """Hỏi bản phát hành mới nhất mỗi lần, nên đổi một hệ thống sang Excel là có hiệu lực ngay."""
 

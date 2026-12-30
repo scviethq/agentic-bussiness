@@ -18,6 +18,7 @@ from .activities import Activities, AgentRunner
 from .clock import Clock
 from .desk import TASK_QUEUE, Desk
 from .gateway import Gateway
+from .sources import drop_abandoned
 from .workflow import BusinessRun
 
 ACTIVITIES = 10  # số bước chạm ra ngoài làm cùng lúc
@@ -28,7 +29,7 @@ log = logging.getLogger(__name__)
 
 def open_database(url: str) -> sa.Engine:
     """Mỗi lệnh ghi giữ một kết nối cho khóa và một để ghi, nên phải đủ hai kết nối cho mỗi bước đang chạy."""
-    return sa.create_engine(url, pool_size=2 * ACTIVITIES, max_overflow=5, pool_pre_ping=True)
+    return sa.create_engine(url, pool_size=2 * ACTIVITIES, max_overflow=5, pool_pre_ping=True, hide_parameters=True)  # log không được có dữ liệu khách
 
 
 def make_worker(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapter], agent_runner: AgentRunner | None = None,
@@ -56,6 +57,7 @@ async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
                 await desk.sweep()
                 if turn % WATCH_EVERY == 0:
                     await desk.watch()
+                    await asyncio.to_thread(drop_abandoned, engine)
             except Exception:
                 log.exception("quét hồ sơ lỡ bị lỗi, lần sau làm lại")
             await asyncio.sleep(SWEEP_EVERY)

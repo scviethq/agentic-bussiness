@@ -150,9 +150,35 @@ def test_applied_version_cannot_be_changed(world, put):
 def test_units_have_their_own_number(world, put):
     config.decide(world.engine, put([Change("head_approve_max", "ou_trade", 12)]), by=BINH, approve=True, note="")
     p = number(world, "head_approve_max")
-    assert p.value == 15 and [(u.org_unit_id, u.value) for u in p.units] == [("ou_trade", 12)]
+    assert p.value == 15 and [(u.org_unit_id, u.value) for u in p.units if u.held] == [("ou_trade", 12)]
     config.decide(world.engine, put([Change("head_approve_max", "ou_trade", None)]), by=BINH, approve=True, note="")
     assert number(world, "head_approve_max").units == []
+
+
+def test_a_unit_shows_the_number_it_really_uses(world, put):
+    """Phòng Kinh doanh không đặt riêng nên theo Công ty Thương mại, không theo mức chung."""
+    config.decide(world.engine, put([Change("head_approve_max", "ou_trade", 12)]), by=BINH, approve=True, note="")
+    units = {u.org_unit_id: (u.value, u.held) for u in number(world, "head_approve_max").units}
+    assert (units["ou_trade"], units["ou_trade_sales"]) == ((12, True), (12, False)) and "ou_mfg" not in units
+
+
+def test_scheduled_numbers_are_shown_in_order(world, put):
+    """Tết đặt 8 rồi về 5: màn hình phải thấy cả hai để gửi được lần thứ hai."""
+    tet, after = datetime(2099, 2, 1, tzinfo=UTC), datetime(2099, 2, 10, tzinfo=UTC)
+    for value, moment in ((8, tet), (5, after)):
+        config.decide(world.engine, put([Change("self_approve_max", None, value)], effective_at=moment), by=BINH, approve=True, note="")
+    p = number(world)
+    assert (p.value, p.held) == (5, True) and [(x.value, x.effective_at) for x in p.planned] == [(8, tet), (5, after)]
+    config.decide(world.engine, put([Change("self_approve_max", None, 5)], effective_at=tet), by=BINH, approve=True, note="")
+    assert number(world).planned == []  # đặt lại đúng lúc hẹn là bỏ hẹn
+
+
+def test_a_number_the_release_rejects_can_still_be_cleared(world, publish, minh_phat, patched, put):
+    config.decide(world.engine, put([Change("self_approve_max", None, 8)]), by=BINH, approve=True, note="")
+    publish(patched(minh_phat, [[["params", "self_approve_max", "max"], 6]]))
+    assert (number(world).fallen_back, number(world).held) == (True, True)
+    config.decide(world.engine, put([Change("self_approve_max", None, None)]), by=BINH, approve=True, note="")
+    assert (number(world).fallen_back, number(world).held) == (False, False)
 
 
 def test_holidays_are_one_list(world):

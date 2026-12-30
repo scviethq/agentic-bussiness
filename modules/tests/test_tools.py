@@ -61,6 +61,14 @@ def test_unknown_debt_is_not_zero(ask):
     assert ask("accounting.customer_debt", customer_id="KH-9") == {"amount": None, "credit_limit": None}
 
 
+def test_two_credit_limits_for_one_customer_are_no_answer():
+    """Không đoán hạn mức nào đúng: thiếu số thì quy tắc nợ chặn và có người xem lại."""
+    rows = lambda *limits: lambda entity, **where: [{"amount": 10, "credit_limit": x} for x in limits]
+    debt = TOOLS["accounting.customer_debt"]
+    assert debt(rows(100, 100, None), {"customer_id": "KH-1"}) == {"amount": 30, "credit_limit": 100}
+    assert debt(rows(100, 5), {"customer_id": "KH-1"}) == {"amount": 20, "credit_limit": None}
+
+
 def test_reserve_says_no_without_writing_when_stock_is_short(ask):
     order = {"order_id": "DH-1", "customer_id": "KH-1", "order_value": 1, "product_id": "SP-1"}
     assert ask("inventory.reserve", **order, quantity=6) == {"reserved": False}

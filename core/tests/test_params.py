@@ -107,6 +107,13 @@ def test_numbers_already_replaced_do_not_matter(minh_phat):
     assert problems(minh_phat, [put("self_approve_max", 40, FEB(1), 1), put("self_approve_max", 6, FEB(2), 2)], FEB(3)) == []
 
 
+@pytest.mark.parametrize("instead", [6, None])
+def test_a_scheduled_number_that_was_replaced_does_not_matter(minh_phat, instead):
+    """Hẹn 40 từ mùng 5, rồi đặt lại đúng lúc đó: số 40 sẽ không bao giờ được dùng."""
+    assert problems(minh_phat, [put("self_approve_max", 40, FEB(5), 1), put("self_approve_max", instead, FEB(5), 2)], FEB(1)) == []
+    assert problems(minh_phat, [put("self_approve_max", 40, FEB(5), 1), put("self_approve_max", 6, FEB(4), 2)], FEB(1))  # khác lúc thì vẫn dùng tới
+
+
 def test_what_the_new_release_dropped_does_not_matter(minh_phat):
     gone = [put("khong_con", 1, FEB(1), 1), put("head_approve_max", 12, FEB(1), 2, "ou_da_bo")]
     assert problems(minh_phat, gone, FEB(2)) == []

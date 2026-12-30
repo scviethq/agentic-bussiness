@@ -57,7 +57,7 @@
 
   <section id="review" hidden>
     <h2>Kiểm lại trước khi nhận</h2>
-    <div class="scroll"><table><thead><tr><th></th><th class="num">File này</th><th class="num">Đang dùng</th></tr></thead><tbody id="totals"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th></th><th class="num">File này</th><th class="num">Đang dùng</th><th class="num">Chênh</th></tr></thead><tbody id="totals"></tbody></table></div>
     <h2>Mấy dòng đầu</h2>
     <div class="scroll"><table><thead><tr id="sample-head"></tr></thead><tbody id="sample"></tbody></table></div>
     <p style="margin-top:1.25rem"><button id="accept" type="button"></button></p>
@@ -75,6 +75,10 @@ const say = (text, kind = "") => { $("said").textContent = text; $("said").class
 const show = (id, on) => { $(id).hidden = !on; };
 const cell = (text, className = "") => { const td = document.createElement("td"); td.textContent = text; td.className = className; return td; };
 const row = cells => { const tr = document.createElement("tr"); tr.append(...cells); return tr; };
+
+const change = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4, signDisplay: "exceptZero" });
+const compare = (what, now, before) => row([cell(what), cell(number.format(now), "num"),
+  cell(before === null ? "chưa có" : number.format(before), "num"), cell(before === null ? "" : change.format(now - before), "num")]);
 
 async function call(path, options = {}) {
   let r;
@@ -122,8 +126,8 @@ function draw(got) {
   $("error-rows").replaceChildren(...got.errors.map(e => row([cell(number.format(e.line), "num"), cell(e.column), cell(e.reason)])));
   show("review", got.load_id !== null);
   $("totals").replaceChildren(
-    row([cell("Số dòng"), cell(number.format(got.rows), "num"), cell(got.previous ? number.format(got.previous.rows) : "chưa có", "num")]),
-    ...got.totals.map(t => row([cell("Tổng " + t.label.toLowerCase()), cell(number.format(t.value), "num"), cell(t.before === null ? "chưa có" : number.format(t.before), "num")])));
+    compare("Số dòng", got.rows, got.previous ? got.previous.rows : null),
+    ...got.totals.map(t => compare("Tổng " + t.label.toLowerCase(), t.value, t.before)));
   const used = place.fields.filter(f => f.name in got.mapping), figures = ["money", "number"];
   $("sample-head").replaceChildren(...used.map(f => { const th = document.createElement("th"); th.textContent = f.label; if (figures.includes(f.type)) th.className = "num"; return th; }));
   $("sample").replaceChildren(...got.sample.map(r => row(used.map(f => {

@@ -13,6 +13,8 @@ at = lambda s: datetime.fromisoformat(s).replace(tzinfo=LOCAL)
 WED = "2026-12-30T"
 DUTY = ["roles", "role_chief_accountant", "duties", "duty_debt_file", "start", "schedule"]
 
+ANY_TIME = {"label": "Giờ gửi báo cáo", "type": "time", "default": "08:00", "apply": "immediately"}
+
 
 class Desk:
     """Chỉ ghi lại hồ sơ nào được gọi chạy; CSDL thì thật."""
@@ -104,7 +106,7 @@ async def test_down_for_days(clock, world):
 @pytest.fixture
 def by_parameter(world, minh_phat, patched, old_release):
     """Giờ nhắc nạp file lấy từ con số doanh nghiệp tự đặt."""
-    world.publish(patched(minh_phat, [[DUTY, {"time": "$params.late_report_time"}]]))
+    world.publish(patched(minh_phat, [[DUTY, {"time": "$params.late_report_time"}], [["params", "late_report_time"], ANY_TIME]]))
     received(world, 2, "2026-12-02T00:00")
 
     def move(to, when):
@@ -127,11 +129,49 @@ async def test_moving_the_time_does_not_run_twice(clock, world, by_parameter):
     assert [s["planned_at"] for s in slots(world)] == [at(WED + "08:00"), at("2026-12-31T09:00")]
 
 
-async def test_moving_to_a_time_already_past_waits_for_tomorrow(clock, world, by_parameter):
+async def test_moving_to_a_time_already_past_still_runs_that_day(clock, world, by_parameter):
+    """Lịch 8:00, lúc 7:20 đổi thành 7:00: hôm nay chưa chạy nên chạy luôn, đúng một lần."""
     await ticks(clock, WED + "06:50")
     by_parameter("07:00", WED + "07:20")
-    await ticks(clock, WED + "07:20:30", WED + "09:30", "2026-12-31T07:00")
-    assert [s["planned_at"] for s in slots(world)] == [at("2026-12-31T07:00")]
+    await ticks(clock, WED + "07:20:30", WED + "07:21", WED + "08:00", WED + "09:30", "2026-12-31T07:00")
+    assert [(s["planned_at"], bool(s["run_id"])) for s in slots(world)] == [(at(WED + "07:00"), True), (at("2026-12-31T07:00"), True)]
+
+
+async def test_moving_to_a_time_long_past_is_written_down(clock, world, by_parameter):
+    """Quá 1 giờ thì không chạy, nhưng phải thấy lý do. Dời tiếp sang giờ chưa tới thì hôm nay vẫn chạy."""
+    by_parameter("15:00", "2026-12-29T00:00")
+    await ticks(clock, WED + "06:50")
+    by_parameter("07:00", WED + "10:00")
+    await ticks(clock, WED + "10:00:30")
+    [slot] = slots(world)
+    assert slot["run_id"] is None and "đổi" in slot["skipped_reason"]
+    by_parameter("16:00", WED + "10:10")
+    await ticks(clock, WED + "10:10:30", WED + "16:00")
+    [slot] = slots(world)
+    assert (slot["planned_at"], slot["skipped_reason"]) == (at(WED + "16:00"), None) and slot["run_id"]
+
+
+async def test_moving_after_the_day_already_ran_does_nothing(clock, world, by_parameter):
+    await ticks(clock, WED + "07:59", WED + "08:00")
+    by_parameter("07:50", WED + "08:20")
+    await ticks(clock, WED + "08:20:30", WED + "09:00")
+    assert [s["planned_at"] for s in slots(world)] == [at(WED + "08:00")] and len(world.sql("SELECT 1 FROM runtime.workflow_run")) == 1
+
+
+async def test_a_change_between_the_time_and_the_tick_does_not_lose_it(clock, world, minh_phat, patched, by_parameter):
+    """8:00 đã tới, 8:00:10 có người đặt lại giờ, 8:00:30 mới quét."""
+    await ticks(clock, WED + "07:59:50")
+    by_parameter("08:00", WED + "08:00:10")
+    await ticks(clock, WED + "08:00:30")
+    assert [bool(s["run_id"]) for s in slots(world)] == [True]
+
+
+async def test_new_release_that_moves_the_time_still_runs_that_day(clock, world, minh_phat, patched):
+    await ticks(clock, WED + "07:00")
+    world.publish(patched(minh_phat, [[[*DUTY, "time"], "07:05"]]))
+    received(world, 2, WED + "07:20")
+    await ticks(clock, WED + "07:20:30", WED + "07:30")
+    assert [(s["planned_at"], bool(s["run_id"])) for s in slots(world)] == [(at(WED + "07:05"), True)]
 
 
 async def test_new_release_does_not_run_past_slots(clock, world, minh_phat, patched):
@@ -224,6 +264,14 @@ async def test_what_studio_shows(clock, world):
     [past] = seen.past
     assert (past.name, past.unit, past.planned_at, past.status, past.skipped_reason) == (
         "Nhắc nạp file công nợ", "Công ty Thương mại", at(WED + "07:30"), "starting", None)
+
+
+async def test_studio_is_told_when_a_unit_has_its_own_time(world, by_parameter, clock, minh_phat, patched):
+    find = lambda: next(p for p in state(world.engine, datetime.now(LOCAL)).duties if p.duty_id == "duty_debt_file")
+    assert find().units_differ is False
+    world.publish(patched(minh_phat, [[DUTY, {"time": "$params.late_report_time"}], [["params", "late_report_time"], {**ANY_TIME, "per_org_unit": True}]]))
+    config.propose(world.engine, [Change("late_report_time", "ou_mfg", "09:00")], by="lan@example.vn", others=True, reason="x", base=config.state(world.engine).base)
+    assert find().units_differ is True
 
 
 async def test_runs_to_the_end(office, world, old_release):

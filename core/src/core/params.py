@@ -84,13 +84,20 @@ def effective(doc: dict, settings: Iterable[Setting], *, started_at: datetime, n
         bad |= more
 
 
+def live(settings: Iterable[Setting], at: datetime) -> list[Setting]:
+    """Các lần đặt còn tác dụng từ `at` trở đi: ở mỗi chỗ là số đang dùng, và các số đã hẹn mà chưa ai đặt lại đúng lúc đó."""
+    kept: dict[tuple, Setting] = {}
+    for s in sorted(settings, key=lambda s: (s.effective_at, s.version)):
+        kept[s.param, s.org_unit_id, s.effective_at if s.effective_at > at else None] = s
+    return list(kept.values())
+
+
 def problems(doc: dict, settings: Iterable[Setting], at: datetime) -> list[str]:
     """Vì sao bộ số này không dùng được với bản thiết kế này, xét từ `at` trở đi. Số đã bị thay thì không xét."""
     declared, settings = doc.get("params", {}), list(settings)
-    live = [s for s in settings if s.param in declared and s.value is not None and (s.org_unit_id is None or s.org_unit_id in doc["org_units"])
-            and (s.effective_at > at or s is _latest(settings, s.param, s.org_unit_id, at))]
+    asked = [s for s in live(settings, at) if s.param in declared and s.value is not None and (s.org_unit_id is None or s.org_unit_id in doc["org_units"])]
     out = []
-    for s in live:
+    for s in asked:
         p = declared[s.param]
         if s.org_unit_id and not p.get("per_org_unit"):
             out.append(f"{p['label']}: tham số này không đặt riêng cho từng đơn vị được")
@@ -98,12 +105,12 @@ def problems(doc: dict, settings: Iterable[Setting], at: datetime) -> list[str]:
             out.append(f"{p['label']}: {say(p, s.value)} {_expected(p, why)}")
         elif _no_hours(doc, p, s.value):
             out.append(f"{p['label']}: {s.value} tính theo giờ làm việc mà doanh nghiệp chưa khai giờ làm việc")
-    return list(dict.fromkeys(out)) or _contradictions(doc, live, settings, at)
+    return list(dict.fromkeys(out)) or _contradictions(doc, asked, settings, at)
 
 
-def _contradictions(doc: dict, live: list[Setting], settings: list[Setting], at: datetime) -> list[str]:
+def _contradictions(doc: dict, asked: list[Setting], settings: list[Setting], at: datetime) -> list[str]:
     out, units, seen = [], doc["org_units"], set()
-    for moment in sorted({at, *(s.effective_at for s in live if s.effective_at > at)}):
+    for moment in sorted({at, *(s.effective_at for s in asked if s.effective_at > at)}):
         for cid, c in doc.get("param_checks", {}).items():
             where = [u for u in units if not holds(c, _values(doc, settings, moment, u))]
             if where and cid not in seen:

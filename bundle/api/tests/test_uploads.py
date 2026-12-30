@@ -7,6 +7,8 @@ from urllib.parse import quote
 import pytest
 import sqlalchemy as sa
 
+from instance_api.db import make_engine
+
 from .test_commands import command  # noqa: F401
 
 PLACE = {"system_id": "sys_5", "entity": "receivable"}
@@ -157,6 +159,26 @@ def test_file_contents_never_reach_the_log(link, send, accept, engine, caplog):
     with engine.connect() as c:
         kept = c.execute(sa.text("SELECT string_agg(data::text, ' ') FROM audit.entry WHERE action = 'file.loaded'")).scalar_one()
     assert "DL-1" not in kept
+
+
+def test_a_database_error_does_not_print_the_rows(link, send, engine, caplog):
+    """Hết chỗ hay mất kết nối giữa lúc ghi: người nạp thấy câu dễ hiểu, log không có dòng nào của file."""
+    token = link()
+    with engine.begin() as c:
+        c.execute(sa.text("ALTER TABLE mirror.row ADD CONSTRAINT hong CHECK (data->>'customer_id' <> 'DL-1')"))
+    try:
+        r = send(token, mapping=MAPPING)
+    finally:
+        with engine.begin() as c:
+            c.execute(sa.text("ALTER TABLE mirror.row DROP CONSTRAINT hong"))
+    assert r.status_code == 503 and "DL-1" not in r.text
+    assert "DL-1" not in caplog.text and "90000000" not in caplog.text
+
+
+def test_errors_hide_what_was_being_written(database_url):
+    with pytest.raises(sa.exc.DBAPIError) as e, make_engine(database_url).begin() as c:
+        c.execute(sa.text("SELECT CAST(:x AS integer)"), {"x": "BIMAT"})
+    assert "[SQL parameters hidden" in str(e.value)
 
 
 def test_link_command_needs_a_spreadsheet_system(link):

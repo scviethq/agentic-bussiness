@@ -6,7 +6,7 @@ from datetime import date, datetime
 import pytest
 from openpyxl import Workbook
 
-from adapters.spreadsheet import BadFile, convert, guess, read_file
+from adapters.spreadsheet import BadFile, Table, convert, guess, read_file
 
 FIELDS = {"customer_id": {"type": "string", "label": "Mã khách", "required": True}, "amount": {"type": "money", "label": "Số tiền còn nợ", "required": True},
           "due_date": {"type": "date", "label": "Hạn thanh toán"}, "credit_limit": {"type": "money", "label": "Hạn mức nợ"}}
@@ -57,6 +57,28 @@ def test_one_group_is_clear_when_the_column_shows_the_style():
 def test_customer_code_keeps_its_zeros():
     got = load(["00123", 1, 1], [123, 1, 1], [456, 1, 1], ["KH 7 ", 1, 1], formats={"A3": "00000"})
     assert [r["customer_id"] for r in got.rows] == ["00123", "00123", "456", "KH 7"]
+
+
+@pytest.mark.parametrize("shown_as, want", [("00000;-00000", "00123"), ("00000_)", "00123"), ('"KH"00000', None), ("0000-0000", None), ("#,##0", "123"), ("0", "123")])
+def test_customer_code_shown_another_way(shown_as, want):
+    """Ô chứa 123 nhưng người xem thấy chữ khác: đọc đúng như thấy, hoặc báo dòng đó."""
+    got = load([123, 1, 1], formats={"A2": shown_as})
+    assert [r["customer_id"] for r in got.rows] == ([want] if want else [])
+    assert want or "Text" in got.errors[0].reason
+
+
+@pytest.mark.parametrize("value", ["9" * 5000, "9" * 16, 1e300, float("inf")])
+def test_absurd_number_is_an_error_not_a_crash(value):
+    fields = {"amount": {"type": "money"}}
+    table = Table(None, ["Nợ"], [(2, [value])])
+    [error] = convert(table, {"amount": "Nợ"}, fields).errors
+    assert "số tiền" in error.reason
+
+
+def test_control_characters_are_refused():
+    got = convert(read_file("a.csv", "Mã khách,Số tiền còn nợ,Hạn mức nợ\nK\x001BIMAT,1,1\n".encode()), MAP, FIELDS)
+    assert "ký tự" in got.errors[0].reason and "BIMAT" not in got.errors[0].reason
+    assert read_file("a.csv", "Mã\x00 khách,Nợ\n1,1\n".encode()).columns == ["Mã khách", "Nợ"]
 
 
 def test_formula_cell_uses_its_saved_value():
@@ -135,7 +157,24 @@ def bomb():
     return out.getvalue()
 
 
+def many_strings():
+    """File nhỏ nhưng có hơn một triệu chuỗi, mỗi chuỗi tốn vài chục byte bộ nhớ."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/sharedStrings.xml", b"<sst>" + b"<si><t>a</t></si>" * 1_200_000 + b"</sst>")
+    return out.getvalue()
+
+
+def far_row():
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(xlsx(HEAD, ["a", 1, 1], ["b", 1, 1]))) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in old.infolist():
+            z.writestr(i, old.read(i).replace(b'<row r="3"', b'<row r="99999999999"'))
+    return out.getvalue()
+
+
 @pytest.mark.parametrize("name, data, why", [
+    ("a.xlsx", many_strings, "quá lớn"), ("a.xlsx", far_row, "quá nhiều dòng"), ("a.csv", ("a,b\n" + ",".join("12" for _ in range(200)) + "\n").encode() + (",".join("1" for _ in range(200)) + "\n").encode() * 6000, "quá nhiều ô"),
     ("a.xlsx", b"x" * 5_000_001, "5 MB"), ("a.xlsx", bomb, "quá lớn"), ("a.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "mật khẩu"),
     ("a.xlsx", b"PK\x03\x04hong", "không đọc được"), ("a.xlsx", b"", "không đọc được"), ("a.csv", b"M\xe3,N\xf3\n1,2", "UTF-8"),
     ("a.pdf", b"%PDF", "xlsx"), ("a.csv", b"", "tiêu đề"), ("a.csv", "Mã khách,Nợ\n".encode(), "không có dòng"),

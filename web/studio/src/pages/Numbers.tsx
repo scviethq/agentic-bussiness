@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { ApiError, api, type BusinessNumber, type BusinessOut, type ConfigOut, type Me, type NumberChange, type NumberVersion, type NumbersState, type Value } from "../api";
+import { ApiError, api, type BusinessNumber, type BusinessOut, type ConfigOut, type Me, type NumberChange, type NumberVersion, type NumbersState, type PlannedNumber, type UnitNumber, type Value } from "../api";
 import { day, sayWait, vn, when } from "../format";
 import { Panel } from "./Panel";
 import { useAsked } from "./useAsked";
@@ -26,6 +26,16 @@ function changeText(c: NumberChange, state: NumbersState): string {
   const to = c.value === null ? (c.org_unit_id ? "theo mức chung" : "về mặc định") : `thành ${p ? say(p, c.value) : String(c.value)}`;
   return `${p?.label ?? c.param} ${to}${c.org_unit_id ? `, riêng ${state.org_units[c.org_unit_id] ?? c.org_unit_id}` : ""}`;
 }
+
+const later = (p: BusinessNumber, planned: PlannedNumber[]) => planned.map((x) => `${say(p, x.value)} từ ${when(x.effective_at)}`).join(", ");
+
+/** Số của một chỗ (mức chung hay một đơn vị) sẽ dùng vào lúc `at`; trống là ngay bây giờ. */
+function inForce(place: BusinessNumber | UnitNumber, at: string | null): Value {
+  const due = at ? place.planned.filter((x) => new Date(x.effective_at) <= new Date(at)) : [];
+  return due.length ? due[due.length - 1].value : place.value;
+}
+
+const REJECTED = "Số tự đặt không hợp với bản đang chạy nên đang không dùng";
 
 type Send = (call: () => Promise<ConfigOut>) => Promise<boolean>;
 
@@ -103,8 +113,14 @@ function Table({ params }: { params: BusinessNumber[] }) {
             <td>
               <strong>{say(p, p.value)}</strong>
               {p.version !== null && <span className="muted small"> mặc định {say(p, p.default)}</span>}
-              {p.fallen_back && <><br /><span className="bad small">Số tự đặt không hợp với bản đang chạy nên đang dùng mặc định</span></>}
-              {p.units.map((u) => <span key={u.org_unit_id}><br /><span className="small">{u.name}: {say(p, u.value)}</span></span>)}
+              {p.fallen_back && <><br /><span className="bad small">{REJECTED}</span></>}
+              {p.planned.length > 0 && <><br /><span className="small">{later(p, p.planned)}</span></>}
+              {p.units.filter((u) => u.held).map((u) => (
+                <span key={u.org_unit_id}><br />
+                  <span className="small">{u.name}: {[say(p, u.value), later(p, u.planned)].filter(Boolean).join(", ")}</span>
+                  {u.fallen_back && <><br /><span className="bad small">{REJECTED}</span></>}
+                </span>
+              ))}
             </td>
           </tr>
         ))}
@@ -143,14 +159,14 @@ function Waiting({ version: v, state, me, busy, decide }: {
 }
 
 function Past({ version: v, state }: { version: NumberVersion; state: NumbersState }) {
-  const later = v.status === "applied" && v.effective_at !== null && new Date(v.effective_at) > new Date();
+  const ahead = v.status === "applied" && v.effective_at !== null && new Date(v.effective_at) > new Date();
   return (
     <li>
       <strong>Số {v.no}</strong>, {when(v.proposed_at)}, {v.proposed_by}:{" "}
       {v.kind === "holidays" ? "đổi danh sách ngày nghỉ" : v.changes.map((c) => changeText(c, state)).join("; ")}
       <br />
       <span className="muted small">
-        {later ? `Sẽ áp dụng từ ${when(v.effective_at!)}` : STATUS[v.status]}
+        {ahead ? `Sẽ áp dụng từ ${when(v.effective_at!)}` : STATUS[v.status]}
         {v.decided_by && `, ${v.decided_by} ${v.status === "applied" ? "xác nhận" : "quyết định"}`}. Lý do: {v.reason}
         {v.decision_note && `. ${v.decision_note}`}
       </span>
@@ -169,9 +185,13 @@ function Editor({ state, others, busy, onSend, onCancel }: {
   const [from, setFrom] = useState("");
   const shown = state.params.filter((p) => !unit || p.per_org_unit);
 
-  const own = (p: BusinessNumber) => p.units.find((u) => u.org_unit_id === unit);
-  const current = (p: BusinessNumber): Value => (unit ? own(p)?.value ?? p.value : p.value);
-  const isOwn = (p: BusinessNumber) => (unit ? own(p) !== undefined : p.version !== null);
+  const [seen] = useState(state.params); // lúc mở, để chỉ ra số nào người khác vừa đổi
+  const effectiveAt = from ? `${from}:00+07:00` : null;
+
+  const place = (p: BusinessNumber) => p.units.find((u) => u.org_unit_id === unit) ?? p;
+  const isOwn = (p: BusinessNumber) => (unit ? p.units.some((u) => u.org_unit_id === unit && u.held) : p.held);
+  const current = (p: BusinessNumber) => inForce(place(p), effectiveAt);
+  const before = (p: BusinessNumber) => { const old = seen.find((x) => x.param === p.param); return old ? inForce(place(old), effectiveAt) : current(p); };
   const parse = (p: BusinessNumber, text: string): Value =>
     choices(p)?.find((o) => String(o) === text) ?? (NUMERIC.includes(p.type) ? Number(text) : text);
 
@@ -187,7 +207,7 @@ function Editor({ state, others, busy, onSend, onCancel }: {
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    onSend(changes, reason, from ? `${from}:00+07:00` : null);
+    onSend(changes, reason, effectiveAt);
   }
 
   return (
@@ -210,12 +230,13 @@ function Editor({ state, others, busy, onSend, onCancel }: {
             </label>
             <span className="muted small">
               {p.type === "money" && values[p.param] && !reset[p.param] && <strong>{say(p, Number(values[p.param]))}. </strong>}
-              {[limits(p), `mặc định ${say(p, p.default)}`, p.second_approval && "cần hai người"].filter(Boolean).join(", ")}
+              {before(p) !== current(p) && <strong className="bad">Vừa có người đổi từ {say(p, before(p))} thành {say(p, current(p))}. </strong>}
+              {[limits(p), `${from ? "lúc đó" : "đang"} dùng ${say(p, current(p))}`, `mặc định ${say(p, p.default)}`, p.second_approval && "cần hai người"].filter(Boolean).join(", ")}
             </span>
             {isOwn(p) && (
               <label className="check small">
                 <input type="checkbox" checked={!!reset[p.param]} onChange={(e) => setReset({ ...reset, [p.param]: e.target.checked })} />
-                {unit ? "Thôi đặt riêng, dùng mức chung" : "Thôi tự đặt, dùng mặc định của bản phát hành"}
+                {unit ? "Thôi đặt riêng, dùng mức cấp trên" : "Thôi tự đặt, dùng mặc định của bản phát hành"}
               </label>
             )}
           </div>
@@ -229,6 +250,9 @@ function Editor({ state, others, busy, onSend, onCancel }: {
         {twoPeople && (
           <p>{others ? "Có con số cần hai người. Sau khi gửi, một người khác phải bấm xác nhận thì mới áp dụng."
             : "Có con số cần hai người mà doanh nghiệp chưa có ai khác xác nhận được. Hãy thêm một người ở phần Người tham gia; nếu bản thiết kế cho phép làm một mình thì số mới chờ 24 giờ mới áp dụng."}</p>
+        )}
+        {changes.length === 0 && Object.values(values).some(Boolean) && (
+          <p className="muted">Chưa có số nào khác với số {from ? "sẽ dùng lúc đó" : "đang dùng"}.</p>
         )}
         <div className="row">
           <button type="button" onClick={onCancel}>Thôi</button>

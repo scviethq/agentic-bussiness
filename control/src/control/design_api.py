@@ -344,7 +344,7 @@ def run_trial(slug: str, body: TrialIn, session: SessionDep, user: CurrentUser, 
         raise HTTPException(409, offer.reason)
     if body.workflow_id not in {f.workflow_id for f in offer.flows}:
         raise HTTPException(422, "Luồng này không chạy thử được ở bản đang chạy")
-    audit.record(session, user.email, "trial.run", business.id, body.model_dump(exclude={"customer_id"}))  # mã khách không giữ ở trung tâm
+    audit.record(session, user.email, "trial.run", business.id, body.model_dump(exclude={"customer_id"}))  # nhật ký giữ mãi nên không ghi mã khách; lịch sử lệnh thì tự xóa sau 72 giờ
     instance_id = str(inst.id)
     session.commit()
     session.close()  # đừng giữ kết nối CSDL trong lúc chờ worker
