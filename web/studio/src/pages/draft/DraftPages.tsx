@@ -1,19 +1,28 @@
 import { useEffect, useState } from "react";
-import { api, type Catalog } from "../../api";
+import { api, type Catalog, type DesignCatalog, type Finding } from "../../api";
+import { AiFields } from "./AiFields";
+import { Connections } from "./Connections";
 import { Organisation } from "./Organisation";
+import { Roles } from "./Roles";
 import { Software } from "./Software";
+import { pageOf, readable, STEPS, type Step } from "./steps";
 import { useDraft } from "./useDraft";
-
-export const STEPS = [["to-chuc", "Tổ chức"], ["phan-mem", "Phần mềm"]] as const;
-export type Step = (typeof STEPS)[number][0];
 
 /** Các trang cùng sửa một bản nháp. Lưu tới đâu có tới đó, chưa phát hành thì bản đang chạy không đổi. */
 export function DraftPages({ slug, step }: { slug: string; step: Step }) {
   const { draft, error } = useDraft(slug);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [known, setKnown] = useState<DesignCatalog | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
-  useEffect(() => { api.catalog().then(setCatalog).catch((e: Error) => setTrouble(e.message)); }, []);
+  useEffect(() => { Promise.all([api.catalog(), api.designCatalog()]).then(([a, b]) => { setCatalog(a); setKnown(b); }).catch((e: Error) => setTrouble(e.message)); }, []);
   const wrong = draft?.findings.filter((f) => f.blocking) ?? [];
+  const notes = draft?.findings.filter((f) => !f.blocking && pageOf(f) === step) ?? [];
+  const list = (all: Finding[]) => (
+    <ul className="bullets">{all.map((f, i) => {
+      const page = STEPS.find(([key]) => key === pageOf(f));
+      return <li key={i} title={f.code}>{readable(f.message, draft!.doc)}{page && page[0] !== step && <> <a href={`#/b/${slug}/${page[0]}`}>Mở trang {page[1]}</a></>}{!page && <span className="muted"> (sửa bằng file)</span>}</li>;
+    })}</ul>
+  );
   return (
     <main className="design">
       <a href={`#/b/${slug}`}>← {draft?.doc.business.name ?? slug}</a>
@@ -24,9 +33,16 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
       {!draft && !error && <p className="muted">Đang đọc bản nháp…</p>}
       {wrong.length > 0 && (
         <details className="note"><summary>{wrong.length} lỗi phải sửa trước khi phát hành</summary>
-          <ul className="bullets">{wrong.map((f, i) => <li key={i} title={f.code}>{f.message}</li>)}</ul></details>
+          {list(wrong)}</details>
       )}
-      {draft && catalog && (step === "to-chuc" ? <Organisation draft={draft} catalog={catalog} /> : <Software draft={draft} catalog={catalog} />)}
+      {notes.length > 0 && <details className="hint"><summary>{notes.length} chỗ nên xem lại ở trang này</summary>{list(notes)}</details>}
+      {draft && catalog && known && {
+        "to-chuc": <Organisation draft={draft} catalog={catalog} />,
+        "phan-mem": <Software draft={draft} catalog={catalog} />,
+        "ket-noi": <Connections draft={draft} catalog={catalog} known={known} />,
+        "du-lieu-ai": <AiFields draft={draft} known={known} />,
+        "vai-tro": <Roles draft={draft} catalog={catalog} known={known} />,
+      }[step]}
     </main>
   );
 }

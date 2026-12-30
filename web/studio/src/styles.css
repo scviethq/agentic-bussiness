@@ -101,3 +101,14 @@ main.design { max-width: 48rem; }
 .unit .small { max-width: none; }
 .unit button.link, .design .row > button.link { margin: 0; }
 details.note { background: var(--redsoft); border-radius: 8px; padding: 0.6rem 0.8rem; }
+.design .note h3, .design h3 { font-size: 0.95rem; margin: 0; }
+div.note { background: var(--soft); border-radius: 8px; padding: 0.6rem 0.8rem; }
+details.hint { background: var(--soft); border-radius: 8px; padding: 0.6rem 0.8rem; margin-top: 0.6rem; }
+.design td input { width: 100%; min-width: 0; box-sizing: border-box; }
+.design .stack { grid-template-columns: minmax(0, 1fr); }
+.design .stack > *, .design .grow { min-width: 0; }
+.design .mono { overflow-wrap: anywhere; }
+.field-row + .field-row { border-top: 1px solid var(--line); padding-top: 0.8rem; }
+.field-row input { flex: 1 1 10rem; min-width: 0; }
+.design select { max-width: 100%; }
+.design .field { grid-template-columns: minmax(0, 1fr); }

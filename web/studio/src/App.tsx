@@ -4,7 +4,8 @@ import { Accounts } from "./pages/Accounts";
 import { BusinessDetail } from "./pages/BusinessDetail";
 import { BusinessList } from "./pages/BusinessList";
 import { CreateBusiness } from "./pages/CreateBusiness";
-import { DraftPages, STEPS, type Step } from "./pages/draft/DraftPages";
+import { DraftPages } from "./pages/draft/DraftPages";
+import { STEPS, type Step } from "./pages/draft/steps";
 import { Login } from "./pages/Login";
 import { SetPassword } from "./pages/SetPassword";
 

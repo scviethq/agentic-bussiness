@@ -53,14 +53,31 @@ export type DesignOut = {
   unanswered: number | null;
 };
 export type OrgUnit = { kind: "group" | "company" | "branch" | "department"; name: string; parent_id: string | null; order?: number; description?: string; tax_code?: string };
-export type SourceSystem = { no: number; name: string; description?: string; [more: string]: unknown };
-export type ModuleInstance = { type: string; code: string; label?: string; system_id: string; description?: string; org_unit_ids?: string[]; data?: Record<string, { system_id?: string; [more: string]: unknown }>; [more: string]: unknown };
+export type Connection = { platform: string; kind: "api" | "mcp" | "database" | "file"; adapter_version?: string; data_location?: "vietnam" | "abroad" | "unknown" };
+export type SourceSystem = { no: number; name: string; description?: string; connection?: Connection; external_roles?: Record<string, { label: string }> };
+export type Column = { table: string; field: string };
+export type DataFeed = { mode: "live" | "synced"; every?: string; master?: boolean; system_id?: string; fields?: Record<string, Column> };
+export type AiField = { ai: "token" | "scan" | "hide"; person?: string; part?: string; description?: string };
+export type DataObject = { module_instance_id: string; table: string; label?: string; description?: string; people?: Record<string, { kind: "employee" | "customer" | "contact"; key: string }>; fields: Record<string, AiField> };
+export type SystemAccess = { external_role_ids: string[]; module_access: Record<string, "read" | "write">; tools?: Record<string, "allow" | "deny"> };
+export type Start = { manual?: object; assigned?: object; schedule?: { time: string; days?: string[]; month_day?: number | "last" }; event?: object };
+export type Duty = { name: string; module_instance_ids: string[]; writes: boolean; performed_by: "person" | "agent_draft" | "agent"; start?: Start; agent_id?: string; workflow_id?: string; view_id?: string; description?: string };
+export type Role = { label: string; scope: string; enabled: boolean; template?: string; source_module_type?: string; description?: string; system_access?: Record<string, SystemAccess>; duties?: Record<string, Duty>; [more: string]: unknown };
+export type Platform = { key: string; name: string; version: string; kind: Connection["kind"]; personal: Record<string, Record<string, string>>; entities: Record<string, { read: "live" | "list" | "import" | "none"; fields: Record<string, Column> }> };
+export type RoleTemplate = { key: string; label: string; scope: string; source_module_type: string | null; access: Record<string, "read" | "write">; duties: [string, string, boolean][] };
+export type DesignCatalog = {
+  platforms: Platform[]; role_templates: RoleTemplate[];
+  entities: Record<string, { label: string; shared: boolean; module_type: string; fields: Record<string, { label: string; personal: string | null }> }>;
+};
+export type ModuleInstance = { type: string; code: string; label?: string; system_id: string; description?: string; org_unit_ids?: string[]; data?: Record<string, DataFeed> };
 export type Profile = {
   name: string; business_types: string[]; structure: "small_company" | "single_company" | "multi_company"; expected_users?: string; description?: string;
-  working_time?: { days: string[]; start: string; end: string }; [more: string]: unknown;
+  working_time?: { days: string[]; start: string; end: string };
+  approval_policy?: { owner_role_id?: string; owner_self_approve?: boolean; second_approval_fallback?: "block" | "delay_24h" };
 };
 /** Chỉ những phần các trang đang sửa được; phần còn lại vẫn nằm nguyên trong bản nháp. */
-export type Doc = { business: Profile; org_units: Record<string, OrgUnit>; systems: Record<string, SourceSystem>; module_instances: Record<string, ModuleInstance> };
+export type Doc = { business: Profile; org_units: Record<string, OrgUnit>; systems: Record<string, SourceSystem>; module_instances: Record<string, ModuleInstance>;
+  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, { name: string }>; agents?: Record<string, { name?: string; label?: string }>; views?: Record<string, { label: string }> };
 export type DraftOut = { revision: number; doc: Doc };
 /** `before` là nội dung người sửa đã thấy, null là chưa có; `value` null là bỏ. */
 export type Edit = { section: keyof Doc; key?: string; before: unknown; value: unknown };
@@ -193,6 +210,7 @@ export const api = {
   changeMembers: (slug: string, change: { add: string[] } | { remove: string[] }) =>
     request<Member[]>("PATCH", at(slug, "members"), change),
   catalog: () => request<Catalog>("GET", "/api/catalog"),
+  designCatalog: () => request<DesignCatalog>("GET", "/api/catalog/design"),
   listBusinesses: () => request<BusinessOut[]>("GET", "/api/businesses"),
   getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),
   createBusiness: (body: BusinessIn) => request<BusinessOut>("POST", "/api/businesses", body),

@@ -7,7 +7,7 @@ const KIND: Record<OrgUnit["kind"], string> = { group: "Nhóm công ty", company
 const STRUCTURE: [string, string][] = [
   ["small_company", "Một công ty, không chia phòng ban"], ["single_company", "Một công ty, nhiều phòng ban hoặc chi nhánh"], ["multi_company", "Nhiều công ty trong một nhóm"],
 ];
-const DAYS: [string, string][] = [["mon", "Thứ Hai"], ["tue", "Thứ Ba"], ["wed", "Thứ Tư"], ["thu", "Thứ Năm"], ["fri", "Thứ Sáu"], ["sat", "Thứ Bảy"], ["sun", "Chủ nhật"]];
+export const DAYS: [string, string][] = [["mon", "Thứ Hai"], ["tue", "Thứ Ba"], ["wed", "Thứ Tư"], ["thu", "Thứ Năm"], ["fri", "Thứ Sáu"], ["sat", "Thứ Bảy"], ["sun", "Chủ nhật"]];
 
 type Units = Record<string, OrgUnit>;
 type Open = { id: string } | { under: string } | "profile" | null;
