@@ -30,8 +30,8 @@ export const CATALOG = {
     { key: "retail", label: "Bán lẻ" },
   ],
   module_types: [
-    { key: "sales", label: "Bán hàng" },
-    { key: "inventory", label: "Kho" },
+    { key: "sales", label: "Bán hàng", code_prefix: "BAN" },
+    { key: "inventory", label: "Kho", code_prefix: "KHO" },
   ],
 };
 
