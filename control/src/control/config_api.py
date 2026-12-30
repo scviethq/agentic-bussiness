@@ -6,17 +6,20 @@ from typing import Annotated, Any
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import AwareDatetime, BaseModel, Field
+from login import clean_email, hash_token, new_token
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from control import audit
-from control.api_common import CurrentUser, SessionDep, live_instance, load_business, require_user, running_release
+from control.api_common import CurrentUser, SessionDep, has_bad_char, live_instance, load_business, require_user, running_release
 from control.models import Business, BusinessMember, Draft, Instance, User
 from control.operations import STATUS_WORDS
 from control.provisioning.starter import InstanceRefused
+from control.users import link_url
 from control.versions import is_newer
 
 BEFORE = "0.4.0"  # tới phiên bản này thì bản chạy chưa nhận các lệnh ở đây
+BEFORE_PEOPLE = "0.5.0"  # tới phiên bản này thì bản chạy chưa có đăng nhập
 
 router = APIRouter(prefix="/api/businesses/{slug}", dependencies=[Depends(require_user)])
 
@@ -73,6 +76,29 @@ class LinkIn(BaseModel):
 class LinkOut(BaseModel):
     url: str
     expires_at: datetime
+
+
+class InviteIn(BaseModel):
+    email: str = Field(max_length=300)
+    name: str = Field(max_length=300)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return clean_email(v)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not 1 <= len(v) <= 120 or has_bad_char(v):
+            raise ValueError("Tên phải dài từ 1 đến 120 ký tự, không xuống dòng")
+        return v
+
+
+class InviteOut(BaseModel):
+    link: str
+    hours: int
 
 
 def not_ready(session: Session, inst: Instance, before: str = BEFORE) -> str | None:
@@ -195,3 +221,17 @@ def file_link(slug: str, body: LinkIn, session: SessionDep, user: CurrentUser, r
     audit.record(session, user.email, "file.link", business_id, body.model_dump())
     session.commit()
     return LinkOut(url=f"{url}/nap-file.html#{token}", expires_at=made["expires_at"])
+
+
+@router.post("/admin-link")
+def invite_admin(slug: str, body: InviteIn, session: SessionDep, user: CurrentUser, request: Request) -> InviteOut:
+    """Mời quản trị của doanh nghiệp, hoặc cấp lại đường dẫn cho họ. Từ đó họ tự thêm người khác trong Workspace."""
+    business = load_business(session, slug, user, "operate")
+    inst = live_instance(session, business)
+    if reason := not_ready(session, inst, BEFORE_PEOPLE):
+        raise HTTPException(409, reason)
+    business_id, url, token = business.id, inst.url, new_token()
+    made = ask(request, session, inst, "admin.invite", {"by": user.email, "token_hash": hash_token(token), **body.model_dump()})
+    audit.record(session, user.email, "instance.admin_invited", business_id, {"email": body.email})
+    session.commit()
+    return InviteOut(link=link_url(url, token), hours=made["hours"])

@@ -32,4 +32,8 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **30/12/2026, 0.6.0 viết xong:** đăng nhập, màn hình chỉ xem với số liệu mẫu, trang Người dùng, nút Mời quản trị. [Hướng dẫn](van-hanh/lat-2a.md).
+  - Quyết định: xác thực hai bước cho tài khoản Studio dời sang 0.7.0, vì lúc đó mới có dữ liệu thật, và nó đổi cách đăng nhập nên phải báo trước.
+  - Quyết định: thử adapter Odoo với Odoo thật dựng tạm trên GitHub Actions, không dựng trên máy cá nhân hay trên server.
+  - Giới hạn đã biết: tồn kho và công nợ không chia theo người; ô "quá hạn tuần trước" luôn trống; các khung nhập liệu, so khớp, bảng việc và lịch sản xuất chưa có.
 - **30/12/2026:** 0.5.0 lên server cho cả ba. Bắt đầu 2a.

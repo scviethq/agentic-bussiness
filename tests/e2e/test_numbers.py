@@ -123,13 +123,13 @@ def test_number_file_and_restore(control, worker, colleague):
 
 @pytest.fixture(scope="session")
 def old_images(tmp_path_factory):
-    """Image 0.4.0 đóng gói từ đúng mã nguồn của tag, để thử nâng cấp từ bản đang chạy ở khách."""
-    if docker("images", "-q", "agentic/instance-api:0.4.0") and docker("images", "-q", "agentic/instance-web:0.4.0"):
+    """Image 0.5.0 đóng gói từ đúng mã nguồn của tag, để thử nâng cấp từ bản đang chạy ở khách."""
+    if docker("images", "-q", "agentic/instance-api:0.5.0") and docker("images", "-q", "agentic/instance-web:0.5.0"):
         return
-    src = tmp_path_factory.mktemp("v0.4.0")
-    archive = subprocess.run(["git", "archive", "v0.4.0"], cwd=REPO, capture_output=True, check=True).stdout
+    src = tmp_path_factory.mktemp("v0.5.0")
+    archive = subprocess.run(["git", "archive", "v0.5.0"], cwd=REPO, capture_output=True, check=True).stdout
     subprocess.run(["tar", "x", "-C", str(src)], input=archive, check=True)
-    subprocess.run([str(src / "bundle/build.sh"), "0.4.0"], check=True, capture_output=True)
+    subprocess.run([str(src / "bundle/build.sh"), "0.5.0"], check=True, capture_output=True)
 
 
 DESK = """
@@ -162,10 +162,11 @@ async def work(desk):
 """
 
 
-@pytest.mark.xdist_group("e2e-from-040")
-def test_upgrade_from_040_with_a_run_in_progress(control, worker, old_images):
-    control.ship("0.4.0")
-    shop = open_shop(control, "from-040")
+@pytest.mark.xdist_group("e2e-from-050")
+def test_upgrade_from_050_with_a_run_in_progress(control, worker, old_images):
+    control.ship("0.5.0")
+    old = json.loads(subprocess.run(["git", "show", "v0.5.0:schemas/blueprint/v1/examples/minh-phat.json"], cwd=REPO, capture_output=True, check=True).stdout)
+    shop = open_shop(control, "from-050", lambda doc: doc.update(old | {"business": doc["business"]}))
     name = project(shop.slug)
 
     def desk(work: str):
@@ -178,8 +179,7 @@ def test_upgrade_from_040_with_a_run_in_progress(control, worker, old_images):
         return psql(name, sql)
 
     assert shop.trial(3).startswith("done")  # nạp người thử và hàng thử
-    offered = shop.call("GET", "config")
-    assert not offered["available"] and "Nâng cấp" in offered["reason"]
+    assert "Nâng cấp" in shop.call("POST", "admin-link", 409, email="thu@example.vn", name="Thu")["detail"]
     run_id = desk(START)
     approval = wait_sql(f"SELECT id FROM runtime.approval WHERE run_id = '{run_id}' AND status = 'open'")
 
@@ -188,6 +188,7 @@ def test_upgrade_from_040_with_a_run_in_progress(control, worker, old_images):
     inst = wait_idle(control, shop.slug)
     assert (inst["status"], inst["bundle_version"], inst["status_reason"]) == ("running", "test", None)
     assert shop.number("self_approve_max")["value"] == 5
+    assert shop.call("POST", "admin-link", email="thu@example.vn", name="Thu")["hours"] == 72
 
     desk(APPROVE % approval)
     match = wait_sql(f"SELECT match FROM runtime.event_wait WHERE run_id = '{run_id}' AND seen_at IS NULL")

@@ -2,6 +2,7 @@ import dataclasses
 import importlib.util
 import json
 import os
+import random
 import re
 import shlex
 import socket
@@ -27,9 +28,12 @@ BUNDLE = REPO / "bundle"
 
 
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """Ngoài khoảng hệ điều hành tự cấp, để tiến trình khác không vô tình lấy mất trước khi Docker kịp dùng."""
+    while True:
+        port = random.randint(30000, 39999)
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)):
+                return port
 
 
 def make_spec(**kw) -> InstanceSpec:

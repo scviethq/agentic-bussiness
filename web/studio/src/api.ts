@@ -202,6 +202,7 @@ export const api = {
   files: (slug: string) => request<FilesOut>("GET", at(slug, "files")),
   fileLink: (slug: string, system_id: string, entity: string) =>
     request<{ url: string; expires_at: string }>("POST", at(slug, "files/link"), { system_id, entity }),
+  inviteAdmin: (slug: string, email: string, name: string) => request<{ link: string; hours: number }>("POST", at(slug, "admin-link"), { email, name }),
   schedule: (slug: string) => request<ScheduleOut>("GET", at(slug, "schedule")),
   retry: (slug: string) => request<BusinessOut>("POST", at(slug, "retry")),
   servers: () => request<Server[]>("GET", "/api/servers"),

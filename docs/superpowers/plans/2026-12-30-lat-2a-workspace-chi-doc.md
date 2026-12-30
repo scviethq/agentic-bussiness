@@ -24,13 +24,13 @@ Người dùng đã giao tự quyết và làm liên tục từ 30/12/2026. Cộ
 
 ## Việc
 
-- [ ] **1. Thư viện `libs/login`:** băm mật khẩu, luật mật khẩu, email, token, đếm lần thử (chuyển từ `control.accounts`), thêm mã sáu số theo RFC 6238 và hộp mã hóa. Bản chạy và Studio dùng chung.
-- [ ] **2. CSDL bản chạy `0005_people`:** `registry.account`, `session`, `password_link`, `source_user`. Chỉ thêm, 0.5.0 vẫn chạy được.
-- [ ] **3. Đăng nhập ở bản chạy:** `/api/login`, `/api/logout`, `/api/me`, `/api/password`, bước hai cho quản trị; lệnh đã ký `admin.invite`.
-- [ ] **4. Quản trị người dùng:** thêm người, giao vai trò theo đơn vị, khóa, cấp lại đường dẫn, nối mã nguồn.
-- [ ] **5. Đọc màn hình:** `/api/me/menu`, `/api/views/{view}/blocks/{block}/data`. Kỳ mặc định tính ở máy chủ. Lọc phạm vi ở cổng tool. Tool lịch thăm, đơn, KPI. Dữ liệu mẫu tính theo ngày hôm nay.
-- [ ] **6. Giao diện `web/workspace`:** đăng nhập, trang chủ, menu, bốn loại khối, trang quản trị; dùng được trên điện thoại. Image `instance-web` build từ đây.
-- [ ] **7. Studio:** nút "Mời quản trị" ở trang doanh nghiệp; xác thực hai bước cho tài khoản Studio.
+- [x] **1. Thư viện `libs/login`:** băm mật khẩu, luật mật khẩu, email, token, đếm lần thử (chuyển từ `control.accounts`), thêm mã sáu số theo RFC 6238 và hộp mã hóa. Bản chạy và Studio dùng chung.
+- [x] **2. CSDL bản chạy `0005_people`:** `registry.account`, `session`, `password_link`, `source_user`. Chỉ thêm, 0.5.0 vẫn chạy được.
+- [x] **3. Đăng nhập ở bản chạy:** `/api/login`, `/api/logout`, `/api/me`, `/api/password`, bước hai cho quản trị; lệnh đã ký `admin.invite`.
+- [x] **4. Quản trị người dùng:** thêm người, giao vai trò theo đơn vị, khóa, cấp lại đường dẫn, nối mã nguồn.
+- [x] **5. Đọc màn hình:** `/api/me/menu`, `/api/views/{view}/blocks/{block}/data`. Kỳ mặc định tính ở máy chủ. Lọc phạm vi ở cổng tool. Tool lịch thăm, đơn, KPI. Dữ liệu mẫu tính theo ngày hôm nay.
+- [x] **6. Giao diện `web/workspace`:** đăng nhập, trang chủ, menu, bốn loại khối, trang quản trị; dùng được trên điện thoại. Image `instance-web` build từ đây.
+- [x] **7. Studio:** nút "Mời quản trị" ở trang doanh nghiệp. Xác thực hai bước cho tài khoản Studio dời sang 0.7.0.
 - [ ] **8. Lên tino2 0.6.0:** Studio, `minh-phat-tap`, `dnx`. Đo lại RAM.
 - [ ] **9. Adapter Odoo chỉ đọc**, kho khóa kết nối, trang Kết nối có nút Kiểm tra, thử với Odoo 19 cộng đồng dựng tạm.
 - [ ] **10. Lên tino2 0.7.0.**
