@@ -85,6 +85,7 @@ class State:
     params: list[Number]
     versions: list[Version]  # mới nhất trước; gồm cả lần đang chờ
     holidays: list[tuple[date, str]]
+    org_units: dict[str, str]  # mã đơn vị → tên, để chọn nơi đặt riêng
 
 
 # ---- bộ máy đọc
@@ -278,7 +279,8 @@ def state(engine: sa.Engine) -> State:
                  if pid in v.versions and (pid, u) in own and v.versions[pid] != shared.versions.get(pid)]
         shown.append(Number(pid, p["label"], p["type"], p["apply"], p["default"], shared.params[pid], shared.versions.get(pid), pid in shared.fallen_back,
                             units=units, **{k: p[k] for k in ("unit", "min", "max", "options", "description", "second_approval", "per_org_unit") if k in p}))
-    return State(base, shown, [Version(**r, changes=changed.get(r["no"], [])) for r in rows], off)
+    return State(base, shown, [Version(**r, changes=changed.get(r["no"], [])) for r in rows], off,
+                 {u: x["name"] for u, x in doc["org_units"].items()})
 
 
 def unusable(c: sa.Connection, doc: dict) -> list[str]:

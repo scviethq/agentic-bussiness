@@ -13,6 +13,7 @@ export function Trial({ business: b }: { business: BusinessOut }) {
   const [offer, setOffer] = useState<TrialOffer | null>(null);
   const [chosen, setChosen] = useState("");
   const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [customer, setCustomer] = useState("");
   const [result, setResult] = useState<TrialResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,7 +38,7 @@ export function Trial({ business: b }: { business: BusinessOut }) {
     setError(null);
     setResult(null);
     try {
-      setResult(await api.runTrial(b.slug, flow.workflow_id, Object.fromEntries(given)));
+      setResult(await api.runTrial(b.slug, flow.workflow_id, Object.fromEntries(given), customer.trim() || undefined));
     } catch (x) {
       setError((x as Error).message);
     } finally {
@@ -74,6 +75,12 @@ export function Trial({ business: b }: { business: BusinessOut }) {
                   value={String(values[f.name] ?? "")} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
               </label>
             ))}
+            {offer.customer_from_file && (
+              <label className="field"><span>Mã khách trong file công nợ</span>
+                <input required maxLength={100} value={customer} onChange={(e) => setCustomer(e.target.value)} />
+                <span className="muted small">Khách thử không có trong file nên đơn của họ sẽ bị quy tắc nợ chặn.</span>
+              </label>
+            )}
             <div className="row">
               <button type="submit" className="primary" disabled={busy}>Chạy thử</button>
               {busy && <span className="muted">Đang chạy, thường mất vài giây…</span>}

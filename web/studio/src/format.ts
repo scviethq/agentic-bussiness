@@ -24,3 +24,14 @@ export function fileSize(bytes: number): string {
 export function sameName(a: string, b: string): boolean {
   return a.normalize("NFC").trim() === b.normalize("NFC").trim();
 }
+
+/** Số có dấu chấm hàng nghìn, dấu phẩy phần lẻ. */
+export const vn = (n: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 6 }).format(n);
+
+const WAITS: Record<string, string> = { m: "phút", h: "giờ", d: "ngày", wh: "giờ làm việc", wd: "ngày làm việc" };
+
+/** "48h" thành "48 giờ". Không hiểu thì giữ nguyên. */
+export function sayWait(text: string): string {
+  const [, n, unit] = text.match(/^(\d+)(m|h|d|wh|wd)$/) ?? [];
+  return unit ? `${n} ${WAITS[unit]}` : text;
+}

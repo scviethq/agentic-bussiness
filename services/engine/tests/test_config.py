@@ -36,6 +36,7 @@ def version(world, no):
 def test_nothing_set_yet(world):
     state = config.state(world.engine)
     assert (state.base, state.versions, state.holidays) == (0, [], [])
+    assert state.org_units["ou_trade_sales"] == "Phòng Kinh doanh"
     assert (number(world).value, number(world).default, number(world).version) == (5, 5, None)
 
 

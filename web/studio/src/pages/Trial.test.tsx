@@ -55,3 +55,11 @@ test("hồ sơ bị hủy thì không ghi là hoàn tất", async () => {
   await user.click(section.getByRole("button", { name: "Chạy thử" }));
   expect(await section.findByText("Không chạy tới cuối được, đã hủy")).toBeInTheDocument();
 });
+
+test("công nợ lấy từ file thì phải ghi mã khách có trong file", async () => {
+  const { calls, section, user } = await open({ ...OFFER, customer_from_file: true }, [{ method: "POST", path: `${URL_}/trial`, body: DONE }]);
+  await user.type(await section.findByLabelText("Chiết khấu (%)"), "6");
+  await user.type(section.getByLabelText(/Mã khách trong file công nợ/), "DL-01");
+  await user.click(section.getByRole("button", { name: "Chạy thử" }));
+  expect(posted(calls)).toEqual([{ workflow_id: "wf_quick_order", values: { discount: 6 }, customer_id: "DL-01" }]);
+});

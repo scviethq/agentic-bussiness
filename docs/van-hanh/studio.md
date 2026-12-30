@@ -2,7 +2,7 @@
 
 Trung tâm quản lý (trang Studio, api, worker, Temporal, database, sao lưu) là một gói Docker Compose: [deploy/studio/compose.yaml](../../deploy/studio/compose.yaml). BA vào bằng trình duyệt, không cần cài gì. Máy của người phát triển tắt thì Studio vẫn chạy.
 
-BA dùng Studio thế nào thì xem [lat-1b.md](lat-1b.md). Bản chạy của khách không nằm trong gói này. Chúng do Coolify giữ, xem [coolify.md](coolify.md). Gói này hỏng thì bản chạy của khách vẫn hoạt động, chỉ là chưa tạo, nâng cấp hay sao lưu theo lệnh được.
+BA dùng Studio thế nào thì xem [lat-1b.md](lat-1b.md) và [lat-1c.md](lat-1c.md). Bản chạy của khách không nằm trong gói này. Chúng do Coolify giữ, xem [coolify.md](coolify.md). Gói này hỏng thì bản chạy của khách vẫn hoạt động, chỉ là chưa tạo, nâng cấp hay sao lưu theo lệnh được.
 
 Mọi lệnh chạy **trên server**, trong thư mục cài, ví dụ `/opt/agentic-studio`. Các chỗ `<…>` thay bằng giá trị của bạn.
 
@@ -75,6 +75,8 @@ docker compose exec studio-api python -m control.users invite <email> --name "<t
 4. Trên Studio, nút Nâng cấp của các doanh nghiệp sẽ bật lên. Bản chạy của khách không tự đổi.
 
 Từ 0.4.0, mỗi bản chạy cần khoảng 370 MB thay vì 120 MB. Xem RAM còn trống của server trước khi bấm Nâng cấp tất cả.
+
+Trước khi lên 0.5.0, xem [lat-1c.md](lat-1c.md#trước-khi-nâng-lên-050): Docker trên server phải từ bản 25.
 
 **Lùi lại:** ghi số cũ vào `STUDIO_VERSION` rồi chạy lại bước 3. Database giữ nguyên ở bản mới, và bản liền trước vẫn chạy được trên đó.
 

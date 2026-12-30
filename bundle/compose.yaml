@@ -47,9 +47,11 @@ services:
       migrate: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
-      interval: 3s
+      interval: 30s          # lúc rảnh, mỗi lần hỏi tốn một tiến trình Python
       timeout: 3s
-      retries: 20
+      retries: 3
+      start_period: 60s      # lúc khởi động thì hỏi dày hơn, để triển khai không phải chờ
+      start_interval: 3s
     mem_limit: 256m
     restart: unless-stopped
 
@@ -129,9 +131,11 @@ services:
     # Không chờ api: kết quả sao lưu và khôi phục đọc qua web, nên api hỏng thì web vẫn phải lên.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
-      interval: 3s
+      interval: 30s
       timeout: 3s
-      retries: 20
+      retries: 3
+      start_period: 60s
+      start_interval: 3s
     mem_limit: 64m
     restart: unless-stopped
 

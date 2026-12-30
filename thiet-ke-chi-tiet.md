@@ -203,17 +203,17 @@ Hệ thống cần một công cụ dòng lệnh, nhưng chỉ cho đội triể
 | Agent lập trình | Có đầu ra JSON ổn định để dùng thay cho bấm giao diện |
 
 ```
-agb blueprint validate | upgrade | diff | simulate
+agb blueprint validate | upgrade | diff | simulate      đã có, chạy trên file
 agb release publish | rollback | status
 agb instance list | health | upgrade
 agb adapter check <khóa>          thử năng lực kết nối, chạy ở nơi đặt bản chạy
 agb eval run                      bộ câu hỏi cho agent
 ```
 
-- **Là một khách của cùng API với Studio.** Không nối thẳng CSDL, không có đường tắt về quyền. Nhật ký ghi "qua dòng lệnh".
+- **Lệnh nào chạm tới trung tâm hay bản chạy thì là một khách của cùng API với Studio.** Không nối thẳng CSDL, không có đường tắt về quyền. Nhật ký ghi "qua dòng lệnh".
 - Mặc định in cho người đọc; `--json` cho máy. Lệnh làm thay đổi bản chạy thật phải gõ lại tên business, hoặc có `--yes` cùng token dành cho CI.
 - Không nhận mật khẩu qua tham số, không đọc được dữ liệu cá nhân của khách.
-- Lát 0 chỉ có `agb blueprint validate` và `upgrade`, vì hai việc này dùng chung thư viện với API. Lát 1 thêm phần còn lại. Viết bằng Typer.
+- Đã có bốn lệnh `agb blueprint`, vì chúng dùng chung thư viện với API và chạy trên file: `validate`, `upgrade` từ lát 0, `diff`, `simulate` từ lát 1c. Các lệnh còn lại để tới khi thật sự cần: Studio đã có nút cho chúng, còn làm bằng dòng lệnh phải mở thêm một loại token vào Studio. Viết bằng Typer.
 
 ## 5. Bản thiết kế
 
@@ -313,7 +313,7 @@ Có ba lớp, mỗi lớp một người chịu trách nhiệm và một vòng �
 | Lớp | Chứa gì | Ai đổi | Nằm ở |
 |---|---|---|---|
 | **Bản phát hành** | Cấu trúc: vai trò, quy tắc, workflow, agent, danh sách tham số | BA, qua Studio | Trung tâm quản lý, bản sao đã ký trong bản chạy |
-| **Bản cấu hình** | Giá trị tham số: hạn mức, thời hạn, bật hoặc tắt, chọn trong danh sách | Người có quyền đặt luật, trên Workspace | Bản chạy |
+| **Bản cấu hình** | Giá trị tham số: hạn mức, thời hạn, bật hoặc tắt, chọn trong danh sách | Người có quyền đặt luật, trên Workspace. Trước lát 2a thì trên Studio | Bản chạy |
 | **Môi trường** | Địa chỉ kết nối, tham chiếu bí mật, mã thật của vai trò trong hệ thống con | Quản trị kỹ thuật | Bản chạy |
 
 Tham số khai ở blueprint, dùng được trong quy tắc, workflow và agent bằng `$params.<tên>`:
@@ -338,6 +338,11 @@ Quy tắc của bản cấu hình:
 - Tham số có `second_approval: true` cần một người khác cũng có quyền đặt luật xác nhận, để không ai tự nâng hạn mức cho mình.
 - Hồ sơ ghi cả bản phát hành lẫn bản cấu hình đã dùng, nên vẫn trả lời được "được duyệt theo quy tắc nào, bản nào".
 - Khi có bản phát hành mới, giá trị đang dùng được giữ lại nếu tham số còn tồn tại và giá trị còn nằm trong khoảng. Nếu không, người có quyền đặt luật phải chọn lại trước khi bản mới có hiệu lực.
+- Doanh nghiệp đã tự đặt số nào thì số đó thắng mặc định của bản phát hành, kể cả khi bản mới đổi mặc định. Muốn theo mặc định thì bấm thôi tự đặt.
+- Quay về bản phát hành cũ thì không bị chặn. Số nào không hợp với bản cũ sẽ dùng mặc định của bản đó.
+- Hồ sơ đang dở giữ con số lúc nó bắt đầu. Riêng tham số `apply: immediately` được đọc lại trước mỗi bước.
+- Ngày nghỉ đổi là áp dụng ngay, không cần người thứ hai.
+- Trước lát 2a, Workspace chưa có đăng nhập, nên đổi số làm trên Studio và người thứ hai là một tài khoản Studio khác có quyền vận hành doanh nghiệp đó. Số vẫn nằm ở bản chạy; Studio đọc và đổi bằng lệnh đã ký. Lát 2a chuyển phần này sang người của doanh nghiệp, dữ liệu giữ nguyên.
 - Agent không có quyền đặt luật. Agent chỉ được soạn đề xuất đổi tham số.
 - Tham số có `per_org_unit: true` đặt được giá trị riêng cho từng pháp nhân, chi nhánh.
 - Xếp hàng được nhiều bản cấu hình theo ngày hiệu lực, ví dụ mức dịp Tết và ngày trở về mức cũ.
@@ -688,15 +693,15 @@ Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.h
 
 | Schema | Bảng chính |
 |---|---|
-| `registry` | `instance_identity` (một dòng), `org_unit`, `app_user`, `user_role`, `system_connection`, `connection_probe` (kết quả tự dò phiên bản, trường, quyền), `entity_link`, `source_unit` (nối đơn vị với mã ở phần mềm nguồn), `delegation` (ủy quyền duyệt) |
+| `registry` | `instance_identity` (một dòng), `org_unit`, `app_user`, `user_role`, `system_connection`, `connection_probe` (kết quả tự dò phiên bản, trường, quyền), `entity_link`, `source_unit` (nối đơn vị với mã ở phần mềm nguồn), `upload_link` (đường dẫn nạp file dùng một lần, chỉ giữ mã băm), `delegation` (ủy quyền duyệt) |
 | `design` | `release` (bản sao đã kiểm chữ ký) |
 | `knowledge` | `document`, `document_version`, `chunk`, `term`, `metric` |
-| `config` | `version`, `param_value`, `holiday` (ngày nghỉ, cùng phiên bản với tham số) |
+| `config` | `version` (ai đề nghị, ai xác nhận, lý do, ngày áp dụng), `param_value` (chung hoặc theo đơn vị), `holiday` (ngày nghỉ, đánh số phiên bản chung với tham số) |
 | `privacy` | `subject`, `entry` (từ điển, giá trị đã mã hóa), `reveal_log`, `ai_call` |
 | `agent` | `spec`, `skill`, `eval_run` |
-| `runtime` | `event`, `event_wait`, `workflow_run`, `task` (việc giao cho người, việc hoàn tác, hồ sơ bị kẹt), `approval` (gồm cả hồ sơ do quy tắc cứng đòi duyệt), `tool_call`, `notice`, `trace_step`, `conversation`, checkpoint của LangGraph |
+| `runtime` | `event`, `event_wait`, `workflow_run`, `task` (việc giao cho người, việc hoàn tác, hồ sơ bị kẹt), `approval` (gồm cả hồ sơ do quy tắc cứng đòi duyệt), `tool_call`, `notice`, `trace_step`, `schedule_slot` (mỗi việc theo lịch, mỗi đơn vị, mỗi ngày một dòng nên không chạy hai lần), `schedule_clock` (lịch đã xét tới lúc nào), `conversation`, checkpoint của LangGraph |
 | `temporal`, `temporal_visibility` | Dữ liệu riêng của Temporal, mỗi schema một role. Không đọc hay sửa trực tiếp |
-| `mirror` | Bản sao chỉ đọc của dữ liệu đồng bộ, dùng cho báo cáo và biểu đồ |
+| `mirror` | Bản sao chỉ đọc của dữ liệu đồng bộ, dùng cho quy tắc, báo cáo và biểu đồ. `load` là từng lần nạp, `row` là các dòng của lần đó. Lần mới thay toàn bộ lần cũ, giữ 3 lần gần nhất |
 | `audit` | `entry` |
 
 - `design.release` ở CSDL quản lý là bản gốc duy nhất. Mỗi lần gửi được ký số; bản chạy kiểm chữ ký, lưu bản sao rồi biên dịch trong bộ nhớ khi cần. Quy tắc, quyền và luồng không chép ra bảng riêng, nên không có chỗ nào lệch với bản phát hành.
@@ -793,8 +798,8 @@ Chưa dùng plugin LangGraph của Temporal: bài công bố tháng 7/2026 ghi l
 | **T. Bốn phép thử, song song lát 0** | Đọc dữ liệu thật từ Odoo và NetSuite của khách đầu tiên; viết tay bản thiết kế cho khách đó và bấm giờ; 30 câu tiếng Việt với model trên dữ liệu giả đã chuyển mã; đo RAM một bản chạy có đủ PostgreSQL, Temporal và các tiến trình rỗng | Có số đo cho cả bốn. Kết quả kiểm chứng bản khai của adapter, không quyết định cấu trúc |
 | **1. Lõi** | Gói phân hệ, biên dịch, kiểm tra K01 đến K28, cổng tool, quy tắc động và cứng kể cả đường chờ duyệt, bộ thông dịch, adapter `fake` và bảng tính, `agb` | Luồng đơn bán buôn chạy từ dữ liệu qua ba phân hệ. Đổi quy tắc không khởi động lại. Tắt worker giữa chừng rồi bật lại, không ghi trùng |
 | 1a, đã làm | Bộ máy, chạy trên máy phát triển với phần mềm nguồn giả. [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-1a-bo-may-chay-luong.md) | Ba điều ở hàng trên |
-| 1b, đã xong trong máy, chờ lên server | [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-1b-bo-may-len-server.md). Đưa bộ máy vào bản chạy trên server, phát hành được nhiều lần, Studio báo lỗi thiết kế trước khi phát hành, nâng cấp khi còn hồ sơ dở, đo RAM | Một doanh nghiệp trên server chạy trọn một đơn, đổi quy tắc bằng cách phát hành bản mới |
-| 1c | Đổi con số trên bản chạy, nạp Excel, luồng chạy theo lịch, phần còn lại của `agb` | Đổi mức tự duyệt có người thứ hai xác nhận; quy tắc nợ dùng công nợ từ file Excel |
+| 1b, đã làm, chạy trên server từ 30/12/2026 | [Kế hoạch](docs/superpowers/plans/2026-12-29-lat-1b-bo-may-len-server.md). Đưa bộ máy vào bản chạy trên server, phát hành được nhiều lần, Studio báo lỗi thiết kế trước khi phát hành, nâng cấp khi còn hồ sơ dở, đo RAM | Một doanh nghiệp trên server chạy trọn một đơn, đổi quy tắc bằng cách phát hành bản mới |
+| 1c, đã xong trong máy, chờ lên server | [Kế hoạch](docs/superpowers/plans/2026-12-30-lat-1c-doi-so-excel-lich.md). Đổi con số trên bản chạy, nạp Excel, luồng chạy theo lịch, `agb blueprint diff` và `simulate` | Đổi mức tự duyệt có người thứ hai xác nhận; quy tắc nợ dùng công nợ từ file Excel |
 | **2a. Màn hình chỉ đọc** | Đăng nhập và kho bí mật bản tối thiểu, menu theo vai trò, các loại khối, màn hình nhân viên kinh doanh **chỉ xem** từ Odoo: lịch thăm, đơn, KPI. Chưa có AI, chưa ghi | Nhân viên kinh doanh của khách đầu tiên mở hằng ngày trong một tuần. Số trên màn hình khớp với Odoo. Người thiếu quyền bị chặn |
 | **2b. Ghi, duyệt và agent** | `privacy`, `ai-gateway`, hộp duyệt, ủy quyền, lên đơn nhanh qua luồng, chat, nhật ký agent, bộ đánh giá, adapter NetSuite | Hai vai trò xử lý trọn một hồ sơ, một phần qua chat. Mỗi con số AI nói đều bấm xem được nguồn. Không có giá trị thật của trường đã khai trong nội dung gửi AI. Đơn vượt mức không vào được Odoo khi chưa duyệt |
 | **3. Studio đăng ký** | Bước 1, 2, 3, 4a, 4d và 5; hai bộ màn hình còn lại | Tạo một doanh nghiệp mới mà không mở file nào. Lùi bản được |

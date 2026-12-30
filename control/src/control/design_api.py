@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 import blueprint
 import sqlalchemy as sa
-from core.catalog import load_catalog
+from core.catalog import file_feeds, load_catalog
 from core.changes import changes
 from core.checks import Finding, check
 from core.trial import trial_flows
@@ -292,6 +292,7 @@ class TrialOfferOut(BaseModel):
     available: bool
     reason: str | None
     flows: list[TrialFlowOut]
+    customer_from_file: bool = False  # công nợ lấy từ file, nên phải thử với một khách có trong file
 
 
 class TrialIn(BaseModel):
@@ -325,7 +326,8 @@ def _offer(session: Session, inst: Instance) -> TrialOfferOut:
         reason = f"Bản chạy đang ở phiên bản {inst.bundle_version}, chưa có phần chạy luồng. Hãy bấm Nâng cấp trước"
     elif not flows:
         reason = "Bản đang chạy chưa có luồng nào chạy thử được: luồng phải bắt đầu bằng tay và không có bước AI"
-    return TrialOfferOut(available=reason is None, reason=reason, flows=flows)
+    feeds = file_feeds(release.doc, load_catalog()) if release else {}
+    return TrialOfferOut(available=reason is None, reason=reason, flows=flows, customer_from_file=any(e == "receivable" for _, e in feeds))
 
 
 @router.get("/trial")

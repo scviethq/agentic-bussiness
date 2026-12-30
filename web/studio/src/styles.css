@@ -35,7 +35,7 @@ header.row { justify-content: space-between; margin-bottom: 1rem; }
 header.row h1 { margin: 0; }
 .stack { display: grid; gap: 1.1rem; }
 .field { display: grid; gap: 0.35rem; }
-.field > span, legend { font-weight: 600; font-size: 0.93rem; }
+.field > span:not(.small), legend { font-weight: 600; font-size: 0.93rem; }
 input:not([type="checkbox"]), select {
   font: inherit; color: inherit; background: var(--bg);
   border: 1px solid var(--line); border-radius: 8px; padding: 0.55rem 0.7rem;
@@ -59,7 +59,7 @@ pre.reason {
 }
 pre.reason.note { background: var(--soft); color: var(--ink); }
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--line); }
+th, td { vertical-align: top; text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--line); }
 th { font-size: 0.82rem; color: var(--ink2); font-weight: 600; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1.25rem; margin: 0 0 1.25rem; }
 .facts dt { color: var(--ink2); }
@@ -69,13 +69,16 @@ th { font-size: 0.82rem; color: var(--ink2); font-weight: 600; }
 .badge-error { color: var(--red); background: var(--redsoft); }
 .badge-busy { color: var(--ink); }
 .panel { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.25rem; margin: 1.25rem 0; }
+.section .panel { margin: 0; }
 .panel h2 { font-size: 1.1rem; margin: 0; }
 .panel p { margin: 0; }
 .small { font-size: 0.82rem; max-width: 24rem; }
+.stack.tight { gap: 0.5rem; }
+p.note { background: var(--soft); border-radius: 8px; padding: 0.6rem 0.8rem; }
 .section h3 { font-size: 0.95rem; margin: 0; }
 .section p { margin: 0; }
 .bullets { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
-.bullets.bad { color: var(--red); }
+.bad { color: var(--red); }
 details summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; }
 details[open] summary { margin-bottom: 0.4rem; }
 .upload { position: relative; overflow: hidden; }

@@ -43,3 +43,16 @@ def load_catalog() -> Catalog:
         events.update({f"{m['key']}.{k}": v for k, v in m.get("events", {}).items()})
         entities.update(m["entities"])
     return Catalog(tools, events, entities, {a["key"]: a for a in _read(_folder("adapter") / "adapters")})
+
+
+def file_feeds(doc: dict, catalog: Catalog) -> dict[tuple[str, str], dict]:
+    """(hệ thống, loại dữ liệu) nào có người nạp từ file Excel hay CSV."""
+    out = {}
+    for module in doc["module_instances"].values():
+        for entity, feed in module.get("data", {}).items():
+            system_id = feed.get("system_id", module["system_id"])
+            system = doc["systems"][system_id]
+            adapter = catalog.adapters.get(system.get("connection", {}).get("platform"))
+            if adapter and adapter["transport"] == "file" and entity in adapter["entities"]:
+                out.setdefault((system_id, entity), {"system": system["name"], "every": feed.get("every")})
+    return out

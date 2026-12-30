@@ -13,7 +13,7 @@ from typing import Annotated, Any
 from urllib.parse import unquote
 
 import sqlalchemy as sa
-from core.catalog import load_catalog
+from core.catalog import file_feeds, load_catalog
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
@@ -37,15 +37,7 @@ def _file_feeds(engine: sa.Engine) -> dict[tuple[str, str], dict]:
     """(hệ thống, loại dữ liệu) nào lấy từ file, theo bản phát hành đang chạy."""
     from engine.releases import current
 
-    doc, catalog, out = current(engine).program.doc, load_catalog(), {}
-    allowed = catalog.adapters["spreadsheet"]["entities"]
-    for module in doc["module_instances"].values():
-        for entity, feed in module.get("data", {}).items():
-            system_id = feed.get("system_id", module["system_id"])
-            system = doc["systems"][system_id]
-            if system.get("connection", {}).get("platform") == "spreadsheet" and entity in allowed:
-                out.setdefault((system_id, entity), {"system": system["name"], "every": feed.get("every")})
-    return out
+    return file_feeds(current(engine).program.doc, load_catalog())
 
 
 def make_link(engine: sa.Engine, system_id: str, entity: str, token_hash: str, by: str) -> dict:
