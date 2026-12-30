@@ -274,6 +274,11 @@ def state(engine: sa.Engine) -> State:
     return State(base, shown, [Version(**r, changes=changed.get(r["no"], [])) for r in rows], off)
 
 
+def unusable(c: sa.Connection, doc: dict) -> list[str]:
+    """Những con số đang đặt mà bản phát hành sắp nhận không dùng được."""
+    return numbers.problems(doc, _settings(c), datetime.now(UTC))
+
+
 def _changes(c: sa.Connection, nos: list[int]) -> dict[int, list[Change]]:
     out: dict[int, list[Change]] = {}
     for r in c.execute(sa.text("SELECT version_no, param, org_unit_id, value FROM config.param_value WHERE version_no = ANY(:n) ORDER BY param, org_unit_id"), {"n": nos}):

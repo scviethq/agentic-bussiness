@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 from datetime import timedelta
-from typing import Protocol
+from typing import Any, Protocol
 
 from temporalio.client import Client
 from temporalio.common import WorkflowIDReusePolicy
@@ -16,7 +16,7 @@ from control.provisioning.lifecycle import (
     UpgradeFleet,
     UpgradeInstance,
 )
-from control.provisioning.release import PublishRelease, RunTrial
+from control.provisioning.release import AskInstance, PublishRelease
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 
 WORKFLOWS: dict[str, type] = {
@@ -29,7 +29,7 @@ WORKFLOWS: dict[str, type] = {
     "purge": PurgeInstance,
     "release": PublishRelease,
 }
-ALL_WORKFLOWS = [*set(WORKFLOWS.values()), UpgradeFleet, ListBackups, RunTrial]
+ALL_WORKFLOWS = [*set(WORKFLOWS.values()), UpgradeFleet, ListBackups, AskInstance]
 
 
 class AlreadyRunning(Exception):
@@ -40,8 +40,12 @@ class BackupsUnavailable(Exception):
     """Chưa đọc được danh sách sao lưu; nội dung là lý do."""
 
 
-class TrialFailed(Exception):
-    """Không chạy thử được; nội dung là lý do."""
+class InstanceRefused(Exception):
+    """Bản chạy không làm lệnh này; nội dung là lý do. `asked_wrong`: người gửi phải sửa gì đó, không phải lỗi đường truyền."""
+
+    def __init__(self, message: str, asked_wrong: bool = False):
+        self.asked_wrong = asked_wrong
+        super().__init__(message)
 
 
 SILENT = "Bộ phận triển khai không trả lời, hãy thử lại sau ít phút."
@@ -60,8 +64,8 @@ class ProvisionStarter(Protocol):
         """Hỏi worker, chờ có hạn. raise BackupsUnavailable."""
         ...
 
-    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
-        """Chạy thử một đơn, chờ có hạn. raise TrialFailed."""
+    def ask(self, instance_id: str, command: str, args: dict) -> Any:
+        """Gửi một lệnh cho bản chạy, chờ có hạn. raise InstanceRefused."""
         ...
 
 
@@ -94,7 +98,7 @@ class TemporalStarter:
     def start_fleet(self, slugs: list[str], target: str) -> None:
         self._call(self._start(UpgradeFleet, [slugs, target], self.fleet_id))
 
-    def _ask(self, workflow: type, args: list, name: str) -> dict:
+    def _wait_for(self, workflow: type, args: list, name: str) -> dict:
         """Chạy một workflow rồi chờ câu trả lời."""
         limit = self.LIST_TIMEOUT_SECONDS
         return self._call(self.client.execute_workflow(
@@ -103,18 +107,18 @@ class TemporalStarter:
 
     def list_backups(self, instance_id: str) -> list[dict]:
         try:
-            answer = self._ask(ListBackups, [instance_id], f"backups-{instance_id}")
+            answer = self._wait_for(ListBackups, [instance_id], f"backups-{instance_id}")
         except Exception as e:
             raise BackupsUnavailable(SILENT) from e
         if answer["problem"]:
             raise BackupsUnavailable(answer["problem"])
         return answer["backups"]
 
-    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
+    def ask(self, instance_id: str, command: str, args: dict) -> Any:
         try:
-            answer = self._ask(RunTrial, [instance_id, workflow_id, values], f"trial-{instance_id}")
+            answer = self._wait_for(AskInstance, [instance_id, command, args], f"ask-{instance_id}")
         except Exception as e:
-            raise TrialFailed(SILENT) from e
+            raise InstanceRefused(SILENT) from e
         if answer["problem"]:
-            raise TrialFailed(answer["problem"])
-        return answer
+            raise InstanceRefused(answer["problem"], asked_wrong=answer["status"] in (409, 422))
+        return answer["body"]

@@ -37,6 +37,10 @@ RIGHTS = {
     ("POST", ONE + "/publish"): ("member", None),
     ("GET", ONE + "/trial"): ("member", None),
     ("POST", ONE + "/trial"): ("member", {"workflow_id": "wf_spend", "values": {}}),
+    ("GET", ONE + "/config"): ("member", None),
+    ("POST", ONE + "/config"): ("member", {"changes": [{"param": "x", "value": 1}], "reason": "x", "base": 0}),
+    ("POST", ONE + "/config/holidays"): ("member", {"days": {}, "reason": "x", "base": 0}),
+    ("POST", ONE + "/config/{no}/decision"): ("member", {"approve": True}),
     ("POST", ONE + "/retry"): ("member", None),
     ("POST", ONE + "/pause"): ("member", None),
     ("POST", ONE + "/resume"): ("member", None),
@@ -94,7 +98,7 @@ def test_table_of_rights(route, raw_client, client, lan, minh, shop, session):
     who, body = RIGHTS[route]
     if "{version}" in path:
         assert client.post(shop + "/publish").status_code == 202
-    path = path.format(slug="thu-lan", user_id=user_id(session, MINH), version=1)
+    path = path.format(slug="thu-lan", user_id=user_id(session, MINH), version=1, no=1)
     for browser, refused in zip((raw_client, minh, lan, client), (*REFUSED[who], None), strict=True):
         r = browser.request(method, path, json=body)
         if refused:

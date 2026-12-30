@@ -31,7 +31,7 @@ from control.api_common import (
 )
 from control.models import Business, Deployment, Draft, Instance, Release, User
 from control.operations import STATUS_WORDS, begin_operation, lock_idle
-from control.provisioning.starter import TrialFailed
+from control.provisioning.starter import InstanceRefused
 from control.versions import is_newer
 
 MAX_BYTES = 1_000_000  # nginx của Studio cũng chặn ở 1 MB
@@ -346,6 +346,6 @@ def run_trial(slug: str, body: TrialIn, session: SessionDep, user: CurrentUser, 
     session.commit()
     session.close()  # đừng giữ kết nối CSDL trong lúc chờ worker
     try:
-        return request.app.state.starter.run_trial(instance_id, body.workflow_id, body.values)
-    except (TrialFailed, ConnectionError) as e:
+        return request.app.state.starter.ask(instance_id, "trial", body.model_dump())
+    except (InstanceRefused, ConnectionError) as e:
         raise HTTPException(503, f"Chưa chạy thử được. {e}") from e

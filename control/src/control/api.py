@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import accounts, audit, auth_api, catalog, design_api, lifecycle_api
+from control import accounts, audit, auth_api, catalog, config_api, design_api, lifecycle_api
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -259,6 +259,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
     app.include_router(router)
     app.include_router(lifecycle_api.router)
     app.include_router(design_api.router)
+    app.include_router(config_api.router)
     return app
 
 
@@ -269,7 +270,7 @@ class _TemporalUnavailable:
     def start(self, *args) -> None:
         raise ConnectionError("Chưa kết nối được Temporal")
 
-    start_fleet = list_backups = run_trial = start
+    start_fleet = list_backups = ask = start
 
 
 def build_app() -> FastAPI:

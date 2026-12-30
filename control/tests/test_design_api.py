@@ -189,9 +189,9 @@ def test_trial_wrong_request(client, running, starter, body):
 
 
 def test_trial_problem_is_shown(client, running, starter):
-    from control.provisioning.starter import TrialFailed
+    from control.provisioning.starter import InstanceRefused
 
-    starter.fail_with(TrialFailed("Chiết khấu phải là số từ 0 đến 100"))
+    starter.fail_with(InstanceRefused("Chiết khấu phải là số từ 0 đến 100"))
     r = client.post(TRIAL, json=ORDER)
     assert r.status_code == 503 and "Chiết khấu phải là số từ 0 đến 100" in r.json()["detail"]
 

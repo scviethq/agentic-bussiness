@@ -23,7 +23,7 @@ from control.versions import is_newer
 
 SYSTEM_ACTOR = "system:provisioning"
 ENGINE_WAIT = timedelta(minutes=2)  # trang đã trả lời mà bộ máy vẫn chưa lên: thôi chờ để còn lùi bản
-TRIAL_SECONDS = 52  # bản chạy tự bỏ cuộc sau 45 giây; nginx của Studio cắt ở 60 giây
+ASK_SECONDS = 52  # chạy thử lâu nhất: bản chạy tự bỏ cuộc sau 45 giây; nginx của Studio cắt ở 60 giây
 CHANGEABLE = {"bundle_version", "removed_at", "purged_at"}
 
 
@@ -289,20 +289,20 @@ class ProvisionActivities:
             return version
 
     @activity.defn
-    def run_trial(self, instance_id: str, workflow_id: str, values: dict) -> dict:
-        """Ký lệnh chạy thử và chờ bản chạy làm xong. Gọi một lần là một đơn, nên không bao giờ tự gọi lại."""
+    def ask_instance(self, instance_id: str, command: str, args: dict) -> dict:
+        """Ký một lệnh và chờ bản chạy làm xong. Mỗi lần gọi là một chữ ký mới, tức một lần làm mới, nên không tự gọi lại."""
         with self.session_factory() as s:
             url = self._load(s, instance_id)[0].url
-        payload = {"command": "trial", "instance_id": instance_id, "issued_at": datetime.now(UTC).isoformat(),
-                   "args": {"workflow_id": workflow_id, "values": values}}
+        payload = {"command": command, "instance_id": instance_id, "issued_at": datetime.now(UTC).isoformat(),
+                   "args": args}
         try:
             r = self.http.post(f"{url}/internal/command", json=sign(payload, self.settings.signing_private_key).model_dump(),
-                               timeout=TRIAL_SECONDS)
-        except httpx.HTTPError as e:
-            raise ApplicationError("Không gọi được bản chạy, hoặc nó trả lời quá lâu", non_retryable=True) from e
+                               timeout=ASK_SECONDS)
+        except httpx.HTTPError:
+            return {"status": 503, "problem": "Không gọi được bản chạy, hoặc nó trả lời quá lâu", "body": None}
         if r.status_code != 200:
-            raise ApplicationError(_said(r), non_retryable=True)
-        return r.json()
+            return {"status": r.status_code, "problem": _said(r), "body": None}
+        return {"status": 200, "problem": None, "body": r.json()}
 
     @activity.defn
     def begin_upgrade(self, slug: str, target: str) -> str | None:
@@ -353,4 +353,4 @@ class ProvisionActivities:
         return [self.load_operation, self.reserve_endpoint, self.create_instance, self.wait_healthy, self.push_release,
                 self.backup_instance, self.stop_instance, self.destroy_instance, self.wait_version, self.begin_upgrade, self.note,
                 self.restore_instance, self.list_backups, self.instance_state, self.check_running, self.mark,
-                self.finish_operation, self.run_trial]
+                self.finish_operation, self.ask_instance]

@@ -15,7 +15,7 @@ from control.provisioning.lifecycle import (
     UpgradeFleet,
     UpgradeInstance,
 )
-from control.provisioning.release import PublishRelease, RunTrial
+from control.provisioning.release import AskInstance, PublishRelease
 from control.provisioning.workflow import TASK_QUEUE, ProvisionInstance
 from control.worker import serve
 
@@ -312,17 +312,17 @@ async def test_send_already_done_is_not_repeated(env):
     assert fakes.calls == [] and result == "stale"
 
 
-async def trial(env, **kw):
+async def asked(env, **kw):
     fakes = Fakes(**kw)
-    async with serve(env.client, [RunTrial], fakes.all()):
-        return fakes, await env.client.execute_workflow(RunTrial.run, args=["inst-1", "wf_x", {"discount": 6}], id=f"t-{uuid.uuid4()}", task_queue=TASK_QUEUE)
+    async with serve(env.client, [AskInstance], fakes.all()):
+        return fakes, await env.client.execute_workflow(AskInstance.run, args=["inst-1", "trial", {"discount": 6}], id=f"t-{uuid.uuid4()}", task_queue=TASK_QUEUE)
 
 
-async def test_trial(env):
-    _, got = await trial(env)
-    assert got == {"status": "done", "lines": [], "echo": ["wf_x", {"discount": 6}], "problem": None}
+async def test_ask(env):
+    _, got = await asked(env)
+    assert got == {"status": 200, "problem": None, "body": ["trial", {"discount": 6}]}
 
 
-async def test_trial_is_never_repeated(env):
-    fakes, got = await trial(env, fail={"trial": RuntimeError("mất kết nối")})
-    assert fakes.calls == ["trial"] and got == {"problem": "mất kết nối"}
+async def test_ask_is_never_repeated(env):
+    fakes, got = await asked(env, fail={"ask": RuntimeError("mất kết nối")})
+    assert fakes.calls == ["ask"] and got == {"status": 503, "problem": "mất kết nối", "body": None}
