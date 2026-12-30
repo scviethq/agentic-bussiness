@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Row, Show } from "../api";
 import { addDays, daysBetween, hour, isoDay, shortDay, show as say, status, today } from "../format";
 
@@ -5,7 +6,7 @@ const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ n
 const weekday = (iso: string) => WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
 
 /** Việc theo từng ngày. Tới hai tuần thì hiện cả ngày trống, dài hơn thì chỉ hiện ngày có việc. */
-export function Calendar({ show, rows, range }: { show: Show; rows: Row[]; range?: [string, string] }) {
+export function Calendar({ show, rows, range, actions }: { show: Show; rows: Row[]; range?: [string, string]; actions?: (row: Row) => ReactNode }) {
   const byDay = new Map<string, Row[]>();
   for (const r of rows) {
     const d = isoDay(String(r[show.start!]));
@@ -28,6 +29,7 @@ export function Calendar({ show, rows, range }: { show: Show; rows: Row[]; range
                 <span>{say(r[show.title!])}</span>
                 {show.person && r[show.person] ? <span className="muted">{say(r[show.person])}</span> : null}
                 {state ? <span className="state">{status(String(state))}</span> : null}
+                {actions && <div className="acts">{actions(r)}</div>}
               </div>
             );
           })}

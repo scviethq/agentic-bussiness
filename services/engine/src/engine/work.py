@@ -144,7 +144,7 @@ def run_page(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, ru
         "approvals": [_ask(program, workflow, book, a, ruled) for a in approvals],
         "tasks": [{"id": str(t["id"]), "kind": t["kind"], "step": _step_name(engine, t), "note": t["note"], "due_at": t["due_at"],
                    "fields": [] if t["kind"] == "stuck" else form_fields(t["fields"], _form_of(program, workflow, t["step"])), "values": given.get(str(t["id"]), {}),
-                   "needs": sorted(t["fields"].get("needs") or []) if t["kind"] == "stuck" else [], "can_skip": t["kind"] == "stuck" and t["fields"].get("needs") is not None,
+                   "needs": _need_fields(engine, program, run, t) if t["kind"] == "stuck" else [], "can_skip": t["kind"] == "stuck" and t["fields"].get("needs") is not None,
                    "unclear": t["kind"] == "stuck" and bool(unclear)} for t in tasks],
         "can_cancel": run["ended_at"] is None and run["cancel_by"] is None and (owner or run["requester"] == user_id and "requester" in workflow.get("cancel_by", [])),
         "cancelling": run["ended_at"] is None and run["cancel_by"] is not None,
@@ -238,13 +238,30 @@ def start_form(program: Program, workflow_id: str) -> dict:
     return {}
 
 
+def _need_fields(engine: sa.Engine, program: Program, run: sa.RowMapping, t: sa.RowMapping) -> list[dict]:
+    """Muốn bỏ qua bước kẹt thì phải nhập tay những số bước sau cần."""
+    step = _step(engine, {"release_seq": run["release_seq"], "workflow_id": run["workflow_id"], "step": t["step"]})
+    out = program.catalog.tools.get(step.get("tool", ""), {}).get("output", {}) or step.get("output", {})
+    found = []
+    for k in sorted(t["fields"].get("needs") or []):
+        spec = out.get(k, {})
+        if "entity" in spec:
+            spec = program.catalog.entities[spec["entity"]]["fields"][spec["field"]]
+        found.append({"key": k, "label": spec.get("label", k), "type": spec.get("type", "string"), "required": True, "default": None, "pick": None})
+    return found
+
+
 def _step_name(engine: sa.Engine, row: sa.RowMapping) -> str:
+    return _step(engine, row).get("name", row["step"].rpartition("/")[2])
+
+
+def _step(engine: sa.Engine, row: Mapping) -> dict:
     """`goi_con.1/buoc`: bước nằm trong một luồng con."""
     workflows, workflow_id = at(engine, row["release_seq"]).program.workflows, row["workflow_id"]
     *callers, last = row["step"].split("/")
     for name in callers:
         workflow_id = workflows[workflow_id]["steps"][name.rpartition(".")[0]]["workflow_id"]
-    return workflows[workflow_id]["steps"].get(last, {}).get("name", last)
+    return workflows[workflow_id]["steps"].get(last, {})
 
 
 def _waiting_for(c: sa.Connection, program: Program, run: sa.RowMapping) -> str:
@@ -304,7 +321,7 @@ def find(program: Program, sources: Mapping[str, Adapter], key: str, q: str | No
         return []
     words = (q or "").casefold().split()
     found = [{"id": str(r[key]), "name": r.get(name) or str(r[key]), "hint": (r.get(hint) if hint else None) or str(r[key])} for r in rows]
-    return [f for f in found if all(w in f"{f['name']} {f['hint']}".casefold() for w in words)][: None if ids is not None else limit]
+    return [f for f in found if all(w in f"{f['name']} {f['hint']} {f['id']}".casefold() for w in words)][: None if ids is not None else limit]
 
 
 def form_fields(fields: dict, shown: dict | None = None) -> list[dict]:

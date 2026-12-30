@@ -1,19 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, UNAUTHORIZED_EVENT, api, type Me, type Menu } from "./api";
+import { useCounts } from "./bell";
+import { Approvals } from "./pages/Approvals";
 import { Connections } from "./pages/Connections";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { People } from "./pages/People";
+import { RunPage } from "./pages/RunPage";
 import { SetPassword } from "./pages/SetPassword";
 import { ViewPage } from "./pages/ViewPage";
+import { Work } from "./pages/Work";
 
-type Route = { page: "home" | "people" | "connections" } | { page: "view"; id: string } | { page: "password"; token: string };
+type Route = { page: "home" | "people" | "connections" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
-  const view = hash.match(/^#\/v\/(\w+)$/);
-  if (view) return { page: "view", id: view[1] };
+  const view = hash.match(/^#\/v\/(\w+)(?:\?(.*))?$/);
+  if (view) return { page: "view", id: view[1], given: view[2] ?? "" };
+  const run = hash.match(/^#\/ho-so\/([\w-]+)$/);
+  if (run) return { page: "run", id: run[1] };
   const password = hash.match(/^#\/dat-mat-khau\/([\w-]+)$/);
   if (password) return { page: "password", token: password[1] };
+  if (hash === "#/viec-cua-toi") return { page: "work" };
+  if (hash === "#/hop-duyet") return { page: "approvals" };
   if (hash === "#/nguoi-dung") return { page: "people" };
   if (hash === "#/ket-noi") return { page: "connections" };
   return { page: "home" };
@@ -72,6 +80,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
   const [menu, setMenu] = useState<Menu | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false); // menu trên điện thoại
+  const counts = useCounts();
 
   const load = useCallback(() => {
     setError(null);
@@ -89,16 +98,22 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
     }
   }
 
-  const here = (hash: string) => (window.location.hash || "#/") === hash ? "page" as const : undefined;
+  const here = (hash: string) => (window.location.hash || "#/").split("?")[0] === hash ? "page" as const : undefined;
+  const todo = counts ? counts.tasks + counts.notices : 0;
+  // Người chưa có vai trò vẫn có thể được nhờ duyệt thay.
+  const works = Boolean(menu?.roles.length) || todo > 0 || (counts?.approvals ?? 0) > 0;
   const groups = [...new Set(menu?.menu.map((m) => m.group ?? "") ?? [])];
 
   function page() {
     if (route.page === "people") return me.is_admin ? <People me={me} onChanged={load} /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "connections") return me.is_admin ? <Connections /> : <p className="muted">Bạn không có trang này.</p>;
+    if (route.page === "work") return <Work />;
+    if (route.page === "approvals") return <Approvals />;
+    if (route.page === "run") return <RunPage key={route.id} id={route.id} />;
     if (!menu) return error ? <button onClick={load}>Thử lại</button> : <p className="muted">Đang tải…</p>;
     if (route.page === "view") {
       const view = menu.views[route.id];
-      return view ? <ViewPage key={route.id} id={route.id} view={view} units={menu.org_units} /> : <p className="muted">Bạn không có màn hình này.</p>;
+      return view ? <ViewPage key={`${route.id}?${route.given}`} id={route.id} view={view} units={menu.org_units} given={Object.fromEntries(new URLSearchParams(route.given))} /> : <p className="muted">Bạn không có màn hình này.</p>;
     }
     return <Home me={me} menu={menu} />;
   }
@@ -106,7 +121,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
   return (
     <div className={open ? "desk open" : "desk"}>
       <header className="bar">
-        <button className="menu-button" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>Menu</button>
+        <button className="menu-button" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)}>Menu<Count n={todo + (counts?.approvals ?? 0)} /></button>
         <a className="brand" href="#/">{me.business}</a>
         <span className="grow" />
         <span className="muted who">{me.name}</span>
@@ -114,6 +129,10 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
       </header>
       <nav id="menu" className="side" aria-label="Menu">
         <a href="#/" aria-current={here("#/")}>Trang chủ</a>
+        {works && <>
+          <a href="#/viec-cua-toi" aria-current={here("#/viec-cua-toi")}>Việc của tôi<Count n={todo} /></a>
+          <a href="#/hop-duyet" aria-current={here("#/hop-duyet")}>Hộp duyệt<Count n={counts?.approvals ?? 0} /></a>
+        </>}
         {groups.map((g) => (
           <div key={g} className="group">
             {g && <span className="group-name">{g}</span>}
@@ -138,3 +157,5 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
     </div>
   );
 }
+
+const Count = ({ n }: { n: number }) => (n > 0 ? <span className="count"><span aria-hidden="true">{n > 99 ? "99+" : n}</span><span className="hidden">{`, ${n} đang chờ`}</span></span> : null);
