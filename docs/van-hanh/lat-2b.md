@@ -56,7 +56,7 @@ Trang nhắc "phần mềm nguồn có thể đã ghi rồi" thì phải mở ph
 
 ### Nền tảng làm gì trong Odoo
 
-- Đơn chỉ được tạo sau khi đã duyệt xong. Nền tảng tạo nháp, so tổng tiền trước thuế với số đã duyệt, khớp mới xác nhận. Lệch quá 1 đồng thì hủy nháp và báo lý do.
+- Đơn chỉ được tạo sau khi đã duyệt xong. Nền tảng tạo nháp, so tổng tiền (trước hoặc sau thuế) với số đã duyệt, khớp mới xác nhận. Lệch quá 1 đồng thì hủy nháp và báo lý do.
 - Ô **Chứng từ gốc** của đơn giữ mã hồ sơ. Đừng sửa ô này: mất mạng giữa chừng thì nền tảng dựa vào nó để tìm lại, không tạo đơn thứ hai.
 - Hủy hồ sơ sau khi đã có đơn thì đơn trong Odoo cũng được hủy, trừ khi Odoo không cho.
 - Đơn và kho cùng ở Odoo thì khoảng 5 phút một lần nền tảng xem đơn đã giao đủ chưa, để hồ sơ đi tiếp.
