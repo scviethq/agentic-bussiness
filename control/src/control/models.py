@@ -106,6 +106,7 @@ class Deployment(Base):
     signature: Mapped[str | None] = mapped_column(Text)
     key_id: Mapped[str | None] = mapped_column(Text)
     result: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)  # chỉ ghi khi dùng lại một bản cũ
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

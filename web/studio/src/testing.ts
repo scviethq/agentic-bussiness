@@ -47,6 +47,12 @@ export const KNOWN: DesignCatalog = {
     sales_target: { label: "Chỉ tiêu bán hàng", shared: false, module_type: "sales", fields: { amount: { label: "Chỉ tiêu", personal: null } } },
     customer: { label: "Khách hàng", shared: true, module_type: "crm", fields: { customer_id: { label: "Mã khách", personal: null }, name: { label: "Tên khách", personal: "name" }, phone: { label: "Điện thoại", personal: "phone" } } },
   },
+  view_templates: [{ id: "view_my_orders", module_type: "sales", workflow_ids: [], view: { label: "Đơn của tôi", template: "sales.my_orders", filters: { period: { label: "Ngày đặt", type: "date_range", default: "this_month" } },
+    blocks: { list: { kind: "table", order: 0, size: "full", source: { tool: "sales.list_orders", with: { period: "$filters.period" } }, show: { columns: { order_code: { label: "Số đơn", order: 0 } } } } } } }],
+  read_tools: {
+    "sales.list_orders": { label: "Các đơn bán", module_type: "sales", filters: ["period"], fields: { order_id: { label: "Mã đơn", format: "text" }, order_code: { label: "Số đơn", format: "text" }, ordered_at: { label: "Ngày đặt", format: "datetime" }, amount: { label: "Giá trị", format: "money" }, status: { label: "Trạng thái", format: "status" } } },
+    "crm.find": { label: "Tìm khách", module_type: "crm", filters: ["q"], fields: { customer_name: { label: "Tên khách", format: "person" } } },
+  },
   role_templates: [{ key: "sales_rep", label: "Nhân viên kinh doanh", scope: "own", source_module_type: "sales", access: { sales: "write", crm: "write" }, duties: [["Thăm đại lý", "sales", true]] }],
 };
 

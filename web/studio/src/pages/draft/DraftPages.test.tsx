@@ -176,7 +176,7 @@ test("phần mềm chưa khai vai trò nào thì tạo luôn, cùng một lần 
 });
 
 test("sửa một việc thì giữ phần trang không hiện", async () => {
-  const role = { label: "Kinh doanh", scope: "own", enabled: true, home: "view_don", system_access: { sys_1: { external_role_ids: ["xr_kd"], module_access: { mi_ban1: "write" as const }, tools: { "order.create": "allow" as const } } },
+  const role = { label: "Kinh doanh", scope: "own", enabled: true, home: { the: { view_id: "view_don", block: "list", order: 0 } }, system_access: { sys_1: { external_role_ids: ["xr_kd"], module_access: { mi_ban1: "write" as const }, tools: { "order.create": "allow" as const } } },
     duties: { duty_don: { name: "Lập đơn", module_instance_ids: ["mi_ban1"], writes: true, performed_by: "person" as const, workflow_id: "wf_don", start: { schedule: { time: "$params.gio" } } } } };
   const { user, sent } = open("vai-tro", withDoc({ ...ODOO, roles: { role_kd: role } }));
   await user.click(await screen.findByRole("button", { name: "Sửa việc Lập đơn" }));

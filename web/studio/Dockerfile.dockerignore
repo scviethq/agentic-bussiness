@@ -1,0 +1,13 @@
+*
+!studio/package.json
+!studio/pnpm-lock.yaml
+!studio/tsconfig.json
+!studio/vite.config.ts
+!studio/index.html
+!studio/src
+!studio/nginx.conf
+!workspace/src/api.ts
+!workspace/src/format.ts
+!workspace/src/styles.css
+!workspace/src/blocks
+**/*.test.tsx

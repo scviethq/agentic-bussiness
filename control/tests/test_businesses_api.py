@@ -119,3 +119,4 @@ def test_catalog_for_the_design_pages(client):
     assert {e["module_type"] for e in known["entities"].values()} <= types
     for t in known["role_templates"]:
         assert {t["source_module_type"], *t["access"], *(d[1] for d in t["duties"])} - {None} <= types
+    assert {t["module_type"] for t in known["view_templates"]} | {t["module_type"] for t in known["read_tools"].values()} <= types

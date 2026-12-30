@@ -48,7 +48,7 @@ def test_from_example_to_a_changed_rule_and_back(control, worker):
     story = trial(6)
     assert ASKS not in story and "bản phát hành số 2" in story
 
-    publish(version=1)
+    publish(version=1, reason="Quay về mức cũ")
     story = trial(6)
     assert ASKS in story and "bản phát hành số 1" in story
     assert boxes() == before
