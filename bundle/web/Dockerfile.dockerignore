@@ -1,0 +1,9 @@
+# Danh sách cho phép: mặc định chặn hết, chỉ mở những gì image instance-web cần.
+*
+!web/workspace
+!bundle/web
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/.env
+**/.env.*

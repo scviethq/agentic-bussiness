@@ -14,7 +14,7 @@ def _customer_debt(read: Read, args: dict) -> dict:
     return {"amount": sum(r["amount"] for r in rows), "credit_limit": limits.pop() if len(limits) == 1 else None}
 
 
-AGES = ((0, "Chưa đến hạn"), (30, "Quá 1–30 ngày"), (60, "Quá 31–60 ngày"), (90, "Quá 61–90 ngày"), (float("inf"), "Quá trên 90 ngày"))
+AGES = ((0, "Chưa đến hạn"), (30, "1–30 ngày"), (60, "31–60 ngày"), (90, "61–90 ngày"), (float("inf"), "Trên 90 ngày"))
 NO_DUE_DATE = "Không ghi hạn"
 
 

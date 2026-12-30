@@ -158,7 +158,7 @@ def test_receivables(at_noon):
         {"customer_id": "K1", "amount": 10, "due_date": "2026-12-30"}, {"customer_id": "K1", "amount": 20, "due_date": "2026-11-30"},
         {"customer_id": "K2", "amount": 40, "due_date": "2026-01-01"}, {"customer_id": "K3", "amount": 80}])
     ages = {r["bucket"]: r["amount"] for r in TOOLS["accounting.receivable_by_age"](read, {})}
-    assert ages == {"Chưa đến hạn": 10, "Quá 1–30 ngày": 20, "Quá 31–60 ngày": 0, "Quá 61–90 ngày": 0, "Quá trên 90 ngày": 40, "Không ghi hạn": 80}
+    assert ages == {"Chưa đến hạn": 10, "1–30 ngày": 20, "31–60 ngày": 0, "61–90 ngày": 0, "Trên 90 ngày": 40, "Không ghi hạn": 80}
     assert TOOLS["accounting.receivable_summary"](read, {}) == {"overdue_amount": 60, "overdue_last_week": None}
     listed = TOOLS["accounting.list_receivables"](read, {})
     assert [(r["customer_name"], r["amount"], r["overdue_days"]) for r in listed] == [("K2", 40, 363), ("Đại lý Một", 30, 30), ("K3", 80, None)]
