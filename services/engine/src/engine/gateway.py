@@ -183,6 +183,8 @@ class Gateway:
         program, who = release.program, call.caller
         entity, op = spec["writes"]["entity"], spec["writes"]["op"]
         source = self._source(program, call.module_instance_id, entity)
+        if getattr(source, "read_only", False):
+            raise ToolRefused(f"{call.tool} cần ghi vào một bảng tính, mà bảng tính chỉ đọc được")
         rules = hard_rules(program, call.tool, call.module_instance_id, org_unit_id=who.org_unit_id, on=datetime.now(LOCAL).date())
         with self._one_at_a_time(f"key:{call.key}", f"data:{call.module_instance_id}:{entity}", *(f"rule:{r}" for r in rules)):
             known = self._earlier(call, args)
@@ -296,12 +298,15 @@ class Gateway:
             raise ToolRefused(f"Quy tắc “{rule['name']}” thiếu số để xét: {e}") from e
 
     @staticmethod
-    def no_figure(rule: dict, missing: list[str]) -> str:
+    def no_figure(rule: dict, missing: dict[str, str | None]) -> str:
         where = ", ".join(f"{n} (từ {rule['facts'][n]['tool']})" for n in missing)
-        return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”"
+        why = ". ".join(dict.fromkeys(w for w in missing.values() if w))
+        return f"Không lấy được số liệu {where} nên chưa xét được quy tắc “{rule['name']}”" + (f". {why}" if why else "")
 
-    def facts(self, program: Program, rule: dict, given: dict, params: dict) -> tuple[dict, list[str]]:
+    def facts(self, program: Program, rule: dict, given: dict, params: dict) -> tuple[dict, dict[str, str | None]]:
+        """(số liệu, những số không có và vì sao). Số liệu nạp từ file mà đã quá cũ thì coi như không có."""
         facts: dict[str, Any] = {}
+        missing: dict[str, str | None] = {}
         for name, f in rule.get("facts", {}).items():
             tool = TOOLS.get(f["tool"])
             if tool is None:
@@ -309,7 +314,28 @@ class Gateway:
             wanted = {k: v for k, v in resolve(f.get("with", {}), {"input": given, "params": params}).items() if v is not None}
             got = tool(self._reader(program, f["module_instance_id"]), wanted)
             facts[name] = got.get(f["field"]) if isinstance(got, dict) else None
-        return facts, [n for n, v in facts.items() if v is None]
+            files = [self._file_age(program, f["module_instance_id"], entity, f.get("max_age")) for entity in program.catalog.tools[f["tool"]].get("reads", [])]
+            if old := next((why for why, stale in files if stale), None):
+                facts[name] = None
+            if facts[name] is None:
+                missing[name] = old or next((why for why, _ in files if why), None)
+        return facts, missing
+
+    def _file_age(self, program: Program, module_instance_id: str, entity: str, max_age: str | None) -> tuple[str | None, bool]:
+        """(câu nói về file đang dùng, file có quá cũ không). Loại dữ liệu không lấy từ file thì (None, False)."""
+        try:
+            source = self._source(program, module_instance_id, entity)
+        except ToolRefused:
+            return None, False
+        if not hasattr(source, "loaded_at"):
+            return None, False
+        what, at = program.catalog.entities[entity]["label"], source.loaded_at(entity)
+        if at is None:
+            return f"Chưa nạp file {what} lần nào", True
+        said = f"File {what} nạp lúc {at.astimezone(LOCAL):%H:%M ngày %d/%m/%Y}"
+        if max_age and add_wait(at, max_age, None) < datetime.now(LOCAL):
+            return f"{said} đã cũ hơn mức cho phép là {max_age}, hãy nạp file mới", True
+        return f"{said} không có dòng nào cho trường hợp này", False
 
     def _ask_approval(self, release: Release, call: Call, args: dict, rid: str, given: dict, facts: dict) -> Result | None:
         """None là đã được duyệt cho đúng hồ sơ này với đúng các số này."""

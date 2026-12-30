@@ -1,0 +1,40 @@
+"""Mỗi component system lấy số liệu ở đâu: bảng tính thì đọc file đã nạp, phần mềm khác thì hiện vẫn là nguồn giả."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+
+import sqlalchemy as sa
+from adapters import Adapter
+from adapters.fake import FakeSources
+from adapters.spreadsheet import SpreadsheetAdapter
+
+from .releases import NoRelease, current
+
+
+class Sources(Mapping[str, Adapter]):
+    """Hỏi bản phát hành mới nhất mỗi lần, nên đổi một hệ thống sang Excel là có hiệu lực ngay."""
+
+    def __init__(self, engine: sa.Engine, url: str):
+        self.engine, self.fake = engine, FakeSources(url)
+
+    def __getitem__(self, system_id: str) -> Adapter:
+        try:
+            system = current(self.engine).program.doc["systems"].get(system_id, {})
+        except NoRelease:
+            system = {}
+        if system.get("connection", {}).get("platform") == "spreadsheet":
+            return SpreadsheetAdapter(self.engine, system_id)
+        return self.fake[system_id]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+
+    def prepare(self) -> None:
+        self.fake.prepare()
+
+    def close(self) -> None:
+        self.fake.close()

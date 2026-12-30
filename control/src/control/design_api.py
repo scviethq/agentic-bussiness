@@ -297,6 +297,7 @@ class TrialOfferOut(BaseModel):
 class TrialIn(BaseModel):
     workflow_id: str = Field(max_length=100)
     values: dict[str, bool | Annotated[int, Field(ge=-10**15, le=10**15)] | Annotated[float, Field(ge=-1e15, le=1e15)]] = Field(max_length=50)
+    customer_id: str | None = Field(None, max_length=100)  # một khách có trong file đã nạp; trống là khách thử
 
 
 class TrialLineOut(BaseModel):
@@ -341,7 +342,7 @@ def run_trial(slug: str, body: TrialIn, session: SessionDep, user: CurrentUser, 
         raise HTTPException(409, offer.reason)
     if body.workflow_id not in {f.workflow_id for f in offer.flows}:
         raise HTTPException(422, "Luồng này không chạy thử được ở bản đang chạy")
-    audit.record(session, user.email, "trial.run", business.id, body.model_dump())
+    audit.record(session, user.email, "trial.run", business.id, body.model_dump(exclude={"customer_id"}))  # mã khách không giữ ở trung tâm
     instance_id = str(inst.id)
     session.commit()
     session.close()  # đừng giữ kết nối CSDL trong lúc chờ worker

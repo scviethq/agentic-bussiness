@@ -7,47 +7,47 @@
     "receivable": {
       "label": "Công nợ phải thu",
       "fields": {
-        "customer_id": { "type": "string" },
-        "amount": { "type": "money" },
-        "due_date": { "type": "date" },
-        "credit_limit": { "type": "money" }
+        "customer_id": { "type": "string", "label": "Mã khách", "required": true },
+        "amount": { "type": "money", "label": "Số tiền còn nợ", "required": true },
+        "due_date": { "type": "date", "label": "Hạn thanh toán" },
+        "credit_limit": { "type": "money", "label": "Hạn mức nợ" }
       }
     },
     "ledger": {
       "label": "Sổ cái",
-      "fields": { "account": { "type": "string" }, "amount": { "type": "money" }, "booked_at": { "type": "date" } }
+      "fields": { "account": { "type": "string", "label": "Số tài khoản kế toán", "required": true }, "amount": { "type": "money", "label": "Số tiền", "required": true }, "booked_at": { "type": "date", "label": "Ngày hạch toán" } }
     },
     "bank_line": {
       "label": "Dòng sao kê ngân hàng",
       "fields": {
-        "id": { "type": "string" },
-        "reference": { "type": "string" },
-        "amount": { "type": "money" },
-        "booked_at": { "type": "date" }
+        "id": { "type": "string", "label": "Mã giao dịch", "required": true },
+        "reference": { "type": "string", "label": "Nội dung chuyển khoản" },
+        "amount": { "type": "money", "label": "Số tiền", "required": true },
+        "booked_at": { "type": "date", "label": "Ngày giao dịch" }
       }
     },
     "receipt": {
       "label": "Phiếu thu",
       "fields": {
-        "id": { "type": "string" },
-        "receipt_code": { "type": "string" },
-        "customer_id": { "type": "string" },
-        "amount": { "type": "money" },
-        "booked_at": { "type": "date" }
+        "id": { "type": "string", "label": "Mã phiếu", "required": true },
+        "receipt_code": { "type": "string", "label": "Số phiếu thu" },
+        "customer_id": { "type": "string", "label": "Mã khách" },
+        "amount": { "type": "money", "label": "Số tiền", "required": true },
+        "booked_at": { "type": "date", "label": "Ngày thu" }
       }
     },
     "cash_payment": {
       "label": "Phiếu chi tiền mặt",
       "fields": {
-        "id": { "type": "string" },
-        "seller_id": { "type": "string" },
-        "amount": { "type": "money" },
-        "paid_at": { "type": "date" }
+        "id": { "type": "string", "label": "Mã phiếu", "required": true },
+        "seller_id": { "type": "string", "label": "Mã nhân viên" },
+        "amount": { "type": "money", "label": "Số tiền", "required": true },
+        "paid_at": { "type": "date", "label": "Ngày nộp" }
       }
     },
     "cash_book": {
       "label": "Sổ quỹ",
-      "fields": { "id": { "type": "string" }, "date": { "type": "date" }, "amount": { "type": "money" }, "purpose": { "type": "string" } }
+      "fields": { "id": { "type": "string", "label": "Mã phiếu" }, "date": { "type": "date", "label": "Ngày" }, "amount": { "type": "money", "label": "Số tiền", "required": true }, "purpose": { "type": "string", "label": "Nội dung" } }
     },
     "einvoice": {
       "label": "Hóa đơn điện tử",

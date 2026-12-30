@@ -50,9 +50,10 @@ class TrialResult:
 
 
 async def run(engine: sa.Engine, desk: Desk, sources: Mapping[str, FakeAdapter], workflow_id: str, values: dict,
-              limit: float = 40, request_id: str | None = None) -> TrialResult:
-    """Chạy tới khi xong. Kẹt, hoặc quá `limit` giây, thì hủy hồ sơ. `request_id` trùng thì trả lại hồ sơ cũ."""
-    user_id, unit, data = await asyncio.to_thread(_prepare, engine, sources, workflow_id, values)
+              limit: float = 40, request_id: str | None = None, customer_id: str | None = None) -> TrialResult:
+    """Chạy tới khi xong. Kẹt, hoặc quá `limit` giây, thì hủy hồ sơ. `request_id` trùng thì trả lại hồ sơ cũ.
+    `customer_id`: thử với một khách có trong file đã nạp, trống thì dùng khách thử."""
+    user_id, unit, data = await asyncio.to_thread(_prepare, engine, sources, workflow_id, values, customer_id or IDS["customer_id"])
     run_id = await desk.start(workflow_id, user_id, unit, data, request_id or str(uuid.uuid4()))
     give_up, dropped = time.monotonic() + limit, False
     while (status := await asyncio.to_thread(_status, engine, run_id)) is None:
@@ -132,7 +133,7 @@ def _blank(name: str, type_: str) -> Any:
 # ---- chuẩn bị: người, hàng, ai bắt đầu
 
 
-def _prepare(engine: sa.Engine, sources: Mapping[str, FakeAdapter], workflow_id: str, values: dict) -> tuple[str, str, dict]:
+def _prepare(engine: sa.Engine, sources: Mapping[str, FakeAdapter], workflow_id: str, values: dict, customer_id: str) -> tuple[str, str, dict]:
     program = current(engine).program
     flow = next((f for f in trial_flows(program.doc) if f.workflow_id == workflow_id), None)
     if flow is None:
@@ -142,11 +143,12 @@ def _prepare(engine: sa.Engine, sources: Mapping[str, FakeAdapter], workflow_id:
         if c.execute(sa.text("SELECT 1 FROM registry.app_user WHERE NOT trial LIMIT 1")).first():
             raise NotAllowed("Doanh nghiệp đã có người dùng thật nên không chạy thử ở đây nữa")
         _hire(c, program)
-        _stock_up(program, sources)
+        _stock_up(program, sources, customer_id)
         user_id, unit = _starter(c, program, workflow_id)
     asked, inputs = {f.name for f in flow.fields}, program.workflows[workflow_id]["start"]["manual"].get("input") or {}
     feeds = _feeds(program, workflow_id)
-    filled = {name: _blank(feeds.get(name, name), spec["type"]) for name, spec in inputs.items() if name not in asked}
+    ids = {**IDS, "customer_id": customer_id}
+    filled = {name: ids.get(feeds.get(name, name)) if spec["type"] == "string" and feeds.get(name, name) in ids else _blank(name, spec["type"]) for name, spec in inputs.items() if name not in asked}
     return user_id, unit, {**filled, **values}
 
 
@@ -158,13 +160,17 @@ def _hire(c: sa.Connection, program: Program) -> None:
         c.execute(sa.text("INSERT INTO registry.user_role (user_id, role_id, org_unit_id) VALUES (:u, :r, :o) ON CONFLICT DO NOTHING"), found)
 
 
-def _stock_up(program: Program, sources: Mapping[str, FakeAdapter]) -> None:
+def _stock_up(program: Program, sources: Mapping[str, FakeAdapter], customer_id: str) -> None:
+    """Nạp hàng thử vào nguồn giả. Dữ liệu lấy từ file thì để nguyên file người dùng đã nạp."""
     held = {(d.get("system_id", m["system_id"]), entity) for m in program.doc["module_instances"].values()
             for entity, d in m.get("data", {}).items() if entity in SAMPLES}
     for system_id, entity in sorted(held):
         key = next(iter(SAMPLES[entity][0]))
+        if not hasattr(sources[system_id], "seed"):
+            continue
         there = {r.get(key) for r in sources[system_id].read(entity)}
-        sources[system_id].seed(entity, [r for r in SAMPLES[entity] if r[key] not in there])
+        rows = [{**r, "customer_id": customer_id} if "customer_id" in r else r for r in SAMPLES[entity]]
+        sources[system_id].seed(entity, [r for r in rows if r[key] not in there])
 
 
 def _starter(c: sa.Connection, program: Program, workflow_id: str) -> tuple[str, str]:

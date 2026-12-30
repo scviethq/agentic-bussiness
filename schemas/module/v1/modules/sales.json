@@ -7,20 +7,20 @@
     "order": {
       "label": "Đơn bán",
       "fields": {
-        "order_id": { "type": "string" },
-        "order_code": { "type": "string" },
-        "customer_id": { "type": "string" },
-        "customer_name": { "type": "string", "personal": "name" },
-        "receiver_name": { "type": "string", "personal": "name" },
-        "receiver_phone": { "type": "string", "personal": "phone" },
-        "receiver_address": { "type": "string", "personal": "address" },
-        "status": { "type": "string" },
-        "amount": { "type": "money" },
-        "amount_to_invoice": { "type": "money" },
-        "promised_at": { "type": "date" },
-        "seller": { "type": "string" },
-        "seller_name": { "type": "string", "personal": "name" },
-        "note": { "type": "string" }
+        "order_id": { "type": "string", "label": "Mã đơn", "required": true },
+        "order_code": { "type": "string", "label": "Số đơn hàng" },
+        "customer_id": { "type": "string", "label": "Mã khách" },
+        "customer_name": { "type": "string", "label": "Tên khách", "personal": "name" },
+        "receiver_name": { "type": "string", "label": "Người nhận", "personal": "name" },
+        "receiver_phone": { "type": "string", "label": "Điện thoại người nhận", "personal": "phone" },
+        "receiver_address": { "type": "string", "label": "Địa chỉ nhận", "personal": "address" },
+        "status": { "type": "string", "label": "Trạng thái" },
+        "amount": { "type": "money", "label": "Giá trị đơn", "required": true },
+        "amount_to_invoice": { "type": "money", "label": "Chưa ra hóa đơn" },
+        "promised_at": { "type": "date", "label": "Ngày hẹn giao" },
+        "seller": { "type": "string", "label": "Mã nhân viên bán" },
+        "seller_name": { "type": "string", "label": "Tên nhân viên bán", "personal": "name" },
+        "note": { "type": "string", "label": "Ghi chú" }
       }
     },
     "invoice": {
@@ -35,10 +35,10 @@
     "sales_target": {
       "label": "Chỉ tiêu bán hàng",
       "fields": {
-        "team_id": { "type": "string" },
-        "seller": { "type": "string" },
-        "month": { "type": "date" },
-        "amount": { "type": "money" }
+        "team_id": { "type": "string", "label": "Mã nhóm" },
+        "seller": { "type": "string", "label": "Mã nhân viên bán" },
+        "month": { "type": "date", "label": "Tháng" },
+        "amount": { "type": "money", "label": "Chỉ tiêu", "required": true }
       }
     }
   },

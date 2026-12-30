@@ -29,7 +29,7 @@ def ran(client, monkeypatch, engine):
     async def connect(settings):
         return "temporal"
 
-    async def run(engine, desk, sources, workflow_id, values, request_id):
+    async def run(engine, desk, sources, workflow_id, values, request_id, customer_id):
         calls.append((workflow_id, values, request_id))
         if values.get("discount") == 101:
             raise NotAllowed("Chiết khấu phải là số từ 0 đến 100")

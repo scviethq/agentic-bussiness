@@ -1,9 +1,9 @@
 [project]
 name = "agentic-adapters"
 version = "0.1.0"
-description = "Giao diện tới phần mềm nguồn, và một phần mềm nguồn giả để thử"
+description = "Giao diện tới phần mềm nguồn: file Excel, và một phần mềm nguồn giả để thử"
 requires-python = ">=3.12,<3.13"
-dependencies = ["sqlalchemy>=2.0", "psycopg[binary]>=3.2"]
+dependencies = ["sqlalchemy>=2.0", "psycopg[binary]>=3.2", "openpyxl==3.1.5"]
 
 [build-system]
 requires = ["hatchling"]

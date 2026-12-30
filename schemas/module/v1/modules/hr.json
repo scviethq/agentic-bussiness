@@ -8,14 +8,14 @@
       "label": "Nhân viên",
       "shared": true,
       "fields": {
-        "employee_id": { "type": "string" },
-        "name": { "type": "string", "personal": "name" },
-        "phone": { "type": "string", "personal": "phone" },
-        "email": { "type": "string", "personal": "email" },
-        "id_number": { "type": "string", "personal": "id_number" },
-        "bank_account": { "type": "string", "personal": "bank_account" },
-        "birth_date": { "type": "date", "personal": "birth_date" },
-        "leave_reason": { "type": "string" }
+        "employee_id": { "type": "string", "label": "Mã nhân viên", "required": true },
+        "name": { "type": "string", "label": "Họ tên", "personal": "name" },
+        "phone": { "type": "string", "label": "Điện thoại", "personal": "phone" },
+        "email": { "type": "string", "label": "Email", "personal": "email" },
+        "id_number": { "type": "string", "label": "Số CCCD", "personal": "id_number" },
+        "bank_account": { "type": "string", "label": "Số tài khoản", "personal": "bank_account" },
+        "birth_date": { "type": "date", "label": "Ngày sinh", "personal": "birth_date" },
+        "leave_reason": { "type": "string", "label": "Lý do nghỉ" }
       }
     }
   }

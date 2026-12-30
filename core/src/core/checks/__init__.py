@@ -36,4 +36,5 @@ def check(doc: dict, catalog: Catalog) -> list[Finding]:
         return [Finding(code, message, True) for code, message in errors]
     c = Checker(doc, catalog)
     notices.notices(c)
+    rules.file_ages(c)
     return [Finding(code, message, False) for code, message in c.found]

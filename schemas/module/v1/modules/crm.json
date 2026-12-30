@@ -8,27 +8,27 @@
       "label": "Khách hàng, đại lý",
       "shared": true,
       "fields": {
-        "customer_id": { "type": "string" },
-        "name": { "type": "string", "personal": "name" },
-        "phone": { "type": "string", "personal": "phone" },
-        "email": { "type": "string", "personal": "email" },
-        "address": { "type": "string", "personal": "address" },
-        "tax_code": { "type": "string", "personal": "tax_code" },
-        "debt": { "type": "money" },
-        "credit_limit": { "type": "money" }
+        "customer_id": { "type": "string", "label": "Mã khách", "required": true },
+        "name": { "type": "string", "label": "Tên khách", "personal": "name" },
+        "phone": { "type": "string", "label": "Điện thoại", "personal": "phone" },
+        "email": { "type": "string", "label": "Email", "personal": "email" },
+        "address": { "type": "string", "label": "Địa chỉ", "personal": "address" },
+        "tax_code": { "type": "string", "label": "Mã số thuế", "personal": "tax_code" },
+        "debt": { "type": "money", "label": "Còn nợ" },
+        "credit_limit": { "type": "money", "label": "Hạn mức nợ" }
       }
     },
     "visit": {
       "label": "Lịch thăm",
       "fields": {
-        "id": { "type": "string" },
-        "customer_id": { "type": "string" },
-        "title": { "type": "string" },
-        "owner": { "type": "string" },
-        "start_at": { "type": "datetime" },
-        "end_at": { "type": "datetime" },
-        "status": { "type": "string" },
-        "done_at": { "type": "datetime" },
+        "id": { "type": "string", "label": "Mã lịch thăm" },
+        "customer_id": { "type": "string", "label": "Mã khách", "required": true },
+        "title": { "type": "string", "label": "Nội dung thăm" },
+        "owner": { "type": "string", "label": "Người đi thăm" },
+        "start_at": { "type": "datetime", "label": "Bắt đầu" },
+        "end_at": { "type": "datetime", "label": "Kết thúc" },
+        "status": { "type": "string", "label": "Trạng thái" },
+        "done_at": { "type": "datetime", "label": "Đã thăm lúc" },
         "start_day": { "type": "string", "label": "Ngày bắt đầu, khi nguồn tách ngày và giờ" },
         "start_time": { "type": "string", "label": "Giờ bắt đầu, khi nguồn tách ngày và giờ" },
         "end_time": { "type": "string", "label": "Giờ kết thúc, khi nguồn tách ngày và giờ" }

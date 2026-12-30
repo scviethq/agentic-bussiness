@@ -36,6 +36,7 @@ class NoArgs(BaseModel):
 class TrialArgs(BaseModel):
     workflow_id: str
     values: dict[str, bool | int | float]
+    customer_id: str | None = None
 
 
 class ChangeIn(BaseModel):
@@ -115,13 +116,13 @@ async def _desk(state):
 
 
 async def _trial(state, args: TrialArgs, request_id: str) -> dict:
-    from adapters.fake import FakeSources
     from engine import trial
+    from engine.sources import Sources
 
     desk = await _desk(state)
-    sources = FakeSources(state.settings.database_url)
+    sources = Sources(state.engine, state.settings.database_url)
     try:
-        result = await trial.run(state.engine, desk, sources, args.workflow_id, args.values, request_id=request_id)
+        result = await trial.run(state.engine, desk, sources, args.workflow_id, args.values, request_id=request_id, customer_id=args.customer_id)
     finally:
         sources.close()
     return {"status": result.status, "lines": [{"at": x.at, "step": x.step, "text": x.text} for x in result.lines]}
