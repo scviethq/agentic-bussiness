@@ -15,15 +15,15 @@
     },
     "ledger": {
       "label": "Sổ cái",
-      "fields": { "account": { "type": "string", "label": "Số tài khoản kế toán", "required": true }, "amount": { "type": "money", "label": "Số tiền", "required": true }, "booked_at": { "type": "date", "label": "Ngày hạch toán" } }
+      "fields": { "account": { "type": "string", "label": "Số tài khoản kế toán", "required": true }, "amount": { "type": "money", "label": "Số tiền, nợ trừ có", "required": true }, "booked_at": { "type": "date", "label": "Ngày hạch toán", "required": true } }
     },
     "bank_line": {
       "label": "Dòng sao kê ngân hàng",
       "fields": {
         "id": { "type": "string", "label": "Mã giao dịch", "required": true },
-        "reference": { "type": "string", "label": "Nội dung chuyển khoản" },
+        "reference": { "type": "string", "label": "Nội dung chuyển khoản", "personal": "other" },
         "amount": { "type": "money", "label": "Số tiền", "required": true },
-        "booked_at": { "type": "date", "label": "Ngày giao dịch" }
+        "booked_at": { "type": "date", "label": "Ngày giao dịch", "required": true }
       }
     },
     "receipt": {
@@ -87,7 +87,7 @@
       "reads": ["ledger"]
     },
     "list_bank_lines": {
-      "label": "Các dòng sao kê ngân hàng trong kỳ",
+      "label": "Các khoản tiền về trên sao kê ngân hàng trong kỳ",
       "risk": "read",
       "input": { "period": { "type": "list", "required": true } },
       "output": {

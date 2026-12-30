@@ -19,6 +19,9 @@ DATA = {
     ],
     "receivable": [{"customer_id": "KH-1", "amount": 30, "credit_limit": 1000}, {"customer_id": "KH-1", "amount": 20, "credit_limit": 1000}],
     "visit": [{"id": "T-1", "customer_id": "KH-1", "start_at": "2026-12-30T08:00:00+07:00"}],
+    "bank_line": [{"id": "G1", "reference": "PT-1", "amount": 100, "booked_at": "2026-12-15"}],
+    "receipt": [{"id": "PT-1", "receipt_code": "PT-1", "amount": 100, "booked_at": "2026-12-15"}],
+    "work_order": [{"id": "L1", "planned_start": "2026-12-15T08:00:00+07:00", "planned_end": "2026-12-15T10:00:00+07:00"}],
     "customer": [{"customer_id": "KH-1", "name": "Đại lý Bình Minh"}, {"customer_id": "KH-2", "name": "Đại lý Hoàng Hà"}],
 }
 

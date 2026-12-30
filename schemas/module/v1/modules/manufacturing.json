@@ -7,14 +7,14 @@
     "work_order": {
       "label": "Lệnh sản xuất",
       "fields": {
-        "id": { "type": "string" },
-        "job_code": { "type": "string" },
-        "product_name": { "type": "string" },
-        "machine_name": { "type": "string" },
-        "planned_start": { "type": "datetime" },
-        "planned_end": { "type": "datetime" },
-        "status": { "type": "string" },
-        "due_date": { "type": "date" }
+        "id": { "type": "string", "label": "Mã lệnh", "required": true },
+        "job_code": { "type": "string", "label": "Số lệnh" },
+        "product_name": { "type": "string", "label": "Mặt hàng" },
+        "machine_name": { "type": "string", "label": "Máy" },
+        "planned_start": { "type": "datetime", "label": "Bắt đầu theo kế hoạch", "required": true },
+        "planned_end": { "type": "datetime", "label": "Kết thúc theo kế hoạch" },
+        "status": { "type": "string", "label": "Trạng thái" },
+        "due_date": { "type": "date", "label": "Hạn giao" }
       }
     }
   },

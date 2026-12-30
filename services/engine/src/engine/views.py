@@ -8,24 +8,26 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 import sqlalchemy as sa
 from adapters import Adapter
 from core.catalog import load_catalog
 from core.compiler import Program
+from core.periods import opening
 from core.refs import resolve
 from core.rules import ancestors
 from core.worktime import LOCAL
 from modules import ToolRefused
+from modules.pairs import pair_block
 
 from . import actions, config, trace
 from .gateway import Call, Caller, Gateway, Scope
 from .releases import current
 
 MAX_ROWS, MAX_DAYS, MAX_TEXT = 500, 400, 200
-READY = ("metric", "table", "chart", "calendar")  # các loại khối trang đã vẽ được
+READY = ("metric", "table", "chart", "calendar", "compare", "gantt", "board", "record")  # các loại khối trang đã vẽ được
 WIDTH = {"own": 0, "assigned": 1, "unit": 1, "branch": 2, "company": 3, "group": 4}
 
 
@@ -103,35 +105,9 @@ def _today() -> date:
     return datetime.now(LOCAL).date()
 
 
-def _month(d: date, months: int = 0) -> date:
-    n = d.year * 12 + d.month - 1 + months
-    return date(n // 12, n % 12 + 1, 1)
-
-
-def period(name: str, today: date) -> list[str] | None:
-    """Kỳ đặt tên sẵn, tính cả hai đầu. Tuần bắt đầu từ thứ Hai."""
-    monday, quarter = today - timedelta(days=today.weekday()), _month(today, -((today.month - 1) % 3))
-    day = timedelta(days=1)
-    found = {
-        "today": (today, today), "yesterday": (today - day, today - day),
-        "this_week": (monday, monday + 6 * day), "last_week": (monday - 7 * day, monday - day), "next_week": (monday + 7 * day, monday + 13 * day),
-        "this_month": (_month(today), _month(today, 1) - day), "last_month": (_month(today, -1), _month(today) - day),
-        "this_quarter": (quarter, _month(quarter, 3) - day), "last_quarter": (_month(quarter, -3), quarter - day),
-        "this_year": (date(today.year, 1, 1), date(today.year, 12, 31)),
-    }.get(name)
-    return [d.isoformat() for d in found] if found else None
-
-
 def _start(f: dict) -> Any:
     """Giá trị lúc mở màn hình."""
-    given, kind = f.get("default"), f["type"]
-    if kind == "date_range":
-        return period(str(given), _today()) or period("this_month", _today())
-    if kind == "date":
-        return _today().isoformat() if given in (None, "today") else given
-    if kind == "month":
-        return _month(_today()).isoformat() if given in (None, "this_month") else given
-    return given
+    return opening(f, _today())
 
 
 def _day(v: Any) -> date:
@@ -173,7 +149,7 @@ def read_block(engine: sa.Engine, adapters: Mapping[str, Adapter], viewer: Viewe
                 if view_id in program.roles[r].get("menu", {}) or any((x["view_id"], x["block"]) == (view_id, block_key) for x in program.roles[r].get("home", {}).values())]
         view = doc.get("views", {}).get(view_id)
         block = view["blocks"].get(block_key) if view else None
-        if not held or block is None or "source" not in block:
+        if not held or block is None or not sides(block):
             trace.audit(c, viewer.user_id, "view.denied", view_id=view_id[:100], block=block_key[:100])
             view = None
         else:
@@ -181,15 +157,25 @@ def read_block(engine: sa.Engine, adapters: Mapping[str, Adapter], viewer: Viewe
     if view is None:
         raise NoSuchView("Bạn không có màn hình này")
     filters = {k: _clean(f, given.get(k), doc["org_units"]) for k, f in view.get("filters", {}).items()}
-    source = block["source"]
-    params = config.values(engine, program, org_unit_id=held[0][1]).params if _asks_params(source) else {}
-    args = resolve(source.get("with", {}), {"filters": filters, "params": params})
-    call = Call(source["tool"], source.get("module_instance_id", view["module_instance_id"]), args, "", Caller(viewer.user_id, held[0][1]))
-    data, used, refused = Gateway(engine, adapters).look(call, scope)
-    rows = data if isinstance(data, list) else [data]
+    sources, gateway = sides(block), Gateway(engine, adapters)
+    params = config.values(engine, program, org_unit_id=held[0][1]).params if any(_asks_params(s) for s in sources) else {}
+    found, used, notes = [], [], []
+    for source in sources:
+        args = resolve(source.get("with", {}), {"filters": filters, "params": params})
+        call = Call(source["tool"], source.get("module_instance_id", view["module_instance_id"]), args, "", Caller(viewer.user_id, held[0][1]))
+        data, seen, refused = gateway.look(call, scope)
+        found.append(data if isinstance(data, list) else [data])
+        used += [x for x in seen if x not in used]
+        notes += refused
+    rows = pair_block(block["show"], *found) if block["kind"] == "compare" else found[0]
     stamps = [t for system, entity in used if (t := getattr(adapters[system], "loaded_at", lambda _: None)(entity))]
     return BlockData(rows[:MAX_ROWS], len(rows) > MAX_ROWS, min(stamps, default=datetime.now(UTC)),
-                     [doc["systems"][s]["name"] for s in dict.fromkeys(s for s, _ in used)], list(dict.fromkeys(refused + _notes(program, adapters, scope, used))))
+                     [doc["systems"][s]["name"] for s in dict.fromkeys(s for s, _ in used)], list(dict.fromkeys(notes + _notes(program, adapters, scope, used))))
+
+
+def sides(block: dict) -> list[dict]:
+    """Nguồn của khối. So khớp có hai, bên trái trước; biểu mẫu không có nguồn nào."""
+    return [block["sources"]["left"], block["sources"]["right"]] if "sources" in block else [block["source"]] if "source" in block else []
 
 
 def _notes(program: Program, adapters: Mapping[str, Adapter], scope: Scope, used: list[tuple[str, str]]) -> list[str]:

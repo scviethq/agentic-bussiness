@@ -112,6 +112,49 @@ class DemoAdapter:
                             "due_date": (self.at.date() + timedelta(days=rng.randint(-110, 30))).isoformat()})
         return out
 
+    def _ledger(self) -> list[dict]:
+        """Hai năm, mỗi tháng một dòng cho một tài khoản. Nợ trừ có, nên doanh thu là số âm."""
+        out, today = [], self.at.date()
+        for back in range(24):
+            n = today.year * 12 + today.month - 1 - back
+            rng, first = Random(f"sổ {n}"), date(n // 12, n % 12 + 1, 1)
+            sold = rng.randint(2_400, 3_600) * 1_000_000
+            if back == 0:  # tháng này mới đi được một phần
+                sold = sold * today.day // 31
+            share = {"5111": -100, "5211": 1, "5151": -0.4, "632": rng.randint(66, 72), "635": 1.2, "641": rng.randint(8, 11), "642": rng.randint(6, 8)}
+            out += [{"account": a, "amount": int(sold * p / 100), "booked_at": min(first + timedelta(days=27), today).isoformat()} for a, p in share.items()]
+        return out
+
+    def _takings(self) -> list[dict]:
+        """Các khoản khách trả. Phần lớn khớp, còn lại thiếu phiếu, thiếu tiền hoặc lệch số."""
+        out = []
+        for d in self._working_days():
+            rng = Random(f"thu {d}")
+            for n in range(rng.randint(1, 4) if d <= self.at.date() else 0):
+                kind, amount = rng.choice(("đủ",) * 8 + ("thiếu phiếu", "thiếu tiền", "lệch")), rng.randint(4, 120) * 500_000
+                out.append({"code": f"PT-{d:%y%m%d}-{n + 1}", "day": d.isoformat(), "kind": kind, "amount": amount, "customer_id": f"KH-{rng.randint(1, len(CUSTOMERS)):02d}"})
+        return out
+
+    def _bank_line(self) -> list[dict]:
+        return [{"id": f"GD-{t['code'][3:]}", "reference": t["code"] if t["kind"] != "thiếu phiếu" else "CHUYEN TIEN HANG", "amount": t["amount"] - (200_000 if t["kind"] == "lệch" else 0), "booked_at": t["day"]}
+                for t in self._takings() if t["kind"] != "thiếu tiền"]
+
+    def _receipt(self) -> list[dict]:
+        return [{"id": t["code"], "receipt_code": t["code"], "customer_id": t["customer_id"], "amount": t["amount"], "booked_at": t["day"]} for t in self._takings() if t["kind"] != "thiếu phiếu"]
+
+    def _work_order(self) -> list[dict]:
+        """Ba máy, mỗi máy làm nối tiếp trong giờ làm việc. Có lệnh trễ hẹn để người tập thấy cảnh báo."""
+        out, days = [], self._working_days()
+        for m, machine in enumerate(("Máy dập 1", "Máy hàn 2", "Máy sơn 3")):
+            for n in range(0, len(days), 2):
+                rng = Random(f"lệnh {machine} {days[n]}")
+                start = datetime.combine(days[n], time(rng.choice((7, 8, 9))), LOCAL)
+                end = datetime.combine(days[min(n + rng.randint(0, 1), len(days) - 1)], time(rng.choice((14, 16, 17))), LOCAL)
+                state = "waiting" if start > self.at else "running" if end > self.at else rng.choice(("checking", "done", "done", "done")) if (self.at - end).days < 4 else "done"
+                out.append({"id": f"LSX-{m + 1}{days[n]:%y%m%d}", "job_code": f"LSX-{m + 1}{days[n]:%m%d}", "product_name": rng.choice(PRODUCTS)[0], "machine_name": machine,
+                            "planned_start": start.isoformat(), "planned_end": end.isoformat(), "status": state, "due_date": (end.date() + timedelta(days=rng.choice((-1, 1, 2, 3, 5)))).isoformat()})
+        return out
+
 
 class SampleAdapter(FakeAdapter):
     """Số liệu mẫu cộng những gì tài khoản thử đã ghi. Mọi hệ thống trong bản thiết kế dùng chung một bộ này."""
