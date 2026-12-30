@@ -1,4 +1,9 @@
-"""Mỗi component system lấy số liệu ở đâu: bảng tính thì đọc file đã nạp, phần mềm khác thì hiện vẫn là nguồn giả."""
+"""Mỗi component system lấy số liệu ở đâu. Tùy người lập hồ sơ hay người đang xem (`people.WORLD`):
+
+- Studio chạy thử: bảng tính thì đọc file đã nạp, phần mềm khác là nguồn giả.
+- Tài khoản thử: một bộ số liệu mẫu, ghi thêm được.
+- Người thật: chỉ nguồn thật. Chưa nối thì nói là chưa nối, không bao giờ đưa số giả.
+"""
 
 from __future__ import annotations
 
@@ -6,10 +11,11 @@ from collections.abc import Callable, Iterator, Mapping
 
 import sqlalchemy as sa
 from adapters import Adapter
-from adapters.demo import DemoAdapter
+from adapters.demo import SampleAdapter
 from adapters.fake import FakeSources
 from adapters.spreadsheet import SpreadsheetAdapter
 
+from . import people
 from .releases import NoRelease, current
 
 
@@ -34,6 +40,11 @@ class Sources(Mapping[str, Adapter]):
             return SpreadsheetAdapter(self.engine, system_id)
         return self.fake[system_id]
 
+    def of_run(self, run_id: str) -> Mapping[str, Adapter]:
+        with self.engine.connect() as c:
+            world = people.world_of_run(c, run_id)
+        return self if world == "studio" else ViewSources(self.engine, world == "sample")
+
     def __iter__(self) -> Iterator[str]:
         return iter(())
 
@@ -48,15 +59,14 @@ class Sources(Mapping[str, Adapter]):
 
 
 class ViewSources(Mapping[str, Adapter]):
-    """Nguồn cho màn hình. Tài khoản thử luôn xem số liệu mẫu. Người thật chỉ xem nguồn thật: chưa nối thì nói là chưa nối,
-    không bao giờ đưa số giả."""
+    """Nguồn cho tài khoản thử và người thật, ở màn hình cũng như trong luồng."""
 
     def __init__(self, engine: sa.Engine, trial: bool, connect: Callable[[str], Adapter | None] = lambda _: None):
         """`connect(hệ thống)`: kết nối quản trị đã khai, None là chưa khai."""
         self.engine, self.connect, self.demo, self._made = engine, connect, None, {}
         if trial:
             with engine.connect() as c:
-                self.demo = DemoAdapter(c.execute(sa.text("SELECT u.id FROM registry.app_user u JOIN registry.account a ON a.user_id = u.id WHERE u.trial")).scalars())
+                self.demo = SampleAdapter(engine, c.execute(sa.text("SELECT u.id FROM registry.app_user u JOIN registry.account a ON a.user_id = u.id WHERE u.trial")).scalars())
 
     def __getitem__(self, system_id: str) -> Adapter:
         if self.demo:

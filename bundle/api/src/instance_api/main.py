@@ -19,6 +19,7 @@ from instance_api.settings import Settings
 from instance_api.uploads import router as upload_router
 from instance_api.vault import open_box
 from instance_api.views_api import router as views_router
+from instance_api.work_api import router as work_router
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -65,6 +66,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(login_router)
     app.include_router(people_router)
     app.include_router(connections_router)
+    app.include_router(work_router)
     app.include_router(views_router)
     app.include_router(release_router)
     app.include_router(command_router)

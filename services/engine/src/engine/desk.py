@@ -124,7 +124,7 @@ class Desk:
         with self.engine.begin() as c:
             waits.lock_run_of_task(c, _uuid(task_id))
             row = _locked(c, waits.TASK, task_id)
-            if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"], people.is_trial(c, row["run_id"])):
+            if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"], people.world_of_run(c, row["run_id"])):
                 raise NotAllowed("Việc này không giao cho bạn")
             _still_open(row)
             if why := forms.problem(row["fields"], data):
@@ -157,11 +157,13 @@ class Desk:
             if decision != "approved" or row["rule_id"]:  # cho qua một quy tắc cứng cũng phải nói vì sao
                 _need_reason(reason)
             last = decision != "approved" or row["level"] + 1 == len(row["levels"])
+            instead = [d["from_user"] for d in people.lent_to(c, user_id) if any(d["role_id"] == a["role_id"] for a in level)
+                       ] if not any(people.holds(c, program, user_id, a["role_id"], a["at"], run["org_unit_id"], people.world_of(c, user_id)) for a in level) else []
             said = {"by": user_id, "decision": decision, "reason": reason, "level": row["level"], "at": datetime.now().astimezone().isoformat()}
             c.execute(sa.text("UPDATE runtime.approval SET decisions = decisions || CAST(:d AS jsonb), status = :s, level = level + :up WHERE id = :i"),
                       {"i": approval_id, "d": trace.as_json([said]), "s": decision if last else "open", "up": 0 if last else 1})
-            trace.add(c, run["id"], row["step"], row["visit"], "decision", by=user_id, decision=decision, reason=reason, own=user_id in asking)
-            trace.audit(c, user_id, f"approval.{decision}", run_id=run["id"], approval_id=approval_id, reason=reason, own=user_id in asking)
+            trace.add(c, run["id"], row["step"], row["visit"], "decision", by=user_id, decision=decision, reason=reason, own=user_id in asking, instead_of=next(iter(instead), None))
+            trace.audit(c, user_id, f"approval.{decision}", run_id=run["id"], approval_id=approval_id, reason=reason, own=user_id in asking, instead_of=next(iter(instead), None))
         return str(run["id"]), last
 
     async def resolve(self, run_id: str, user_id: str, action: str, reason: str, data: dict | None = None, source_checked: bool = False) -> None:

@@ -28,17 +28,17 @@ export const MENU: Menu = {
   home: [{ view_id: "view_kpi", block: "revenue", size: "small" }],
   views: {
     view_visits: {
-      label: "Lịch thăm đại lý", filters: [{ key: "week", label: "Tuần", type: "date_range", options: null, value: ["2026-12-28", "2027-01-03"] }],
+      label: "Lịch thăm đại lý", methods: [], filters: [{ key: "week", label: "Tuần", type: "date_range", options: null, value: ["2026-12-28", "2027-01-03"] }],
       blocks: [{ key: "calendar", kind: "calendar", title: null, size: "full", ready: true, show: { title: "customer_name", start: "start_at", end: "end_at", status: "status" } }],
     },
     view_stock: {
-      label: "Tra tồn kho", filters: [{ key: "q", label: "Mã hoặc tên hàng", type: "text", options: null, value: null }],
+      label: "Tra tồn kho", methods: [], filters: [{ key: "q", label: "Mã hoặc tên hàng", type: "text", options: null, value: null }],
       blocks: [{ key: "list", kind: "table", title: null, size: "full", ready: true, show: { search_first: true, columns: {
         product_name: { label: "Tên hàng", order: 0 }, available: { label: "Bán được", format: "number", order: 1, total: true } } } },
       { key: "board", kind: "board", title: "Bảng", size: "full", ready: false, show: {} }],
     },
     view_kpi: {
-      label: "KPI của tôi", filters: [],
+      label: "KPI của tôi", methods: [], filters: [],
       blocks: [{ key: "revenue", kind: "metric", title: "Doanh số tháng", size: "small", ready: true, show: { value: "actual", target: "target", format: "money" } },
         { key: "by_week", kind: "chart", title: "Theo tuần", size: "half", ready: true, show: { shape: "column", x: "week", series: { actual: { label: "Doanh số", order: 0 } }, format: "money", limit_line: "target" } }],
     },

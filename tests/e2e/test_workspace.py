@@ -1,6 +1,7 @@
 """Từ nút mời ở Studio tới màn hình của nhân viên, đi qua nginx của bản chạy thật."""
 import json
 import time
+import uuid
 
 import httpx
 import pytest
@@ -12,6 +13,8 @@ from .test_numbers import open_shop
 pytestmark = pytest.mark.e2e
 PASSWORD = "mat-khau-thu-dai"
 REP = {"role_id": "role_sales_rep", "org_unit_id": "ou_trade_sales"}
+
+HEAD = {"role_id": "role_dept_head", "org_unit_id": "ou_trade_sales"}
 
 
 @pytest.fixture
@@ -32,6 +35,32 @@ def good(r: httpx.Response):
     return r.json()
 
 
+def until(look, seconds=40):
+    give_up = time.monotonic() + seconds
+    while time.monotonic() < give_up:
+        if got := look():
+            return got
+        time.sleep(0.5)
+    raise AssertionError("chờ mãi không thấy")
+
+
+def order_through_two_people(sale: httpx.Client, head: httpx.Client):
+    """Lan gửi đơn chiết khấu 8%, trưởng phòng duyệt, kho báo giao xong: đơn hiện ở "Đơn của tôi", hồ sơ hoàn tất."""
+    data = {"customer_id": good(sale.get("/api/pick/customer_id"))[0]["id"], "items": [{"product_id": good(sale.get("/api/pick/product_id?q=mẫu b"))[0]["id"], "quantity": 1}], "discount": 8}
+    form = "/api/views/view_quick_order/methods/create"
+    assert good(sale.post(f"{form}/preview", json={"org_unit_id": REP["org_unit_id"], "data": data}))["approval"] == "Trưởng phòng"
+    run = good(sale.post(form, json={"request_id": str(uuid.uuid4()), "org_unit_id": REP["org_unit_id"], "data": data}))["run_id"]
+    [ask] = until(lambda: good(head.get("/api/work"))["approvals"])
+    assert sale.post(f"/api/approvals/{ask['id']}", json={"decision": "approved"}).status_code == 409  # không tự duyệt
+    assert head.post(f"/api/approvals/{ask['id']}", json={"decision": "approved"}).status_code == 204
+    until(lambda: good(sale.get(f"/api/runs/{run}"))["can_pretend"])
+    orders = good(sale.get("/api/views/view_my_orders/blocks/list"))["rows"]
+    assert 1_104_000 in {r["amount"] for r in orders}
+    assert sale.post(f"/api/runs/{run}/pretend").status_code == 204
+    until(lambda: good(sale.get(f"/api/runs/{run}"))["status"] == "done")
+    assert "đã giao và xuất hóa đơn" in good(sale.get("/api/work"))["notices"][0]["text"]
+
+
 def test_from_invite_to_screen(control, worker, browser):
     shop = open_shop(control, "man-hinh")
     link = shop.call("POST", "admin-link", email="thu@example.vn", name="Chị Thu")["link"]
@@ -50,8 +79,8 @@ def test_from_invite_to_screen(control, worker, browser):
     code = code_at(setup["secret"], int(time.time()) // 30)
     assert good(boss.post("/api/second-step", json={"held": setup["held"], "code": code}))["next"] is None
 
-    def staff(email: str, trial: bool) -> httpx.Client:
-        made = good(boss.post("/api/people", json={"email": email, "name": "Lan", "trial": trial, "roles": [REP]}))
+    def staff(email: str, trial: bool, role: dict = REP) -> httpx.Client:
+        made = good(boss.post("/api/people", json={"email": email, "name": "Lan", "trial": trial, "roles": [role]}))
         b = browser(site)
         good(b.post("/api/password", json={"token": made["token"], "password": PASSWORD}))
         return b
@@ -67,6 +96,8 @@ def test_from_invite_to_screen(control, worker, browser):
     refused = first_table(real)
     assert good(refused)["rows"] == [] and "Chưa có kết nối tới" in refused.text
     assert trial.get("/api/people").status_code == 403
+
+    order_through_two_people(trial, staff("truong-phong@example.vn", True, HEAD))
 
     mounts = json.loads(docker("inspect", "-f", "{{json .Mounts}}", container(project(shop.slug), "api")))
     assert [m["Type"] for m in mounts if m["Destination"] == "/secrets"] == ["volume"]

@@ -32,6 +32,11 @@ export function compact(n: number): string {
   return short(n);
 }
 
+/** Trạng thái của một hồ sơ. */
+export const RUN_STATUS: Record<string, string> = {
+  starting: "Mới gửi", running: "Đang chạy", exception: "Bị kẹt", done: "Đã xong", stopped: "Đã dừng", cancelled: "Đã hủy",
+};
+
 const STATUS: Record<string, string> = {
   draft: "Nháp", sent: "Đã báo giá", confirmed: "Đã xác nhận", done: "Đã xong", cancelled: "Đã hủy",
   planned: "Sắp tới", past: "Đã qua giờ", waiting: "Đang chờ", running: "Đang làm", checking: "Đang kiểm",
@@ -76,3 +81,6 @@ export function shift([a, b]: [string, string], by: 1 | -1): [string, string] {
   const start = index(a), months = index(b) - start + 1;
   return [first(start + months * by), addDays(first(start + months * by + months), -1)];
 }
+
+/** Kiểu của một ô trong bản thiết kế, đổi sang cách hiện. */
+export const type = (kind: string): Format => (["money", "percent", "number", "date"].includes(kind) ? kind as Format : "text");

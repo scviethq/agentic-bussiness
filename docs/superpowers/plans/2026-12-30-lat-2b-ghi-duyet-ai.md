@@ -17,12 +17,12 @@ Bộ máy đã có sẵn việc bắt đầu hồ sơ, giao việc, duyệt, g�
 
 ## 0.8.0. Làm việc và duyệt
 
-- [ ] **1. Nguồn theo hồ sơ:** worker chọn nguồn theo người lập hồ sơ (thử hay thật); một bộ số liệu thử chung cho màn hình và luồng.
-- [ ] **2. Thao tác:** `POST /api/views/{view}/methods/{method}`: bắt đầu luồng, mở màn hình khác, xuất bảng. Khối `form`: ô nhập sinh từ khai báo, ô chọn khách và mặt hàng tra bằng tool đọc, xem trước giá trị đơn.
-- [ ] **3. Việc của tôi:** việc được giao, hồ sơ tôi lập, thông báo; điền và gửi trả về luồng.
-- [ ] **4. Hộp duyệt:** duyệt, từ chối, trả lại; thấy đủ số liệu và quy tắc đã đòi duyệt.
-- [ ] **5. Trang hồ sơ:** đang ở bước nào, ai đã làm gì, quy tắc nào khớp; hủy; chủ gỡ hồ sơ kẹt.
-- [ ] **6. Ủy quyền duyệt:** cho ai, vai trò nào, từ ngày nào tới ngày nào.
+- [x] **1. Nguồn theo hồ sơ:** worker chọn nguồn theo người lập hồ sơ (thử hay thật); một bộ số liệu thử chung cho màn hình và luồng.
+- [x] **2. Thao tác:** `POST /api/views/{view}/methods/{method}`: bắt đầu luồng, mở màn hình khác, xuất bảng. Khối `form`: ô nhập sinh từ khai báo, ô chọn khách và mặt hàng tra bằng tool đọc, xem trước giá trị đơn.
+- [x] **3. Việc của tôi:** việc được giao, hồ sơ tôi lập, thông báo; điền và gửi trả về luồng.
+- [x] **4. Hộp duyệt:** duyệt, từ chối, trả lại; thấy đủ số liệu và quy tắc đã đòi duyệt.
+- [x] **5. Trang hồ sơ:** đang ở bước nào, ai đã làm gì, quy tắc nào khớp; hủy; chủ gỡ hồ sơ kẹt.
+- [x] **6. Ủy quyền duyệt:** cho ai, vai trò nào, từ ngày nào tới ngày nào.
 - [ ] **7. Lên server 0.8.0**, chạy trọn một đơn bằng hai tài khoản thử ở "Minh Phát tập".
 
 ## 0.9.0. Ghi vào Odoo

@@ -11,13 +11,18 @@ export type Show = {
   value?: string; target?: string; compare_to?: string; format?: Format;
   columns?: Record<string, Column>; group_by?: string; search_first?: boolean;
   shape?: "column" | "stacked_column" | "bar" | "line"; x?: string; series?: Record<string, Column>; limit_line?: string;
-  title?: string; start?: string; end?: string; person?: string; status?: string;
+  title?: string; start?: string; end?: string; person?: string; status?: string; submit?: string;
 };
 export type BlockSpec = { key: string; kind: string; title: string | null; size: Size; show: Show; ready: boolean };
 export type Size = "small" | "half" | "full";
 export type FilterValue = string | [string, string] | null;
 export type FilterSpec = { key: string; label: string; type: string; options: string[] | null; value: FilterValue };
-export type View = { label: string; blocks: BlockSpec[]; filters: FilterSpec[] };
+export type FieldSpec = { key: string; label: string; type: string; required: boolean; default: unknown; pick: string | null };
+export type Method = {
+  key: string; label: string; kind: "start" | "open" | "export"; block: string | null; event: string; confirm: string | null;
+  with: Record<string, unknown>; target: string | null; units: Named[]; cannot: string | null; fields: FieldSpec[];
+};
+export type View = { label: string; blocks: BlockSpec[]; filters: FilterSpec[]; methods: Method[] };
 export type Menu = {
   roles: string[];
   menu: { view_id: string; group: string | null; order: number }[];
@@ -45,6 +50,36 @@ export type Connection = {
   check: { at: string; version: number | null; reason: string | null; can_write: boolean; items: { label: string; reason: string | null; missing: string[] }[] } | null;
 };
 export type SourcePerson = { id: string; name: string; email: string };
+
+export type Values = Record<string, unknown>;
+export type Shown = { label: string; type: string; value: unknown };
+export type Choice = { id: string; name: string; hint: string };
+export type Preview = { figures: Shown[]; approval: string | null; problem: string | null };
+export type Counts = { tasks: number; approvals: number; notices: number };
+type Item = { id: string; title: string; input: Shown[] };
+export type Inbox = {
+  tasks: (Item & { run_id: string; kind: string; step: string; requester: string; note: string | null; due_at: string | null; created_at: string })[];
+  approvals: (Item & { run_id: string; requester: string; due_at: string | null; created_at: string })[];
+  mine: (Item & { status: string; started_at: string; ended_at: string | null; waiting: string | null })[];
+  notices: { id: string; run_id: string; text: string; created_at: string; read_at: string | null }[];
+};
+export type Ask = {
+  id: string; due_at: string | null; can_return: boolean; must_say_why: boolean; why: string; source: string | null; level: number; levels: number;
+  facts: Shown[]; decided: { by: string; decision: string; reason: string | null; at: string }[];
+};
+export type RunTask = {
+  id: string; kind: string; step: string; note: string | null; due_at: string | null; fields: FieldSpec[]; values: Values; needs: FieldSpec[]; can_skip: boolean; unclear: boolean;
+};
+export type Run = {
+  id: string; title: string; status: string; reason: string | null; requester: string; org_unit: string; started_at: string; ended_at: string | null; waiting: string | null;
+  input: Shown[]; lines: { at: string; step: string | null; text: string }[]; approvals: Ask[]; tasks: RunTask[];
+  can_cancel: boolean; cancelling: boolean; can_pretend: boolean; sample: boolean;
+};
+export type Delegations = {
+  roles: (Held & { name: string })[]; people: Named[];
+  current: { id: number; mine: boolean; from_name: string; to_name: string; role: string; first_day: string; last_day: string }[];
+};
+export type NewDelegation = Held & { to_user: string; first_day: string; last_day: string };
 
 export const UNAUTHORIZED_EVENT = "workspace:unauthorized";
 
@@ -78,6 +113,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 const connection = (id: string, what = "") => `/api/connections/${encodeURIComponent(id)}${what && `/${what}`}`;
+const method = (view: string, key: string, what = "") => `/api/views/${encodeURIComponent(view)}/methods/${encodeURIComponent(key)}${what && `/${what}`}`;
+const run = (id: string, what = "") => `/api/runs/${encodeURIComponent(id)}${what && `/${what}`}`;
 const person = (id: string, what = "") => `/api/people/${encodeURIComponent(id)}${what && `/${what}`}`;
 
 export const api = {
@@ -90,6 +127,21 @@ export const api = {
   menu: () => request<Menu>("GET", "/api/me/menu"),
   block: (view: string, block: string, filters: Filters) =>
     request<BlockData>("GET", `/api/views/${encodeURIComponent(view)}/blocks/${encodeURIComponent(block)}?filters=${encodeURIComponent(JSON.stringify(filters))}`),
+  start: (view: string, key: string, body: { request_id: string; org_unit_id: string; data: Values }) => request<{ run_id: string }>("POST", method(view, key), body),
+  preview: (view: string, key: string, body: { org_unit_id: string; data: Values }) => request<Preview>("POST", method(view, key, "preview"), body),
+  pick: (key: string, q: string) => request<Choice[]>("GET", `/api/pick/${encodeURIComponent(key)}?q=${encodeURIComponent(q)}`),
+  work: () => request<Inbox>("GET", "/api/work"),
+  counts: () => request<Counts>("GET", "/api/work/counts"),
+  readNotices: () => request<unknown>("POST", "/api/work/notices/read"),
+  run: (id: string) => request<Run>("GET", run(id)),
+  cancelRun: (id: string, reason: string) => request<unknown>("POST", run(id, "cancel"), { reason }),
+  resolveRun: (id: string, body: { action: string; reason: string; data: Values; source_checked: boolean }) => request<unknown>("POST", run(id, "resolve"), body),
+  pretend: (id: string) => request<unknown>("POST", run(id, "pretend")),
+  completeTask: (id: string, data: Values) => request<unknown>("POST", `/api/tasks/${encodeURIComponent(id)}`, { data }),
+  decide: (id: string, decision: string, reason: string | null) => request<unknown>("POST", `/api/approvals/${encodeURIComponent(id)}`, { decision, reason }),
+  delegations: () => request<Delegations>("GET", "/api/delegations"),
+  delegate: (body: NewDelegation) => request<unknown>("POST", "/api/delegations", body),
+  endDelegation: (id: number) => request<unknown>("DELETE", `/api/delegations/${id}`),
   connections: () => request<Connection[]>("GET", "/api/connections"),
   saveConnection: (id: string, body: { url: string; database: string; login: string; key: string | null }) => request<Connection[]>("PUT", connection(id), body),
   checkConnection: (id: string) => request<Connection[]>("POST", connection(id, "check")),

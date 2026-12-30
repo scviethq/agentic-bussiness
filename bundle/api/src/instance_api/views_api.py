@@ -1,4 +1,4 @@
-"""Màn hình làm việc của người đang đăng nhập. Chỉ đọc."""
+"""Màn hình của người đang đăng nhập. Phần này chỉ đọc, các nút đi qua `work_api`."""
 import json
 from datetime import datetime
 from typing import Any
@@ -10,7 +10,7 @@ from engine.releases import NoRelease
 from engine.sources import ViewSources
 from fastapi import APIRouter, HTTPException, Request
 from modules import ToolRefused
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from instance_api.web import SignedIn
 
@@ -34,9 +34,24 @@ class Block(BaseModel):
     ready: bool
 
 
+class Method(BaseModel):
+    key: str
+    label: str
+    kind: str  # start: gửi để bắt đầu một hồ sơ. open: mở màn hình khác. export: tải bảng
+    block: str | None
+    event: str
+    confirm: str | None
+    params: dict = Field(alias="with")
+    target: str | None
+    units: list[dict] = []
+    cannot: str | None = None
+    fields: list[dict] = []
+
+
 class View(BaseModel):
     label: str
     blocks: list[Block]
+    methods: list[Method]
     filters: list[Filter]
 
 
@@ -74,7 +89,8 @@ class BlockOut(BaseModel):
 @router.get("/me/menu")
 def menu(person: SignedIn, request: Request) -> MenuOut:
     try:
-        found = views.menu(request.app.state.engine, views.Viewer(person.id, person.trial))
+        engine = request.app.state.engine
+        found = views.menu(engine, views.Viewer(person.id, person.trial), ViewSources(engine, person.trial, request.app.state.connections.adapter))
     except NoRelease:
         found = {"roles": [], "menu": [], "home": [], "views": {}, "org_units": {}}
     return MenuOut(**found, sample=person.trial)

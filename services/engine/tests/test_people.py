@@ -83,5 +83,5 @@ def test_trial_people_never_approve_real_runs(conn, program, trial_head):
 def test_real_people_never_get_trial_work(conn, program, trial_head):
     conn.execute(sa.text("INSERT INTO registry.app_user (id, name, trial) VALUES ('b_thu', 'Người lập thử', true)"))
     level = [{"role_id": "role_dept_head", "at": "unit"}]
-    assert people.holders(conn, program, "role_dept_head", "unit", SALES, trial=True) == ["a_thu"]
+    assert people.holders(conn, program, "role_dept_head", "unit", SALES, "studio") == ["a_thu"]
     assert people.eligible(conn, program, level, SALES, {"b_thu"}) == ["a_thu"]
