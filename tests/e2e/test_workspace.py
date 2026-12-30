@@ -35,13 +35,13 @@ def good(r: httpx.Response):
     return r.json()
 
 
-def until(look, seconds=40):
+def until(look, seconds=40, show=lambda: ""):
     give_up = time.monotonic() + seconds
     while time.monotonic() < give_up:
         if got := look():
             return got
         time.sleep(0.5)
-    raise AssertionError("chờ mãi không thấy")
+    raise AssertionError(f"chờ mãi không thấy {show()}")
 
 
 def order_through_two_people(sale: httpx.Client, head: httpx.Client):
@@ -73,8 +73,9 @@ def ask_ai(sale: httpx.Client):
     [turn] = good(sale.get(path))["turns"]
     [card] = turn["cards"]
     assert turn["fake"] and card["input"][0]["value"] == customer["name"], turn
+    assert card["input"][1]["value"][0]["quantity"] == 1, card
     run = good(sale.post(f"/api/ai/cards/{card['id']}", json={"yes": True}))["run_id"]
-    until(lambda: good(sale.get(f"/api/runs/{run}"))["can_pretend"])  # không quá 5% nên chạy thẳng tới bước chờ giao
+    until(lambda: good(sale.get(f"/api/runs/{run}"))["can_pretend"], show=lambda: sale.get(f"/api/runs/{run}").text)  # không quá 5% nên chạy thẳng tới bước chờ giao
 
 
 def test_from_invite_to_screen(control, worker, browser):

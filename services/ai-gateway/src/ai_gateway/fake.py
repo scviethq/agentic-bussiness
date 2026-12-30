@@ -31,7 +31,8 @@ def _fill(tool: dict, question: str) -> dict | None:
     schema, out = tool["input_schema"], {}
     codes = CODE.findall(question)
     goods = re.findall(r"\b[A-Z]{2,}-?\d+\b", CODE.sub(" ", question))
-    numbers = re.findall(r"(?<![\w-])\d+(?:[.,]\d+)?(?! ?%)", CODE.sub(" ", question))
+    undated = re.sub(r"\d{4}-\d\d-\d\d", " ", CODE.sub(" ", question))  # nền tảng kèm ngày hôm nay vào câu hỏi
+    numbers = re.findall(r"(?<![\w-])\d+(?:[.,]\d+)?(?![\d.,]* ?%)", undated)
     for name, spec in schema["properties"].items():
         if name in ("customer_id", "q") and codes:
             out[name] = codes[0]

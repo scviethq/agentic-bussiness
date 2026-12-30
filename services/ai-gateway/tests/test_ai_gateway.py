@@ -131,3 +131,12 @@ def test_the_model_can_be_changed_by_environment(monkeypatch):
 def test_the_last_look_counts_what_seems_personal_and_leaves_amounts_alone():
     assert scan.look(["0901 234 567, a@b.vn", {"t": "001099012345"}, {"signature": "0901234567"}]) == {"phone": 1, "email": 1, "id_number": 1}
     assert scan.look(["tổng 1250000000 đồng, đơn S00123, ngày 2026-12-30"]) == {}
+
+
+def test_the_fake_model_does_not_take_the_date_for_a_quantity():
+    from ai_gateway import fake
+
+    tool = {"name": "start__don", "description": "Lập đơn", "input_schema": {"properties": {"items": {}}, "required": ["items"]}}
+    said = "Hôm nay là thứ Tư, 2026-12-30.\nLập đơn: 3 MAU-02 chiết khấu 2%"
+    [use] = fake.ask("", [tool], [{"role": "user", "content": said}])["content"]
+    assert use["input"]["items"] == [{"product_id": "MAU-02", "quantity": 3}]
