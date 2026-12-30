@@ -6,15 +6,15 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.6.0 | 30/12/2026 |
+| Studio, "Minh Phát tập", `dnx` | 0.7.0 | 30/12/2026 |
 
 ## Các lát
 
 | Lát | Trạng thái |
 |---|---|
 | 0a, 0b, 0c, 1a, 1b, 1c | Xong, đang chạy trên server |
-| 2a. Đăng nhập, màn hình chỉ xem | 0.6.0 (đăng nhập, màn hình với số liệu mẫu) đã lên server. **Đang làm** 0.7.0 (đọc Odoo) trên nhánh `lat-2a-odoo`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
-| 2b. Ghi, duyệt, chat với AI | Chưa bắt đầu |
+| 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
+| 2b. Ghi, duyệt, chat với AI | **Đang làm** 0.8.0 (lên đơn và duyệt) trên nhánh `lat-2b`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
 | 3. Studio khai bằng màn hình | Chưa bắt đầu |
 | 4 đến 7 | Chưa bắt đầu |
 
@@ -30,8 +30,14 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 | Một nơi ở Việt Nam, ngoài tino2, để chép bản sao lưu | Server hỏng thì vẫn còn dữ liệu | Không được đưa dữ liệu khách thật lên khi chưa có |
 | Ý kiến luật sư về dữ liệu cá nhân đã mã hóa thay thế | Gửi cho AI ở nước ngoài | Bật AI trên dữ liệu khách thật |
 
+## Chờ chủ dự án quyết định
+
+- **Bật xác thực hai bước cho Studio.** Đã có trong 0.7.0 nhưng đang tắt trên server. Bật lên thì mọi tài khoản Studio phải cài ứng dụng xác thực ở lần đăng nhập kế tiếp. Cách bật ở [studio.md](van-hanh/studio.md#xác-thực-hai-bước-cho-studio). Nên bật trước khi nối Odoo của khách thật.
+
 ## Nhật ký
 
+- **30/12/2026, 0.7.0 lên server:** Studio 20 giây, dnx 50 giây, Minh Phát tập 33 giây, mỗi trang mất khoảng 8 đến 11 giây. Trang Kết nối đọc được Odoo 17, 18, 19 (thử với Odoo dựng tạm). Luồng tự động vẫn dùng nguồn mẫu, đến 0.8.0 và 0.9.0 mới nối.
+  - Test Docker chạy ba nhánh cùng lúc trên máy cá nhân thì có 4 test nâng cấp quá giờ; chạy lại hai nhánh thì qua. Từ nay chạy hai nhánh.
 - **30/12/2026, 0.6.0 lên server:** Studio 33 giây, dnx 30 giây, Minh Phát tập khoảng 45 giây; trang của mỗi doanh nghiệp mất khoảng 8 giây lúc thay phần mềm. Mỗi doanh nghiệp tốn khoảng 350 MB RAM, server còn 7,3 GB. Minh Phát tập đã phát hành bản có màn hình "Đơn của tôi", có sẵn ba tài khoản tạo tự động (`quan-tri-thu`, `kinh-doanh-thu`, `ke-toan-thu`, đuôi `@example.vn`) không ai giữ mật khẩu. Muốn vào xem: Studio → Minh Phát tập → Mời quản trị, rồi cấp đường dẫn mới cho hai tài khoản kia.
 - **30/12/2026, 0.6.0 viết xong:** đăng nhập, màn hình chỉ xem với số liệu mẫu, trang Người dùng, nút Mời quản trị. [Hướng dẫn](van-hanh/lat-2a.md).
   - Quyết định: xác thực hai bước cho tài khoản Studio dời sang 0.7.0, vì lúc đó mới có dữ liệu thật, và nó đổi cách đăng nhập nên phải báo trước.

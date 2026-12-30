@@ -33,7 +33,7 @@ Người dùng đã giao tự quyết và làm liên tục từ 30/12/2026. Cộ
 - [x] **7. Studio:** nút "Mời quản trị" ở trang doanh nghiệp. Xác thực hai bước cho tài khoản Studio dời sang 0.7.0.
 - [x] **8. Lên tino2 0.6.0:** Studio, `minh-phat-tap`, `dnx`. Đo lại RAM.
 - [x] **9. Adapter Odoo chỉ đọc**, kho khóa kết nối, trang Kết nối có nút Kiểm tra, thử với Odoo 19 cộng đồng dựng tạm.
-- [ ] **10. Lên tino2 0.7.0.**
+- [x] **10. Lên tino2 0.7.0.**
 
 ## Phải đúng
 
