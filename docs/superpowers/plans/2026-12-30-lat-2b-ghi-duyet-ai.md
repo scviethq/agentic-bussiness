@@ -29,7 +29,7 @@ Bộ máy đã có sẵn việc bắt đầu hồ sơ, giao việc, duyệt, g�
 
 - [x] **8. Ghi đơn, hủy đơn, giữ hàng** qua Odoo; tìm lại bằng khóa chống trùng trước khi tạo; thử với Odoo 17, 18, 19 dựng tạm.
 - [x] **9. Công tắc cho phép ghi** ở trang Kết nối; worker đọc được khóa kết nối.
-- [ ] **10. Lên server 0.9.0.**
+- [x] **10. Lên server 0.9.0.**
 
 ## 0.10.0. AI
 

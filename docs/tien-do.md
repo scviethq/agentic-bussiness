@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.8.1 | 30/12/2026 |
+| Studio, "Minh Phát tập", `dnx` | 0.9.0 | 30/12/2026 |
 
 ## Các lát
 
@@ -14,7 +14,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 |---|---|
 | 0a, 0b, 0c, 1a, 1b, 1c | Xong, đang chạy trên server |
 | 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
-| 2b. Ghi, duyệt, chat với AI | 0.8.1 (lên đơn, duyệt bằng tài khoản thử) đang chạy trên server. **Đang làm** 0.9.0 (ghi đơn thật vào Odoo) trên nhánh `lat-2b-ghi`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
+| 2b. Ghi, duyệt, chat với AI | 0.9.0 (lên đơn, duyệt, ghi đơn thật vào Odoo) đang chạy trên server. **Đang làm** 0.10.0 (AI, chạy bằng model giả cho tới khi có khóa) trên nhánh `lat-2b-ai`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
 | 3. Studio khai bằng màn hình | Chưa bắt đầu |
 | 4 đến 7 | Chưa bắt đầu |
 
@@ -36,6 +36,9 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **30/12/2026, 0.9.0 lên server:** Studio, Minh Phát tập 47 giây, dnx 34 giây. Quản trị bật được ghi đơn vào Odoo cho từng kết nối. [Hướng dẫn](van-hanh/lat-2b.md#phần-4-cho-ghi-đơn-thật-vào-odoo).
+  - Ghi đơn đã thử với Odoo 17, 18, 19 dựng tạm, **chưa thử với Odoo của khách**. Chưa doanh nghiệp nào trên server nối Odoo, nên công tắc chưa được bật ở đâu cả.
+  - Test nâng cấp với worker chết bị quá giờ một lần khi máy nặng tải, chạy riêng thì đạt.
 - **30/12/2026, 0.8.0 rồi 0.8.1 lên server:** Studio, Minh Phát tập 50 giây, dnx 29 giây. Hai tài khoản thử đã chạy trọn một đơn chiết khấu 10% trên Minh Phát tập: gửi, duyệt, giao, xong.
   - Lỗi của 0.8.0: tài khoản thử thấy "Chưa ghi được" ở biểu mẫu. Sửa trong 0.8.1, có test giữ.
   - Sai sót lúc nâng cấp: bản sao lưu Studio trước 0.8.0 hỏng mà lệnh vẫn chạy tiếp. Lần đó database Studio không đổi cấu trúc, dữ liệu đã kiểm còn đủ, và đã sao lưu lại ngay sau đó. Từ nay sao lưu hỏng thì dừng.
