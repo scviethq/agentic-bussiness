@@ -31,7 +31,7 @@ Người dùng đã giao tự quyết và làm liên tục từ 30/12/2026. Cộ
 - [x] **5. Đọc màn hình:** `/api/me/menu`, `/api/views/{view}/blocks/{block}/data`. Kỳ mặc định tính ở máy chủ. Lọc phạm vi ở cổng tool. Tool lịch thăm, đơn, KPI. Dữ liệu mẫu tính theo ngày hôm nay.
 - [x] **6. Giao diện `web/workspace`:** đăng nhập, trang chủ, menu, bốn loại khối, trang quản trị; dùng được trên điện thoại. Image `instance-web` build từ đây.
 - [x] **7. Studio:** nút "Mời quản trị" ở trang doanh nghiệp. Xác thực hai bước cho tài khoản Studio dời sang 0.7.0.
-- [ ] **8. Lên tino2 0.6.0:** Studio, `minh-phat-tap`, `dnx`. Đo lại RAM.
+- [x] **8. Lên tino2 0.6.0:** Studio, `minh-phat-tap`, `dnx`. Đo lại RAM.
 - [ ] **9. Adapter Odoo chỉ đọc**, kho khóa kết nối, trang Kết nối có nút Kiểm tra, thử với Odoo 19 cộng đồng dựng tạm.
 - [ ] **10. Lên tino2 0.7.0.**
 

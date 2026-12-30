@@ -1,0 +1,40 @@
+# Thử adapter Odoo với Odoo cộng đồng thật, dựng tạm rồi bỏ. Dữ liệu trong đó đều là bịa.
+name: odoo
+on:
+  push:
+    paths: ["adapters/**", "schemas/adapter/**", ".github/workflows/odoo.yml"]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        odoo: ["17", "18", "19"]
+    env:
+      ODOO_VERSION: ${{ matrix.odoo }}
+      ODOO_URL: http://127.0.0.1:8069
+      ALLOW_PRIVATE_SOURCES: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dựng Odoo và thử
+        run: |
+          set -o pipefail
+          report() { echo "::error::$(tail -c 3000 "$1" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
+          docker network create n
+          docker run -d --name db --network n -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres postgres:16-alpine
+          for i in $(seq 30); do docker exec db pg_isready -h 127.0.0.1 -U odoo && break; sleep 1; done
+          run="--network n -e HOST=db -e USER=odoo -e PASSWORD=odoo"
+          docker run --rm $run "odoo:$ODOO_VERSION" odoo -d thu -i sale_management,sale_stock,account,crm,calendar --without-demo=all --stop-after-init > init.log 2>&1 || report init.log
+          docker run --rm -i $run "odoo:$ODOO_VERSION" odoo shell -d thu --no-http < adapters/tests/odoo/seed.py > seed.log 2>&1 || report seed.log
+          ODOO_SEED="$(sed -n 's/^.*SEED {/{/p' seed.log | tail -1)"; export ODOO_SEED
+          [ -n "$ODOO_SEED" ] || report seed.log
+          docker run -d --name odoo $run -p 8069:8069 "odoo:$ODOO_VERSION" odoo -d thu
+          for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:8069/web/login && break; sleep 1; done
+          python3 -m venv v && v/bin/pip -q install pytest ./adapters
+          v/bin/pytest -q -m odoo --import-mode=importlib -p no:cacheprovider -o addopts= --tb=short adapters/tests/odoo > test.log 2>&1 || report test.log
+          cat test.log

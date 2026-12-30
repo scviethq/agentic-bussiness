@@ -1,5 +1,5 @@
-"""Nối tới phần mềm nguồn. Hiện mới có phần mềm giả; Odoo và NetSuite vào ở lát 2."""
+"""Nối tới phần mềm nguồn. Odoo chỉ đọc; NetSuite chưa có."""
 
-from .base import Adapter, ResultUnknown, SourceDown
+from .base import Adapter, ResultUnknown, SourceDown, SourceRefused
 
-__all__ = ["Adapter", "ResultUnknown", "SourceDown"]
+__all__ = ["Adapter", "ResultUnknown", "SourceDown", "SourceRefused"]

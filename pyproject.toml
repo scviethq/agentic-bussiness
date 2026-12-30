@@ -42,8 +42,9 @@ control = { workspace = true }
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "--import-mode=importlib -m 'not docker and not slow and not e2e and not coolify'"
+addopts = "--import-mode=importlib -m 'not docker and not slow and not e2e and not coolify and not odoo'"
 markers = [
+    "odoo: hỏi một Odoo thật dựng tạm; chạy trên GitHub Actions, xem .github/workflows/odoo.yml",
     "docker: dựng Docker Compose thật; chạy bằng -m docker",
     "slow: chờ thời gian thật (ví dụ heartbeat timeout của Temporal); chạy bằng -m slow",
     "e2e: chạy cả control plane và Docker thật; chạy bằng -m e2e",
