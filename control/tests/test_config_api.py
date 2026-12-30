@@ -146,3 +146,10 @@ def test_upload_link(client, running, starter, set_instance, engine):
 def test_upload_link_needs_the_right(client, running, colleague, starter):
     assert colleague("lan@example.vn", can_operate=False).post(ONE + "/files/link", json=PLACE).status_code == 403
     assert starter.asked == []
+
+
+def test_schedule_comes_from_the_instance(client, running, starter, set_instance):
+    starter.answers["schedule.state"] = {"duties": [], "past": []}
+    assert client.get(ONE + "/schedule").json() == {"available": True, "reason": None, "state": {"duties": [], "past": []}}
+    set_instance(bundle_version="0.4.0")
+    assert "Nâng cấp" in client.get(ONE + "/schedule").json()["reason"]

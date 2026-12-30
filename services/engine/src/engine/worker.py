@@ -1,4 +1,4 @@
-"""Tiến trình chạy luồng: nhận việc từ Temporal, và cứ 30 giây nhắc lại những gì bị lỡ."""
+"""Tiến trình chạy luồng: nhận việc từ Temporal, và cứ 30 giây xem lịch và nhắc lại những gì bị lỡ."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import itertools
 import logging
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from adapters import Adapter
@@ -15,6 +15,7 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from .activities import Activities, AgentRunner
+from .clock import Clock
 from .desk import TASK_QUEUE, Desk
 from .gateway import Gateway
 from .workflow import BusinessRun
@@ -44,8 +45,13 @@ async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
                 task_queue: str = TASK_QUEUE) -> None:
     """Chạy tới khi bị hủy."""
     desk = Desk(engine, client, task_queue)
+    clock = Clock(engine, desk)
     async with make_worker(client, engine, adapters, agent_runner, task_queue):
         for turn in itertools.count():
+            try:
+                await clock.tick(datetime.now(UTC))
+            except Exception:
+                log.exception("xem lịch bị lỗi, lần sau làm lại")
             try:
                 await desk.sweep()
                 if turn % WATCH_EVERY == 0:

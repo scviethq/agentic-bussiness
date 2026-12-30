@@ -100,6 +100,13 @@ def values(engine: sa.Engine, program: Program, *, run_id: str | None = None, or
         return numbers.effective(program.doc, _settings(c), started_at=started, now=now, org_unit_id=org_unit_id)
 
 
+def at_moment(c: sa.Connection, doc: dict, now: datetime, org_unit_id: str | None, watched: set[str]) -> tuple[dict[str, Any], datetime | None]:
+    """Con số ở một đơn vị vào lúc `now`, và lần gần nhất có người đổi một trong các tham số `watched`."""
+    settings = _settings(c)
+    changed = max((s.effective_at for s in settings if s.param in watched and s.effective_at <= now), default=None)
+    return numbers.effective(doc, settings, started_at=now, now=now, org_unit_id=org_unit_id).params, changed
+
+
 def versions_used(program: Program, found: Values, node: Any) -> list[int]:
     """Những lần đổi mà phần này của bản thiết kế thật sự dùng tới."""
     return sorted({found.versions[p] for p in numbers.used(node) if p in found.versions})

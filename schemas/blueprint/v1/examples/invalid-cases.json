@@ -45,6 +45,11 @@
       "expect": "schema",
       "set": [[["views", "view_visits", "blocks", "calendar", "source", "filter"], "a+b"]]
     },
+    {
+      "name": "Giờ của lịch lấy từ một tham số không phải giờ",
+      "expect": "K01",
+      "set": [[["roles", "role_sales_admin", "duties", "duty_track_order", "start", "schedule", "time"], "$params.approval_deadline"]]
+    },
     { "name": "Bản phân hệ trỏ tới hệ thống không có", "expect": "K01", "set": [[["module_instances", "mi_kt1", "system_id"], "sys_9"]] },
     {
       "name": "Menu trỏ tới màn hình không có",

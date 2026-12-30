@@ -177,3 +177,11 @@ def test_going_back_is_never_blocked(client, command, signer, released):
     assert client.post("/internal/release", json=signer(seq=2, version=1, blueprint=narrower(released), accepted_before=True)).status_code == 200
     big = next(p for p in say(client, command, "config.state").json()["params"] if p["param"] == "big_order")
     assert (big["value"], big["fallen_back"]) == (200_000_000, True)
+
+
+def test_schedule(client, command, released, engine):
+    r = say(client, command, "schedule.state")
+    assert r.status_code == 200, r.text
+    duty = next(d for d in r.json()["duties"] if d["duty_id"] == "duty_debt_file")
+    assert (duty["name"], duty["role"], duty["waiting_for"]) == ("Nhắc nạp file công nợ", "Kế toán trưởng", None) and duty["next_at"].endswith("+07:00")
+    assert r.json()["past"] == []

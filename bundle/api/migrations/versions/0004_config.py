@@ -101,6 +101,10 @@ CREATE TABLE runtime.schedule_slot (
     skipped_reason text,
     PRIMARY KEY (duty_id, org_unit_id, day)
 );
+CREATE TABLE runtime.schedule_clock (
+    one boolean PRIMARY KEY DEFAULT true CHECK (one),   -- chỉ một dòng
+    at timestamptz NOT NULL                             -- lịch đã được xét tới lúc này
+);
 """
 
 
@@ -109,6 +113,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP TABLE runtime.schedule_clock")
     op.execute("DROP TABLE runtime.schedule_slot")
     op.execute("DROP TABLE registry.upload_link")
     op.execute("DROP SCHEMA mirror CASCADE")

@@ -108,6 +108,9 @@ def role_access(ck: Checker) -> None:
             if card["block"] not in VIEWS.get(card["view_id"], {}).get("blocks", {}):
                 add("K18", f"{rid}.home.{cid}: không có khối {card['block']}")
         for did, d in role.get("duties", {}).items():
+            when = d.get("start", {}).get("schedule", {}).get("time", "")
+            if when.startswith("$params.") and doc.get("params", {}).get(when.removeprefix("$params."), {}).get("type", "time") != "time":
+                add("K01", f"{rid}.{did}: giờ của lịch phải là một tham số kiểu giờ")
             for mid in d["module_instance_ids"]:
                 if role.get("system_access") and mid not in access:
                     add("K19", f"{rid}.{did}: làm việc ở {mid} mà không có quyền ở đó")

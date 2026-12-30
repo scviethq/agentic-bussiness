@@ -1,10 +1,10 @@
-"""Nhận lệnh đã ký từ trung tâm: chạy thử một đơn, xem và đổi con số.
+"""Nhận lệnh đã ký từ trung tâm: chạy thử một đơn, xem và đổi con số, xem lịch chạy.
 
 Lệnh nào ghi dữ liệu thì dùng chữ ký làm mã chống trùng: chép gói tin rồi gửi lại cũng không làm thêm lần nữa.
 """
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -163,6 +163,12 @@ async def _files(state, a: NoArgs, request_id: str) -> list[dict]:
     return await asyncio.to_thread(files_state, state.engine)
 
 
+async def _schedule(state, a: NoArgs, request_id: str) -> Any:
+    from engine import clock
+
+    return await asyncio.to_thread(clock.state, state.engine, datetime.now(UTC))
+
+
 COMMANDS: dict[str, tuple[type[BaseModel], Callable[..., Awaitable]]] = {
     "trial": (TrialArgs, _trial),
     "config.state": (NoArgs, _config(lambda *_: None)),
@@ -171,4 +177,5 @@ COMMANDS: dict[str, tuple[type[BaseModel], Callable[..., Awaitable]]] = {
     "config.holidays": (HolidaysArgs, _config(lambda config, engine, a, key: config.set_holidays(engine, a.days, by=a.by, reason=a.reason, base=a.base, request_id=key))),
     "files.state": (NoArgs, _files),
     "upload.link": (LinkArgs, _link),
+    "schedule.state": (NoArgs, _schedule),
 }

@@ -75,7 +75,8 @@ class _Say:
     # ---- các loại dòng
 
     def start(self, d: dict) -> str:
-        return f"{self.who(d['by'])} bắt đầu “{d['name']}”, theo bản phát hành số {self.version(d['release'])}"
+        who = f"Tới giờ theo lịch, hệ thống thay {self.who(d['by'])}" if d.get("scheduled") else self.who(d["by"])
+        return f"{who} bắt đầu “{d['name']}”, theo bản phát hành số {self.version(d['release'])}"
 
     def rule(self, d: dict) -> str:
         source = d.get("source") or {}

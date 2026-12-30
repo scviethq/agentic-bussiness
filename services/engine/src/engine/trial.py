@@ -105,7 +105,7 @@ def _waiting(engine: sa.Engine, run_id: str) -> tuple[list[tuple], str | None]:
         for t in rows("SELECT * FROM runtime.task WHERE run_id = :r AND status = 'open' AND kind <> 'undo'"):
             if t["kind"] == "stuck":
                 return [], "Hồ sơ bị kẹt"
-            who = people.holders(c, program, t["role_id"], t["at"], t["org_unit_id"])
+            who = people.holders(c, program, t["role_id"], t["at"], t["org_unit_id"], trial=True)
             if not who:
                 return [], f"Không có ai giữ vai trò {people.label(program, t['role_id'])} để làm việc được giao"
             todo.append(("task", str(t["id"]), who[0], _answers(t["fields"], run["input"])))

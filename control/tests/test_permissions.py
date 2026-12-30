@@ -42,6 +42,7 @@ RIGHTS = {
     ("POST", ONE + "/config/holidays"): ("member", {"days": {}, "reason": "x", "base": 0}),
     ("POST", ONE + "/config/{no}/decision"): ("member", {"approve": True}),
     ("GET", ONE + "/files"): ("member", None),
+    ("GET", ONE + "/schedule"): ("member", None),
     ("POST", ONE + "/files/link"): ("member", {"system_id": "sys_1", "entity": "receivable"}),
     ("POST", ONE + "/retry"): ("member", None),
     ("POST", ONE + "/pause"): ("member", None),

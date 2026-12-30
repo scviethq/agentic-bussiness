@@ -1,4 +1,4 @@
-"""Con số doanh nghiệp tự đặt, và đường dẫn để nạp file. Số liệu chỉ nằm ở bản chạy: Studio hỏi, hiện, và gửi lệnh đổi, không giữ lại."""
+"""Con số doanh nghiệp tự đặt, lịch chạy, và đường dẫn để nạp file. Số liệu chỉ nằm ở bản chạy: Studio hỏi, hiện, và gửi lệnh đổi, không giữ lại."""
 import hashlib
 import secrets
 from datetime import datetime
@@ -57,6 +57,12 @@ class FilesOut(BaseModel):
     available: bool
     reason: str | None
     files: list[dict] = []  # mỗi loại dữ liệu lấy từ file, kèm vài lần nạp gần nhất
+
+
+class ScheduleOut(BaseModel):
+    available: bool
+    reason: str | None
+    state: dict | None = None  # duties: lần tới của từng việc; past: các lần gần nhất
 
 
 class LinkIn(BaseModel):
@@ -163,6 +169,17 @@ def get_files(slug: str, session: SessionDep, user: CurrentUser, request: Reques
         return FilesOut(available=True, reason=None, files=ask(request, session, inst, "files.state", {}))
     except HTTPException as e:
         return FilesOut(available=False, reason=e.detail)
+
+
+@router.get("/schedule")
+def get_schedule(slug: str, session: SessionDep, user: CurrentUser, request: Request) -> ScheduleOut:
+    inst = live_instance(session, load_business(session, slug, user))
+    if reason := not_ready(session, inst):
+        return ScheduleOut(available=False, reason=reason)
+    try:
+        return ScheduleOut(available=True, reason=None, state=ask(request, session, inst, "schedule.state", {}))
+    except HTTPException as e:
+        return ScheduleOut(available=False, reason=e.detail)
 
 
 @router.post("/files/link")

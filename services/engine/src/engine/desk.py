@@ -24,7 +24,7 @@ from temporalio.service import RPCError, RPCStatusCode
 from . import config, forms, people, trace, waits
 from .errors import NotAllowed
 from .explain import TraceLine, explain
-from .releases import at, current
+from .releases import Release, at, current
 from .workflow import BusinessRun, RunInput, subflows_of
 
 TASK_QUEUE = "engine"
@@ -57,14 +57,8 @@ class Desk:
                 raise NotAllowed(f"Bạn không có quyền bắt đầu “{workflow['name']}” ở đơn vị này")
             if why := forms.problem(workflow["start"]["manual"].get("input", {}), data):
                 raise NotAllowed(why)
-            run_id = c.execute(sa.text(
-                "INSERT INTO runtime.workflow_run (id, request_id, workflow_id, release_seq, org_unit_id, requester, input, status) "
-                "VALUES (:i, :q, :w, :s, :o, :u, CAST(:d AS jsonb), 'starting') ON CONFLICT (request_id) DO NOTHING RETURNING id"),
-                {"i": uuid.uuid4(), "q": request_id, "w": workflow_id, "s": release.seq, "o": org_unit_id, "u": user_id, "d": trace.as_json(data)}).scalar()
-            if run_id:
-                trace.add(c, run_id, None, None, "start", by=user_id, name=workflow["name"], release=release.seq)
-                trace.audit(c, user_id, "run.start", run_id=run_id, workflow_id=workflow_id)
-                return str(run_id)
+            if run_id := open_run(c, release, workflow_id, org_unit_id, user_id, data, request_id):
+                return run_id
         with self.engine.connect() as c:  # bấm lần hai: trả lại hồ sơ của lần một
             old = c.execute(sa.text("SELECT id, workflow_id, requester, org_unit_id = :o AND input = CAST(:d AS jsonb) AS same FROM runtime.workflow_run WHERE request_id = :q"),
                             {"q": request_id, "o": org_unit_id, "d": trace.as_json(data)}).mappings().one()
@@ -130,7 +124,7 @@ class Desk:
         with self.engine.begin() as c:
             waits.lock_run_of_task(c, _uuid(task_id))
             row = _locked(c, waits.TASK, task_id)
-            if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"]):
+            if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"], people.is_trial(c, row["run_id"])):
                 raise NotAllowed("Việc này không giao cho bạn")
             _still_open(row)
             if why := forms.problem(row["fields"], data):
@@ -333,6 +327,21 @@ class Desk:
                 ") x JOIN runtime.workflow_run w ON w.id = x.run_id WHERE w.ended_at IS NULL")).all()
             cancelling = c.execute(sa.text("SELECT id::text FROM runtime.workflow_run WHERE cancel_by IS NOT NULL AND cancel_sent_at IS NULL AND ended_at IS NULL")).scalars().all()
         return list(starting), [tuple(r) for r in unseen], list(cancelling)
+
+
+def open_run(c: sa.Connection, release: Release, workflow_id: str, org_unit_id: str, requester: str, data: dict, request_id: str,
+             scheduled: bool = False) -> str | None:
+    """Ghi một hồ sơ mới, chờ `Desk.launch`. None là mã yêu cầu này đã có hồ sơ rồi."""
+    run_id = c.execute(sa.text(
+        "INSERT INTO runtime.workflow_run (id, request_id, workflow_id, release_seq, org_unit_id, requester, input, status) "
+        "VALUES (:i, :q, :w, :s, :o, :u, CAST(:d AS jsonb), 'starting') ON CONFLICT (request_id) DO NOTHING RETURNING id"),
+        {"i": uuid.uuid4(), "q": request_id, "w": workflow_id, "s": release.seq, "o": org_unit_id, "u": requester, "d": trace.as_json(data)}).scalar()
+    if run_id is None:
+        return None
+    more = {"scheduled": True} if scheduled else {}
+    trace.add(c, run_id, None, None, "start", by=requester, name=release.program.workflows[workflow_id]["name"], release=release.seq, **more)
+    trace.audit(c, requester, "run.start", run_id=run_id, workflow_id=workflow_id, **more)
+    return str(run_id)
 
 
 def _uuid(text: str) -> str:
