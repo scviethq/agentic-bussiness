@@ -29,6 +29,22 @@ docker compose exec studio-api python -m control.users invite <email> --name "<t
 
 `python -m control.users list` in mọi tài khoản, `disable <email>` khóa một người.
 
+### Xác thực hai bước cho Studio
+
+Từ 0.7.0, Studio hỏi thêm mã 6 số sau mật khẩu, **nếu** `.env` có `STUDIO_SECRET_KEY`. Trung tâm cài mới thì có sẵn. Trung tâm nâng từ bản cũ thì phần này tắt, đến khi bật.
+
+Bật lên thì **mọi tài khoản phải cài ứng dụng xác thực ở lần đăng nhập kế tiếp**, nên báo trước cho cả đội. Trên server:
+
+```bash
+cd /opt/agentic-studio
+grep -q '^STUDIO_SECRET_KEY=.' .env || echo "STUDIO_SECRET_KEY=$(openssl rand -base64 32)" >> .env
+docker compose up -d --wait studio-api
+```
+
+Cất `.env` mới vào nơi giữ mật khẩu. Mất khóa này thì ai cũng phải cài lại ứng dụng xác thực, ngoài ra không mất gì.
+
+Người mất điện thoại: cấp **Đường dẫn mới** ở trang Tài khoản. Đặt lại mật khẩu xong thì được cài lại ứng dụng.
+
 ## Cài lần đầu
 
 Cần có: Docker Compose, Traefik đang chạy, Coolify đã chuẩn bị theo [coolify.md](coolify.md) và token của nó, tên miền của Studio trỏ về server.
