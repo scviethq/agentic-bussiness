@@ -12,7 +12,7 @@ import json
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 
@@ -25,6 +25,7 @@ from core.worktime import LOCAL, add_wait
 from modules import TOOLS, NoWrite, ToolRefused, WriteTool
 
 from . import config, people, trace
+from .privacy import Veil
 from .releases import Release, current
 
 LOCK_WAIT = "30s"  # chờ lâu hơn thì báo lỗi để Temporal thử lại, không giữ kết nối mãi
@@ -106,7 +107,19 @@ class Gateway:
             self._trace(c, call, "tool", tool=call.tool, args=args, result=result.data, by=call.caller.user_id, release=release.seq)
         return result
 
-    def look(self, call: Call, scope: Scope) -> tuple[dict | list[dict], list[tuple[str, str]], list[str]]:
+    def for_ai(self, call: Call, scope: Scope, veil: Veil) -> tuple[Any, list[tuple[str, str]], list[str]]:
+        """Như `look`, cho AI: mã trong tham số được dịch lại trước khi hỏi nguồn, dữ liệu đã khai thành mã trước khi trả ra.
+        Không trả gì khi phần chuyển đổi hỏng: lỗi cứ ném ra để lượt AI dừng."""
+        program = current(self.engine).program
+        shared = {next(iter(e["fields"])): kind for kind, e in program.catalog.entities.items() if e.get("shared")}  # customer_id → customer
+        holder = lambda entity: self._held_at(program, call.module_instance_id, entity)
+        system_of = lambda name: self._system(program, holder(shared[name]), shared[name]) if name in shared and holder(shared[name]) else None
+        call = replace(call, args=veil.args(call.args, system_of))
+        data, seen, refused = self.look(call, scope, veil)
+        data, kept = veil.result(program, holder, call.tool, data)
+        return data, seen, refused + ([f"Không gửi {', '.join(kept)} vì chưa chắc đã chuyển thành mã"] if kept else [])
+
+    def look(self, call: Call, scope: Scope, veil: Veil | None = None) -> tuple[dict | list[dict], list[tuple[str, str]], list[str]]:
         """Đọc cho một màn hình, chỉ các dòng trong phạm vi người xem: (kết quả, các (hệ thống, loại dữ liệu) đã đọc,
         vì sao có phần không đọc được)."""
         program = current(self.engine).program
@@ -133,9 +146,10 @@ class Gateway:
             if (system, entity) not in seen:
                 seen.append((system, entity))
             try:
-                return source.read(entity, **where)
+                rows = source.read(entity, **where)
             except SourceRefused as e:
                 raise ToolRefused(str(e)) from e
+            return veil.rows(program, self._held_at(program, call.module_instance_id, entity), entity, rows) if veil else rows
 
         return tool(read, {k: v for k, v in call.args.items() if v is not None}), seen, refused
 
@@ -219,17 +233,26 @@ class Gateway:
         return self._holder(program, module_instance_id, entity)[1]
 
     def _holder(self, program: Program, module_instance_id: str, entity: str) -> tuple[str, Adapter]:
-        """Phần mềm giữ loại dữ liệu này: theo bản khai của phân hệ, không có thì theo nơi giữ bản gốc."""
-        modules = program.doc["module_instances"]
-        own = modules[module_instance_id]
-        holder = own if entity in own.get("data", {}) else next(
-            (m for m in modules.values() if m.get("data", {}).get(entity, {}).get("master")), None)
+        holder = self._held_at(program, module_instance_id, entity)
         if holder is None:
             raise ToolRefused(f"Bản thiết kế chưa khai {entity} lấy ở phần mềm nào")
-        system = holder["data"][entity].get("system_id", holder["system_id"])
+        system = self._system(program, holder, entity)
         if system not in self.adapters:
             raise ToolRefused(f"Chưa có kết nối tới {program.doc['systems'][system]['name']}")
         return system, self.adapters[system]
+
+    @staticmethod
+    def _held_at(program: Program, module_instance_id: str, entity: str) -> str | None:
+        """Phân hệ giữ loại dữ liệu này: chính nó nếu có khai, không thì nơi giữ bản gốc."""
+        modules = program.doc["module_instances"]
+        if entity in modules[module_instance_id].get("data", {}):
+            return module_instance_id
+        return next((mid for mid, m in modules.items() if m.get("data", {}).get(entity, {}).get("master")), None)
+
+    @staticmethod
+    def _system(program: Program, holder: str, entity: str) -> str:
+        module = program.doc["module_instances"][holder]
+        return module["data"][entity].get("system_id", module["system_id"])
 
     def _reader(self, program: Program, module_instance_id: str):
         return lambda entity, **where: self._source(program, module_instance_id, entity).read(entity, **where)
