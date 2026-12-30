@@ -24,9 +24,9 @@
 
 ## 0.12.0. Kết nối và vai trò
 
-- [ ] **6. Trang Kết nối:** phần mềm thật, loại dữ liệu nằm ở đâu, bản gốc, trường riêng.
-- [ ] **7. Trường gửi cho AI:** che, thay bằng mã, hay giữ lại.
-- [ ] **8. Trang Vai trò:** phạm vi, quyền theo phân hệ, công việc. Có mẫu vai trò để chọn.
+- [x] **6. Trang Kết nối:** phần mềm thật, loại dữ liệu nằm ở đâu, bản gốc, trường riêng.
+- [x] **7. Trường gửi cho AI:** che, thay bằng mã, hay giữ lại.
+- [x] **8. Trang Vai trò:** phạm vi, quyền theo phân hệ, công việc. Có mẫu vai trò để chọn.
 - [ ] **9. Lên server 0.12.0.**
 
 ## 0.13.0. Màn hình và phát hành

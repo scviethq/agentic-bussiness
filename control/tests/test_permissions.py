@@ -27,6 +27,7 @@ RIGHTS = {
     ("POST", "/api/second-step/setup"): ("user", None),  # chưa bật bước hai: 409
     ("POST", "/api/second-step"): ("user", {"code": "000000"}),
     ("GET", "/api/catalog"): ("user", None),
+    ("GET", "/api/catalog/design"): ("user", None),
     ("GET", "/api/servers"): ("user", None),
     ("GET", "/api/businesses"): ("user", None),
     ("POST", "/api/businesses"): ("user", BUSINESS | {"slug": "cai-khac"}),

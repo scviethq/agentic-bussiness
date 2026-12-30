@@ -107,3 +107,15 @@ def test_creator_becomes_a_member(client, create_business, session):
         'SELECT u.email, m.can_edit, m.can_publish, m.can_operate FROM identity.business_member m '
         'JOIN identity."user" u ON u.id = m.user_id')).one()
     assert row == ("admin@example.vn", True, True, True)
+
+
+def test_catalog_for_the_design_pages(client):
+    known = client.get("/api/catalog/design").json()
+    types = {x["key"] for x in client.get("/api/catalog").json()["module_types"]}
+    odoo = next(p for p in known["platforms"] if p["key"] == "odoo")
+    assert odoo["kind"] == "api" and odoo["entities"]["customer"]["fields"]["name"] == {"table": "res.partner", "field": "name"}
+    assert odoo["personal"]["res.partner"]["phone"] == "phone"
+    assert known["entities"]["customer"]["shared"] and known["entities"]["customer"]["module_type"] == "crm"
+    assert {e["module_type"] for e in known["entities"].values()} <= types
+    for t in known["role_templates"]:
+        assert {t["source_module_type"], *t["access"], *(d[1] for d in t["duties"])} - {None} <= types

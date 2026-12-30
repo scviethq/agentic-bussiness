@@ -1,7 +1,29 @@
 """Đọc danh mục của nền tảng và dựng bản nháp đầu tiên cho business mới."""
 import blueprint
 import sqlalchemy as sa
+from core.catalog import load_catalog
 from sqlalchemy.orm import Session
+
+from control.role_templates import ROLE_TEMPLATES
+
+#: Cách nối trong bản thiết kế, theo cách adapter làm việc.
+KIND = {"rest": "api", "mcp": "mcp", "database": "database", "file": "file"}
+
+
+def for_design() -> dict:
+    """Danh mục cho các trang khai: phần mềm nào có bộ nối, đọc được loại dữ liệu gì, trường nào là dữ liệu cá nhân."""
+    known = load_catalog()
+    return {
+        "platforms": [
+            {"key": a["key"], "name": a["name"], "version": a["version"], "kind": KIND[a["transport"]], "personal": a.get("personal", {}),
+             "entities": {k: {"read": e["read"], "fields": e.get("fields", {})} for k, e in a["entities"].items()}}
+            for a in known.adapters.values()],
+        "entities": {
+            k: {"label": e["label"], "shared": bool(e.get("shared")), "module_type": known.homes[k],
+                "fields": {f: {"label": x.get("label", f), "personal": x.get("personal")} for f, x in e["fields"].items()}}
+            for k, e in known.entities.items()},
+        "role_templates": ROLE_TEMPLATES,
+    }
 
 
 def business_types(session: Session) -> list[dict]:

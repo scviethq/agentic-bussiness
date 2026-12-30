@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { BusinessNumber, BusinessOut, ConfigOut, DesignOut, InstanceOut, Me, NumbersState, NumberVersion, TrialOffer } from "./api";
+import type { BusinessNumber, BusinessOut, ConfigOut, DesignOut, InstanceOut, Me, NumbersState, NumberVersion, TrialOffer, DesignCatalog } from "./api";
 
 export type Route = { method?: string; path: string; status?: number; body?: unknown };
 
@@ -33,6 +33,21 @@ export const CATALOG = {
     { key: "sales", label: "Bán hàng", code_prefix: "BAN" },
     { key: "inventory", label: "Kho", code_prefix: "KHO" },
   ],
+};
+
+export const KNOWN: DesignCatalog = {
+  platforms: [
+    { key: "odoo", name: "Odoo", version: "0.1", kind: "api", personal: { "res.partner": { name: "name", phone: "phone" } }, entities: {
+      customer: { read: "live", fields: { customer_id: { table: "res.partner", field: "id" }, name: { table: "res.partner", field: "name" }, phone: { table: "res.partner", field: "phone" } } },
+      order: { read: "live", fields: { order_id: { table: "sale.order", field: "id" } } }, sales_target: { read: "list", fields: {} } } },
+    { key: "spreadsheet", name: "Bảng tính", version: "0.1", kind: "file", personal: {}, entities: { sales_target: { read: "import", fields: {} } } },
+  ],
+  entities: {
+    order: { label: "Đơn bán", shared: false, module_type: "sales", fields: { order_id: { label: "Mã đơn", personal: null }, note: { label: "Ghi chú", personal: null } } },
+    sales_target: { label: "Chỉ tiêu bán hàng", shared: false, module_type: "sales", fields: { amount: { label: "Chỉ tiêu", personal: null } } },
+    customer: { label: "Khách hàng", shared: true, module_type: "crm", fields: { customer_id: { label: "Mã khách", personal: null }, name: { label: "Tên khách", personal: "name" }, phone: { label: "Điện thoại", personal: "phone" } } },
+  },
+  role_templates: [{ key: "sales_rep", label: "Nhân viên kinh doanh", scope: "own", source_module_type: "sales", access: { sales: "write", crm: "write" }, duties: [["Thăm đại lý", "sales", true]] }],
 };
 
 export function business(instance: Partial<InstanceOut> & { status: string }): BusinessOut {
