@@ -155,6 +155,24 @@ i.limit:not(.key) { position: absolute; left: 8%; right: 8%; border-top: 2px das
 .state { font-size: 0.76rem; color: var(--ink2); }
 .event.done .state { color: var(--good); } .event.past .state { color: var(--red); }
 
+/* Lịch máy và bảng cột */
+.gantt-row { display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--line); }
+.gantt-row > b { font-size: 0.88rem; padding-right: 0.6rem; overflow-wrap: anywhere; }
+.lane-area { position: relative; background: linear-gradient(90deg, var(--line) 1px, transparent 1px); }
+.head .lane-area { height: 1.7rem; background: none; }
+.head .lane-area span { position: absolute; font-size: 0.75rem; color: var(--ink2); white-space: nowrap; }
+.head .lane-area .now { color: var(--red); font-weight: 700; }
+.bar-item { position: absolute; height: 1.7rem; line-height: 1.6rem; padding: 0 0.35rem; font-size: 0.76rem; border-radius: 6px; overflow: hidden; white-space: nowrap; background: color-mix(in srgb, var(--s1) 22%, var(--bg)); border: 1px solid var(--s1); }
+.bar-item.done { background: var(--soft); border-color: var(--line); color: var(--ink2); }
+.bar-item.running { background: color-mix(in srgb, var(--s1) 45%, var(--bg)); }
+.bar-item.over { border: 2px solid var(--red); line-height: 1.5rem; }
+.bar-item.clash { border-style: dashed; }
+.board { display: grid; gap: 0.75rem; align-items: start; }
+.board section { background: var(--soft); border-radius: 10px; padding: 0.6rem; display: grid; gap: 0.5rem; align-content: start; max-height: 34rem; overflow-y: auto; }
+.board h3 span { color: var(--ink2); font-weight: 500; }
+.board article { background: var(--bg); border-radius: 8px; padding: 0.45rem 0.6rem; display: grid; gap: 0.1rem; overflow-wrap: anywhere; }
+.mono-num { font-variant-numeric: tabular-nums; }
+
 /* Người dùng */
 .people .panel.off { opacity: 0.65; }
 .person { display: flex; justify-content: space-between; gap: 1rem; align-items: start; }
