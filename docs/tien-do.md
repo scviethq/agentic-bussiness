@@ -6,7 +6,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.10.1 | 30/12/2026 |
+| Studio | 0.11.0 | 30/12/2026 |
+| "Minh Phát tập", `dnx` | 0.10.1 | 30/12/2026 |
 
 ## Các lát
 
@@ -15,7 +16,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 0a, 0b, 0c, 1a, 1b, 1c | Xong, đang chạy trên server |
 | 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
 | 2b. Ghi, duyệt, chat với AI | Đang chạy trên server, AI trả lời bằng model giả. Còn thiếu: chạy với AI thật (chờ khóa), ghi vào Odoo của khách (chờ tài khoản), adapter NetSuite (chờ tài khoản). [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
-| 3. Studio khai bằng màn hình | **Làm tiếp theo** |
+| 3. Studio khai bằng màn hình | **Đang làm.** 0.11.0 (tổ chức, phần mềm) đang chạy trên server. Tiếp theo là 0.12.0 (kết nối, trường gửi cho AI, vai trò). [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
 | 4 đến 7 | Chưa bắt đầu |
 
 ## Cần chủ dự án cung cấp
@@ -36,6 +37,8 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **30/12/2026, 0.11.0 lên server, chỉ Studio:** BA khai tổ chức và phần mềm bằng màn hình. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md). Hai doanh nghiệp giữ 0.10.1 vì bản này không đổi gì ở phần của họ; Studio sẽ hiện "có bản mới", chưa cần bấm.
+  - Chưa bấm thử trên Studio thật, vì cần tài khoản của BA. Đã thử trên trình duyệt với dữ liệu giả và chạy test Docker của Studio.
 - **30/12/2026, 0.10.0 rồi 0.10.1 lên server:** Studio, Minh Phát tập 51 giây, dnx 34 giây. Có trang Hỏi AI, thẻ xác nhận, bước AI trong luồng, trang quản trị khóa và ngân sách. [Hướng dẫn](van-hanh/lat-2b-ai.md), [phiếu rủi ro](van-hanh/phieu-rui-ro-ai.md).
   - Đã thử trên Minh Phát tập: hỏi tồn kho, rồi nhờ AI lập đơn, bấm xác nhận, đơn chạy tới bước chờ giao. **Chưa gọi AI thật lần nào.**
   - 0.10.1 sửa: câu trả lời tồn kho ghi "(không gửi được)" thay cho tên hàng, vì bản khai NetSuite thiếu cột mã hàng và tên hàng.

@@ -20,7 +20,7 @@
 - [x] **2. Trang Tổ chức:** hồ sơ, giờ làm việc, cây đơn vị.
 - [x] **3. Trang Phần mềm và phân hệ:** gom phân hệ vào phần mềm, đặt tên, đơn vị nào dùng.
 - [x] **4. Mỗi trang hiện số lỗi còn phải sửa.** Bấm lỗi để tới đúng chỗ thì làm ở 0.12.0, khi đã có đủ trang.
-- [ ] **5. Lên server 0.11.0.**
+- [x] **5. Lên server 0.11.0.**
 
 ## 0.12.0. Kết nối và vai trò
 
