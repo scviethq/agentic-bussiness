@@ -13,7 +13,7 @@
       "changed_since": true,
       "write": ["create", "update"],
       "write_result": "final",
-      "evidence": "documented",
+      "evidence": "sandbox",
       "fields": {
         "customer_id": { "table": "res.partner", "field": "id" },
         "name": { "table": "res.partner", "field": "name" },
@@ -29,7 +29,7 @@
       "read": "live",
       "changed_since": true,
       "write": [],
-      "evidence": "documented",
+      "evidence": "sandbox",
       "fields": {
         "product_id": { "table": "product.product", "field": "id" },
         "product_code": { "table": "product.product", "field": "default_code" },
@@ -41,7 +41,7 @@
       "read": "live",
       "changed_since": true,
       "write": [],
-      "evidence": "documented",
+      "evidence": "sandbox",
       "fields": {
         "product_id": { "table": "stock.quant", "field": "product_id" },
         "warehouse_id": { "table": "stock.quant", "field": "location_id" },
@@ -55,7 +55,7 @@
       "changed_since": true,
       "write": ["create", "update", "cancel"],
       "write_result": "final",
-      "evidence": "documented",
+      "evidence": "sandbox",
       "fields": {
         "order_id": { "table": "sale.order", "field": "id" },
         "order_code": { "table": "sale.order", "field": "name" },
@@ -75,7 +75,7 @@
       "changed_since": true,
       "write": ["create", "update", "cancel"],
       "write_result": "final",
-      "evidence": "documented",
+      "evidence": "sandbox",
       "fields": {
         "id": { "table": "calendar.event", "field": "id" },
         "start_at": { "table": "calendar.event", "field": "start" },
@@ -95,7 +95,7 @@
       "read": "list",
       "changed_since": true,
       "write": [],
-      "evidence": "documented",
+      "evidence": "sandbox",
       "fields": {
         "customer_id": { "table": "account.move.line", "field": "partner_id" },
         "amount": { "table": "account.move.line", "field": "amount_residual" },
@@ -129,10 +129,10 @@
     "evidence": "unknown"
   },
   "not_supported": [
-    "API JSON-2 chỉ có từ Odoo 19. Bản cũ hơn dùng cách nối xmlrpc, sẽ bị gỡ ở Odoo 22 (mùa thu 2028).",
+    "API JSON-2 chỉ có từ Odoo 19. Bản cũ hơn dùng /jsonrpc, sẽ bị gỡ ở Odoo 22 (mùa thu 2028).",
     "Theo tài liệu Odoo, API ngoài chỉ có ở gói Custom, không có ở gói One App Free và Standard.",
     "Lịch hẹn của Odoo 19 không có ô khách hàng, chỉ có danh sách người dự; phân hệ CRM thêm ô cơ hội bán hàng. Công ty có trường riêng thì khai ở data.visit.fields.customer_id.",
-    "Không khai trường khách cho lịch hẹn thì nền tảng lấy người dự duy nhất không phải nhân viên. Không xác định được thì màn hình ghi \"chưa rõ khách\" và nút Lên đơn hỏi lại. Cách suy ra này chưa thử.",
+    "Không khai trường khách cho lịch hẹn thì nền tảng lấy người dự duy nhất không phải nhân viên. Không xác định được thì màn hình ghi \"chưa rõ khách\" và nút Lên đơn hỏi lại. Mới thử trên dữ liệu dựng tạm, chưa thử với công ty thật.",
     "Giá sàn không có sẵn thành một trường chung. Công ty nào có thì khai ở data.product.fields.floor_price; không khai thì tool báo giá không kiểm được giá sàn.",
     "Lịch hẹn của Odoo không có sẵn trạng thái \"đã thăm\". Công ty nào có trường riêng thì khai ở data.visit.fields.done_at; không khai thì màn hình hiện \"đã qua giờ\".",
     "Bản cộng đồng chỉ có chỉ tiêu tháng cho cả nhóm bán hàng. Chỉ tiêu từng người nằm ở tính năng Commissions, không có trong mã nguồn bản cộng đồng; chưa đọc tên bảng của tính năng này.",
@@ -153,12 +153,12 @@
     "json2": {
       "label": "Odoo 19 trở lên, API JSON-2",
       "detect": "Đọc số phiên bản của máy chủ Odoo, từ 19 trở lên.",
-      "evidence": "documented"
+      "evidence": "sandbox"
     },
     "xmlrpc": {
-      "label": "Odoo cũ hơn 19, XML-RPC",
-      "detect": "Đọc số phiên bản, dưới 19. Tên trường có thể khác bản 19, phải đối chiếu lại khi kiểm tra kết nối.",
-      "evidence": "unknown"
+      "label": "Odoo 17 và 18, JSON-RPC",
+      "detect": "Đọc số phiên bản, dưới 19. Đã thử bản 17 và 18. Tên trường có thể khác bản 19, phải đối chiếu lại khi kiểm tra kết nối.",
+      "evidence": "sandbox"
     }
   },
   "personal": {
