@@ -13,6 +13,10 @@ class SourceDown(Exception):
     """Không nối được. Chắc chắn nguồn chưa ghi gì, nên thử lại được."""
 
 
+class SourceRefused(Exception):
+    """Nối được nhưng nguồn không trả số liệu. Câu này viết cho người dùng đọc, không chứa dữ liệu."""
+
+
 class ResultUnknown(Exception):
     """Đã gửi lệnh mà không biết nguồn ghi chưa. Phải tìm lại theo khóa trước khi gửi lần nữa."""
 
