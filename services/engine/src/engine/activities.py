@@ -6,13 +6,14 @@ import contextvars
 import logging
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import wraps
 from typing import Any
 
 import sqlalchemy as sa
+from adapters import Adapter
 from core.flow import Outcome
 from core.refs import MissingValue
 from core.rules import NoRule, ancestors, decide, pick_rule
@@ -110,8 +111,13 @@ class NewWait:
 
 
 class Activities:
-    def __init__(self, engine: sa.Engine, gateway: Gateway, agent_runner: AgentRunner | None = None):
-        self.engine, self.gateway, self.agent_runner = engine, gateway, agent_runner
+    def __init__(self, engine: sa.Engine, sources: Mapping[str, Adapter], agent_runner: AgentRunner | None = None):
+        self.engine, self.sources, self.agent_runner = engine, sources, agent_runner
+
+    def gateway(self, run_id: str) -> Gateway:
+        """Người lập hồ sơ là ai thì quyết định hồ sơ đọc ghi ở đâu."""
+        of_run = getattr(self.sources, "of_run", None)
+        return Gateway(self.engine, of_run(run_id) if of_run else self.sources)
 
     # ---- đầu và cuối hồ sơ
 
@@ -133,18 +139,18 @@ class Activities:
 
     @step
     def call_tool(self, call: Call) -> Result:
-        return self.gateway.call(call)
+        return self.gateway(call.caller.run_id).call(call)
 
     @step
     def undo_with_tool(self, call: Call) -> Result:
         """`args` là mọi thứ bước cũ có; chỉ lấy những trường tool hoàn tác nhận."""
         spec = current(self.engine).program.catalog.tools[call.tool]["input"]
         args = {k: v for k, v in call.args.items() if k in spec}
-        return self.gateway.call(Call(call.tool, call.module_instance_id, args, call.key, call.caller))
+        return self.gateway(call.caller.run_id).call(Call(call.tool, call.module_instance_id, args, call.key, call.caller))
 
     @step
     def find_written(self, call: Call) -> dict | None:
-        return self.gateway.find_written(call)
+        return self.gateway(call.caller.run_id).find_written(call)
 
     @step
     def ask_rule(self, place: Place, rule_id: str, given: dict, release_seq: int) -> dict:
@@ -156,9 +162,10 @@ class Activities:
         rule = program.rules[rid]
         given = {k: given.get(k) for k in rule.get("input", {})}
         found = config.values(self.engine, program, run_id=place.run_id)
-        facts, missing = self.gateway.facts(program, rule, given, found.params)
+        gateway = self.gateway(place.run_id)
+        facts, missing = gateway.facts(program, rule, given, found.params)
         if missing:
-            raise Refused(self.gateway.no_figure(rule, missing))
+            raise Refused(gateway.no_figure(rule, missing))
         got = decide(rule, given, facts, found.params)
         with self.engine.begin() as c:
             trace.add(c, place.run_id, place.step, place.visit, "rule", rule_id=rid, name=rule["name"], source=rule.get("source"),
@@ -183,7 +190,7 @@ class Activities:
 
     @step
     def allow_again(self, run_id: str, step: str, visit: int, undoing: bool) -> None:
-        self.gateway.allow_again(run_id, step, visit, undoing)
+        self.gateway(run_id).allow_again(run_id, step, visit, undoing)
 
     # ---- mở ra những thứ phải chờ
 
@@ -191,12 +198,12 @@ class Activities:
     def open_task(self, new: NewTask) -> None:
         program, p = current(self.engine).program, new.place
         with self.engine.begin() as c:
-            role_id, where, unit, trial = new.role_id, new.at, p.org_unit_id, people.is_trial(c, p.run_id)
+            role_id, where, unit, world = new.role_id, new.at, p.org_unit_id, people.world_of_run(c, p.run_id)
             if new.kind == "stuck":
                 role_id, where = program.doc["business"].get("approval_policy", {}).get("owner_role_id", ""), "group"
             elif new.kind == "undo":  # giao cho người giữ vai trò ở gần nhất, tính ngược lên
-                unit = next((u for u in ancestors(people.org_units(c, program, unit), unit) if people.holders(c, program, role_id, "unit", u, trial)), None)
-            if new.kind != "stuck" and (unit is None or not people.holders(c, program, role_id, where, unit, trial)):
+                unit = next((u for u in ancestors(people.org_units(c, program, unit), unit) if people.holders(c, program, role_id, "unit", u, world)), None)
+            if new.kind != "stuck" and (unit is None or not people.holders(c, program, role_id, where, unit, world)):
                 raise Refused(f"Chưa có ai giữ vai trò {people.label(program, role_id)} để giao việc")
             made = c.execute(sa.text(
                 "INSERT INTO runtime.task (id, run_id, step, visit, attempt, kind, role_id, at, org_unit_id, fields, note, due_at) "
@@ -255,7 +262,7 @@ class Activities:
             if row["status"] != "open":
                 return
             if kind == waits.TASK:
-                who = people.holders(c, program, row["role_id"], row["at"], row["org_unit_id"], people.is_trial(c, row["run_id"]))
+                who = people.holders(c, program, row["role_id"], row["at"], row["org_unit_id"], people.world_of_run(c, row["run_id"]))
             else:
                 who = people.eligible(c, program, row["levels"][row["level"]], row["run_unit"], people.asking(c, row["run_id"]) | {row["requested_by"]})
             name = program.workflows.get(row["workflow_id"], {}).get("name", row["workflow_id"])
@@ -265,7 +272,7 @@ class Activities:
     def notify(self, notice_id: str, place: Place, user_id: str | None, role: dict | None, customer_id: str | None, text: str) -> None:
         program = current(self.engine).program
         with self.engine.begin() as c:
-            who = [user_id] if user_id else people.holders(c, program, role["role_id"], role["at"], place.org_unit_id, people.is_trial(c, place.run_id)) if role else []
+            who = [user_id] if user_id else people.holders(c, program, role["role_id"], role["at"], place.org_unit_id, people.world_of_run(c, place.run_id)) if role else []
             self._send(c, notice_id, place.run_id, who, customer_id, text)
             trace.add(c, place.run_id, place.step, place.visit, "notice", to=who, customer_id=customer_id, text=text)
 

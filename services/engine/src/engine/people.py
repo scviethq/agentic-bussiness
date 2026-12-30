@@ -6,6 +6,9 @@ import sqlalchemy as sa
 from core.compiler import Program
 from core.rules import ancestors
 
+#: Ba loại người không xử lý việc của nhau. `studio`: người thử do nút Chạy thử của Studio lập ra. `sample`: tài khoản
+#: thử đăng nhập được, làm trên số liệu mẫu. `real`: người thật.
+WORLD = ("CASE WHEN NOT u.trial THEN 'real' WHEN EXISTS (SELECT 1 FROM registry.account a WHERE a.user_id = u.id) THEN 'sample' ELSE 'studio' END")
 KINDS = {"branch": ("branch", "company"), "company": ("company",)}
 
 
@@ -37,17 +40,21 @@ def real_ones(conn: sa.Connection) -> bool:
     return conn.execute(sa.text("SELECT 1 FROM registry.app_user u JOIN registry.user_role r ON r.user_id = u.id WHERE NOT u.trial LIMIT 1")).first() is not None
 
 
-def is_trial(conn: sa.Connection, run_id: str) -> bool:
-    """Hồ sơ này do người thử lập, nên chỉ người thử xử lý."""
-    return conn.execute(sa.text("SELECT u.trial FROM runtime.workflow_run w JOIN registry.app_user u ON u.id = w.requester WHERE w.id = :r"), {"r": run_id}).scalar_one()
+def world_of(conn: sa.Connection, user_id: str) -> str:
+    return conn.execute(sa.text(f"SELECT {WORLD} FROM registry.app_user u WHERE u.id = :u"), {"u": user_id}).scalar_one()
 
 
-def holders(conn: sa.Connection, program: Program, role_id: str, at: str, org_unit_id: str, trial: bool = False) -> list[str]:
-    """Người đang giữ vai trò. Người thử chỉ hiện ra khi hỏi cho một hồ sơ thử, và ngược lại."""
+def world_of_run(conn: sa.Connection, run_id: str) -> str:
+    """Hồ sơ thuộc loại của người lập, và chỉ người cùng loại xử lý."""
+    return conn.execute(sa.text(f"SELECT {WORLD} FROM runtime.workflow_run w JOIN registry.app_user u ON u.id = w.requester WHERE w.id = :r"), {"r": run_id}).scalar_one()
+
+
+def holders(conn: sa.Connection, program: Program, role_id: str, at: str, org_unit_id: str, world: str = "real") -> list[str]:
+    """Người đang giữ vai trò, trong cùng một loại."""
     return list(conn.execute(sa.text(
         "SELECT u.id FROM registry.app_user u JOIN registry.user_role r ON r.user_id = u.id "
-        "WHERE u.active AND u.trial = :t AND r.role_id = :r AND r.org_unit_id = :o ORDER BY u.id"),
-        {"r": role_id, "t": trial, "o": place(conn, program, at, org_unit_id)}).scalars())
+        f"WHERE u.active AND {WORLD} = :w AND r.role_id = :r AND r.org_unit_id = :o ORDER BY u.id"),
+        {"r": role_id, "w": world, "o": place(conn, program, at, org_unit_id)}).scalars())
 
 
 def first_holders(conn: sa.Connection, role_id: str, trial: bool) -> dict[str, str]:
@@ -57,8 +64,8 @@ def first_holders(conn: sa.Connection, role_id: str, trial: bool) -> dict[str, s
         "WHERE u.active AND u.trial = :t AND r.role_id = :r GROUP BY r.org_unit_id ORDER BY 1"), {"r": role_id, "t": trial})}
 
 
-def holds(conn: sa.Connection, program: Program, user_id: str, role_id: str, at: str, org_unit_id: str, trial: bool = False) -> bool:
-    return user_id in holders(conn, program, role_id, at, org_unit_id, trial)
+def holds(conn: sa.Connection, program: Program, user_id: str, role_id: str, at: str, org_unit_id: str, world: str = "real") -> bool:
+    return user_id in holders(conn, program, role_id, at, org_unit_id, world)
 
 
 def _roles(conn: sa.Connection, user_id: str) -> list[tuple[str, str]]:
@@ -68,9 +75,9 @@ def _roles(conn: sa.Connection, user_id: str) -> list[tuple[str, str]]:
 
 
 def eligible(conn: sa.Connection, program: Program, level: list[dict], org_unit_id: str, asking: set[str]) -> list[str]:
-    """Ai duyệt được một cấp. Người đang xin (`asking`) là người thử thì chỉ người thử duyệt. Họ luôn bị loại, trừ khi là chủ và bản thiết kế cho chủ tự duyệt."""
-    trial = bool(conn.execute(sa.text("SELECT 1 FROM registry.app_user WHERE id = ANY(:u) AND trial LIMIT 1"), {"u": list(asking)}).first())
-    found = {u for a in level for u in holders(conn, program, a["role_id"], a["at"], org_unit_id, trial)}
+    """Ai duyệt được một cấp. Chỉ người cùng loại với người đang xin (`asking`). Họ luôn bị loại, trừ khi là chủ và bản thiết kế cho chủ tự duyệt."""
+    world = world_of(conn, min(asking))
+    found = {u for a in level for u in holders(conn, program, a["role_id"], a["at"], org_unit_id, world)}
     self_ok = program.doc["business"].get("approval_policy", {}).get("owner_self_approve", False)
     return sorted(u for u in found if u not in asking or self_ok and is_owner(conn, program, u, org_unit_id))
 

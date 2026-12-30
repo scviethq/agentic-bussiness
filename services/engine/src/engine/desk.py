@@ -124,7 +124,7 @@ class Desk:
         with self.engine.begin() as c:
             waits.lock_run_of_task(c, _uuid(task_id))
             row = _locked(c, waits.TASK, task_id)
-            if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"], people.is_trial(c, row["run_id"])):
+            if row["kind"] == "stuck" or not people.holds(c, program, user_id, row["role_id"], row["at"], row["org_unit_id"], people.world_of_run(c, row["run_id"])):
                 raise NotAllowed("Việc này không giao cho bạn")
             _still_open(row)
             if why := forms.problem(row["fields"], data):

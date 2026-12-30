@@ -67,6 +67,7 @@ async def test_worker_runs_orders_after_the_release_arrives(worker, sql, engine,
     await asyncio.to_thread(until, lambda: sql(BEAT))
     doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     put_release(engine, doc)
+    sql("UPDATE registry.app_user SET trial = true")  # người thật không đọc nguồn giả
     sources = FakeSources(database_url)
     sources.prepare()
     sources["sys_1"].seed("product", [{"product_id": "SP-1", "product_code": "B1", "price": 10_000_000, "floor_price": 9_000_000}])

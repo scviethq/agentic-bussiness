@@ -40,6 +40,7 @@ async def shop(temporal, engine, database_url, world, publish, from_file, new_of
     from engine.worker import make_worker
 
     publish(from_file)
+    world.sql("UPDATE registry.app_user SET trial = true")  # người thật không đọc nguồn giả
     world.sources = sources = Sources(engine, database_url)
     for name, rows in {"sys_1": ("product", "stock"), "sys_3": ("customer",)}.items():
         assert all(sources[name].read(e) for e in rows)
