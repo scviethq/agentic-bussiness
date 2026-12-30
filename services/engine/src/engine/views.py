@@ -81,7 +81,7 @@ def menu(engine: sa.Engine, viewer: Viewer, adapters: Mapping[str, Adapter] | No
         for card in role.get("home", {}).values():
             if card["block"] in doc.get("views", {}).get(card["view_id"], {}).get("blocks", {}):
                 home.setdefault((card["view_id"], card["block"]), card)
-    views = {v: _shown(doc["views"][v], actions.shown(program, adapters or {}, held, v, set(items))) for v in {*items, *(v for v, _ in home)}}
+    views = {v: _shown(doc["views"][v], actions.shown(program, {} if adapters is None else adapters, held, v, set(items))) for v in {*items, *(v for v, _ in home)}}
     asked = any(f["type"] == "org_unit" for v in views.values() for f in v["filters"])
     return {"org_units": {u: x["name"] for u, x in doc["org_units"].items()} if asked else {}, "roles": roles, "menu": sorted(items.values(), key=lambda i: i["order"]), "views": views,
             "home": [{"view_id": v, "block": b, "size": x.get("size", "half")} for (v, b), x in sorted(home.items(), key=lambda i: i[1]["order"])]}

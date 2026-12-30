@@ -140,8 +140,8 @@ def run_page(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, ru
         "id": str(run["id"]), "title": workflow["name"], "status": run["status"], "reason": run["reason"], "requester": names.get(run["requester"], ""),
         "org_unit": program.doc["org_units"].get(run["org_unit_id"], {}).get("name", ""), "started_at": run["started_at"], "ended_at": run["ended_at"], "waiting": waiting,
         "input": book.show(_inputs(engine, run), run["input"]),
-        "lines": [{"at": x.at, "step": x.step, "text": x.text} for x in lines],
-        "approvals": [_ask(program, workflow, book, a, ruled) for a in approvals],
+        "lines": [{"at": x.at, "step": x.step, "text": _plain(program, x)} for x in lines],
+        "approvals": [_ask(program, workflow, _inputs(engine, run), book, a, ruled) for a in approvals],
         "tasks": [{"id": str(t["id"]), "kind": t["kind"], "step": _step_name(engine, t), "note": t["note"], "due_at": t["due_at"],
                    "fields": [] if t["kind"] == "stuck" else form_fields(t["fields"], _form_of(program, workflow, t["step"])), "values": given.get(str(t["id"]), {}),
                    "needs": _need_fields(engine, program, run, t) if t["kind"] == "stuck" else [], "can_skip": t["kind"] == "stuck" and t["fields"].get("needs") is not None,
@@ -171,7 +171,7 @@ def _review_values(workflow: dict, tasks: list, run: sa.RowMapping, lines: list)
     return out
 
 
-def _ask(program: Program, workflow: dict, book: Book, a: sa.RowMapping, ruled: sa.RowMapping | None) -> dict:
+def _ask(program: Program, workflow: dict, start: dict, book: Book, a: sa.RowMapping, ruled: sa.RowMapping | None) -> dict:
     """Vì sao cần duyệt, và những con số quy tắc đã xét."""
     if a["rule_id"]:
         rule = program.rules.get(a["rule_id"], {})
@@ -181,7 +181,7 @@ def _ask(program: Program, workflow: dict, book: Book, a: sa.RowMapping, ruled: 
         d, rule = ruled["data"], program.rules.get(ruled["data"]["rule_id"], {})
         why, source = d["name"], d.get("source")
         bound = workflow["steps"].get(ruled["step"], {}).get("with", {})
-        facts = [Shown(_bound_label(workflow, rule, bound, k), rule.get("input", {}).get(k, {}).get("type", _kind(v)), v)
+        facts = [Shown(_bound_label(workflow, start, rule, bound, k), rule.get("input", {}).get(k, {}).get("type", _kind(v)), v)
                  for k, v in d["input"].items() if k not in PICKS and not isinstance(v, (dict, list))]
     else:
         why, source, facts = "", None, []
@@ -191,12 +191,12 @@ def _ask(program: Program, workflow: dict, book: Book, a: sa.RowMapping, ruled: 
             "decided": [{"by": d["by"], "decision": d["decision"], "reason": d["reason"], "at": d["at"]} for d in a["decisions"]]}
 
 
-def _bound_label(workflow: dict, rule: dict, bound: dict, key: str) -> str:
+def _bound_label(workflow: dict, start: dict, rule: dict, bound: dict, key: str) -> str:
     """Tên ô ở quy tắc, không có thì tên ô người lập đã nhập, không có nữa thì tên bước tính ra số đó."""
     if label := rule.get("input", {}).get(key, {}).get("label"):
         return label
     where, _, name = str(bound.get(key, "")).lstrip("$").partition(".")
-    fields = workflow["start"].get("manual", {}).get("input", {}) if where == "start" else workflow["steps"].get(where, {}).get("output", {})
+    fields = start if where == "start" else workflow["steps"].get(where, {}).get("output", {})
     return fields.get(name, {}).get("label") or workflow["steps"].get(where, {}).get("name") or key
 
 
@@ -227,7 +227,7 @@ def _inputs(engine: sa.Engine, row: sa.RowMapping) -> dict:
     """Các ô người lập đã nhập, theo thứ tự ở màn hình có biểu mẫu đó."""
     program = at(engine, row["release_seq"]).program
     fields, shown = program.workflows[row["workflow_id"]]["start"].get("manual", {}).get("input", {}), start_form(program, row["workflow_id"])
-    return {k: fields[k] for k in sorted(fields, key=lambda k: shown.get(k, {}).get("order", 999))}
+    return {k: {**fields[k], "label": shown.get(k, {}).get("label") or fields[k].get("label", k)} for k in sorted(fields, key=lambda k: shown.get(k, {}).get("order", 999))}
 
 
 def start_form(program: Program, workflow_id: str) -> dict:
@@ -236,6 +236,15 @@ def start_form(program: Program, workflow_id: str) -> dict:
             if b["kind"] == "form" and view.get("methods", {}).get(b["show"].get("submit"), {}).get("run", {}).get("workflow_id") == workflow_id:
                 return b["show"].get("inputs", {})
     return {}
+
+
+def _plain(program: Program, line: Any) -> str:
+    """Người làm việc đọc tên bước và tên sự kiện như BA đặt. Tên tool chỉ dành cho BA, ở Studio."""
+    if "tool" in line.data and line.step:
+        return line.text.replace(f"gọi {line.data['tool']}", f"chạy bước “{line.step}”", 1)
+    if line.text.startswith("Nhận sự kiện") and "name" in line.data:
+        return f"Nhận tin “{program.catalog.events.get(line.data['name'], {}).get('label', line.data['name'])}”"
+    return line.text
 
 
 def _need_fields(engine: sa.Engine, program: Program, run: sa.RowMapping, t: sa.RowMapping) -> list[dict]:

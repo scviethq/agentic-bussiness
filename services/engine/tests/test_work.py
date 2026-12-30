@@ -22,7 +22,7 @@ async def test_an_order_through_two_people(office, world, engine):
     assert box("u_sale")["approvals"] == [] and box("u_head_eng")["approvals"] == []
     [ask] = box("u_head")["approvals"]
     assert (ask["title"], ask["requester"]) == ("Đơn nhân viên nhập tay", "Lan")
-    assert shown(ask["input"]) == {"Đại lý": "Đại lý Hai", "Mặt hàng": [{"name": "Máy bơm 1", "quantity": 2}], "Chiết khấu, ghi 0 nếu không có": 8}
+    assert shown(ask["input"]) == {"Đại lý": "Đại lý Hai", "Mặt hàng": [{"name": "Máy bơm 1", "quantity": 2}], "Chiết khấu": 8}
     [mine] = box("u_sale")["mine"]
     assert (mine["status"], mine["waiting"]) == ("running", "Chờ Trưởng phòng duyệt")
     assert work.counts(engine, "u_head") == {"tasks": 0, "approvals": 1, "notices": 0}
@@ -30,7 +30,7 @@ async def test_an_order_through_two_people(office, world, engine):
     page = work.run_page(engine, world.sources, "u_head", run_id)
     [a] = page["approvals"]
     assert (a["why"], a["source"], a["level"], a["levels"]) == ("Thẩm quyền duyệt chiết khấu", "Quy chế bán hàng, mục 4.2", 1, 1)
-    assert shown(a["facts"]) == {"Chiết khấu, ghi 0 nếu không có": 8, "Tính giá trị đơn": 18_400_000}
+    assert shown(a["facts"]) == {"Chiết khấu": 8, "Tính giá trị đơn": 18_400_000}
     assert not page["can_cancel"] and work.run_page(engine, world.sources, "u_sale", run_id)["can_cancel"]
     assert work.run_page(engine, world.sources, "u_head_eng", run_id) is None  # người ngoài cuộc
 

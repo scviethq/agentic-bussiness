@@ -45,6 +45,11 @@ def order(b, **more):
             "data": {"customer_id": customer["id"], "items": [{"product_id": product["id"], "quantity": 2}], "discount": 0}} | more
 
 
+def test_trial_account_gets_a_form_it_can_send(lan):
+    [send] = lan.get("/api/me/menu").json()["views"]["view_quick_order"]["methods"]
+    assert send["cannot"] is None and [f["key"] for f in send["fields"]] == ["customer_id", "items", "discount"]
+
+
 def test_send_once(lan, engine):
     body = order(lan)
     first, again = lan.post(FORM, json=body), lan.post(FORM, json=body)

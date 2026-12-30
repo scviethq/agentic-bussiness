@@ -47,6 +47,7 @@ def until(look, seconds=40):
 def order_through_two_people(sale: httpx.Client, head: httpx.Client):
     """Lan gửi đơn chiết khấu 8%, trưởng phòng duyệt, kho báo giao xong: đơn hiện ở "Đơn của tôi", hồ sơ hoàn tất."""
     data = {"customer_id": good(sale.get("/api/pick/customer_id"))[0]["id"], "items": [{"product_id": good(sale.get("/api/pick/product_id?q=mẫu b"))[0]["id"], "quantity": 1}], "discount": 8}
+    assert good(sale.get("/api/me/menu"))["views"]["view_quick_order"]["methods"][0]["cannot"] is None
     form = "/api/views/view_quick_order/methods/create"
     assert good(sale.post(f"{form}/preview", json={"org_unit_id": REP["org_unit_id"], "data": data}))["approval"] == "Trưởng phòng"
     run = good(sale.post(form, json={"request_id": str(uuid.uuid4()), "org_unit_id": REP["org_unit_id"], "data": data}))["run_id"]
@@ -58,6 +59,8 @@ def order_through_two_people(sale: httpx.Client, head: httpx.Client):
     assert 1_104_000 in {r["amount"] for r in orders}
     assert sale.post(f"/api/runs/{run}/pretend").status_code == 204
     until(lambda: good(sale.get(f"/api/runs/{run}"))["status"] == "done")
+    story = " | ".join(x["text"] for x in good(sale.get(f"/api/runs/{run}"))["lines"])
+    assert "chạy bước “" in story and "sales." not in story and "inventory." not in story
     assert "đã giao và xuất hóa đơn" in good(sale.get("/api/work"))["notices"][0]["text"]
 
 

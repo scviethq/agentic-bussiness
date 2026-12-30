@@ -208,7 +208,7 @@ a.button.primary { background: var(--redfill); border-color: var(--redfill); col
   .block.half, .block.small { flex: 1 1 100%; max-width: none; }
   .block > .scroll tfoot td:not([data-label]) { display: none; }
   .desk { grid-template: "bar" auto "side" auto "main" 1fr / minmax(0, 1fr); }
-  .menu-button { display: block; }
+  .menu-button, .bar .link { display: block; white-space: nowrap; flex: none; }
   .bar { padding: 0.5rem 0.9rem; position: sticky; top: 0; background: var(--bg); z-index: 3; }
   .bar .grow { flex-basis: 0; } .who { display: none; }
   .side { display: none; border-right: none; border-bottom: 1px solid var(--line); }
