@@ -36,5 +36,5 @@ jobs:
           docker run -d --name odoo $run -p 8069:8069 "odoo:$ODOO_VERSION" odoo -d thu
           for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:8069/web/login && break; sleep 1; done
           python3 -m venv v && v/bin/pip -q install pytest ./adapters
-          v/bin/pytest -q -m odoo --import-mode=importlib -p no:cacheprovider -o addopts= --tb=short adapters/tests/odoo > test.log 2>&1 || report test.log
+          v/bin/pytest -q -m odoo --import-mode=importlib -p no:cacheprovider -o addopts= --confcutdir=adapters/tests/odoo --tb=short adapters/tests/odoo > test.log 2>&1 || report test.log
           cat test.log

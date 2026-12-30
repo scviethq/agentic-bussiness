@@ -8,6 +8,8 @@ me = env.ref("base.user_admin")
 main = env.company
 other = env["res.company"].create({"name": "Cong ty hai"})
 env["account.chart.template"].try_loading("generic_coa", other, install_demo=False)
+if not env["stock.warehouse"].search_count([("company_id", "=", other.id)]):
+    env["stock.warehouse"].create({"name": "Kho hai", "code": "K2", "company_id": other.id})
 me.company_ids = [Command.link(other.id)]
 groups = "groups_id" if "groups_id" in env["res.users"]._fields else "group_ids"
 wanted = ["base.group_user", "sales_team.group_sale_salesman_all_leads", "stock.group_stock_user", "account.group_account_readonly"]
