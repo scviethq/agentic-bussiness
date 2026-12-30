@@ -1,13 +1,17 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
 from blueprint import READABLE_VERSIONS
+from engine.ai import Ai
+from engine.chat import Chat
 from engine.connections import Connections
 from engine.vault import open_box
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from login import Attempts, Busy
 
+from instance_api.ai_api import router as ai_router
 from instance_api.commands import router as command_router
 from instance_api.connections_api import router as connections_router
 from instance_api.db import make_engine
@@ -21,6 +25,8 @@ from instance_api.uploads import router as upload_router
 from instance_api.views_api import router as views_router
 from instance_api.work_api import router as work_router
 
+AI_TURNS = 4  # số lượt AI cùng lúc; người hỏi sau thì xếp hàng
+
 
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
@@ -33,9 +39,14 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.box = open_box(settings.secrets_dir)
             app.state.connections = Connections(engine, app.state.box)
             app.state.attempts = Attempts()
+            app.state.chat = Chat(Ai(engine), app.state.box)
+            app.state.chat.restarted()
+            app.state.ai_threads = ThreadPoolExecutor(AI_TURNS, thread_name_prefix="ai")
             app.state.database_known = database_known(engine, settings.database_url)
             yield
         finally:
+            if threads := getattr(app.state, "ai_threads", None):
+                threads.shutdown(wait=False, cancel_futures=True)
             engine.dispose()
 
     app = FastAPI(title="Bản chạy", lifespan=lifespan)
@@ -68,6 +79,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(connections_router)
     app.include_router(work_router)
     app.include_router(views_router)
+    app.include_router(ai_router)
     app.include_router(release_router)
     app.include_router(command_router)
     app.include_router(upload_router)

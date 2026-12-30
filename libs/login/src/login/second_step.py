@@ -55,6 +55,7 @@ class Box:
         if len(raw) != 32:
             raise ValueError("Khóa phải dài 32 byte")
         self._aes = AESGCM(raw)
+        self._mark = hmac.new(raw, b"lookup", hashlib.sha256).digest()  # khóa riêng, để mark() không nói gì về khóa mã hóa
 
     @staticmethod
     def new_key() -> str:
@@ -63,6 +64,10 @@ class Box:
     def seal(self, text: str, about: str) -> str:
         nonce = secrets.token_bytes(12)
         return base64.b64encode(nonce + self._aes.encrypt(nonce, text.encode(), about.encode())).decode()
+
+    def mark(self, text: str) -> str:
+        """Dấu cố định của một giá trị, để tìm lại nó mà không cần mở khóa. Không có khóa thì không dò ngược được."""
+        return base64.b64encode(hmac.new(self._mark, text.encode(), hashlib.sha256).digest()[:16]).decode()
 
     def open(self, sealed: str, about: str) -> str | None:
         """None: mã hóa bằng khóa khác, ví dụ vừa khôi phục ở server khác."""

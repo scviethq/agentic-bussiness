@@ -225,8 +225,11 @@ def _title(engine: sa.Engine, program: Program, row: sa.RowMapping) -> str:
 
 def _inputs(engine: sa.Engine, row: sa.RowMapping) -> dict:
     """Các ô người lập đã nhập, theo thứ tự ở màn hình có biểu mẫu đó."""
-    program = at(engine, row["release_seq"]).program
-    fields, shown = program.workflows[row["workflow_id"]]["start"].get("manual", {}).get("input", {}), start_form(program, row["workflow_id"])
+    return start_fields(at(engine, row["release_seq"]).program, row["workflow_id"])
+
+
+def start_fields(program: Program, workflow_id: str) -> dict:
+    fields, shown = program.workflows.get(workflow_id, {}).get("start", {}).get("manual", {}).get("input", {}), start_form(program, workflow_id)
     return {k: {**fields[k], "label": shown.get(k, {}).get("label") or fields[k].get("label", k)} for k in sorted(fields, key=lambda k: shown.get(k, {}).get("order", 999))}
 
 
@@ -335,6 +338,30 @@ def find(program: Program, sources: Mapping[str, Adapter], key: str, q: str | No
     words = (q or "").casefold().split()
     found = [{"id": str(r[key]), "name": r.get(name) or str(r[key]), "hint": (r.get(hint) if hint else None) or str(r[key])} for r in rows]
     return [f for f in found if all(w in f"{f['name']} {f['hint']} {f['id']}".casefold() for w in words)][: None if ids is not None else limit]
+
+
+def settle(program: Program, sources: Mapping[str, Adapter], fields: dict, data: dict) -> tuple[dict, str | None]:
+    """Mã khách, mã hàng AI đưa phải có thật. Đưa mã in trên hàng thay cho mã trong phần mềm thì đổi giúp. Trả (dữ liệu, lời báo thiếu)."""
+    out = dict(data)
+
+    def real(key: str, given: set[str]) -> dict[str, str]:
+        known = {x["id"]: x["id"] for x in find(program, sources, key, ids=sorted(given))}
+        for g in given - set(known) if PICKS[key][2] else ():
+            same = [x["id"] for x in find(program, sources, key, q=g) if x["hint"].casefold() == g.casefold()]
+            known |= {g: same[0]} if len(same) == 1 else {}
+        return known
+
+    for k, f in fields.items():
+        if k in PICKS and out.get(k):
+            if out[k] not in (known := real(k, {out[k]})):
+                return data, f"Không có {'khách' if k == 'customer_id' else 'mặt hàng'} mang mã {out[k]}. Hãy tra lại bằng tool"
+            out[k] = known[out[k]]
+        elif f["type"] == "list" and out.get(k) and all(isinstance(x, dict) and LINE in x for x in out[k]):
+            known = real(LINE, {x[LINE] for x in out[k]})
+            if lost := {x[LINE] for x in out[k]} - set(known):
+                return data, f"Không có mặt hàng mang mã {', '.join(sorted(lost))}. Hãy tra lại bằng tool"
+            out[k] = [{**x, LINE: known[x[LINE]]} for x in out[k]]
+    return out, None
 
 
 def form_fields(fields: dict, shown: dict | None = None) -> list[dict]:

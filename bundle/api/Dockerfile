@@ -11,7 +11,7 @@ FROM python:3.12-slim
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1
 WORKDIR /app
 # Volume mới lấy chủ sở hữu của thư mục này, nên app ghi được khóa vào đó.
-RUN useradd --system --uid 10001 app && install -d -o 10001 -m 700 /secrets
+RUN useradd --system --uid 10001 app && install -d -o 10001 -m 700 /secrets /ai-secrets
 COPY --from=build /opt/venv /opt/venv
 COPY bundle/api/alembic.ini bundle/api/alembic.ini
 COPY bundle/api/migrations bundle/api/migrations

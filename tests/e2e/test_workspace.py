@@ -35,13 +35,13 @@ def good(r: httpx.Response):
     return r.json()
 
 
-def until(look, seconds=40):
+def until(look, seconds=40, show=lambda: ""):
     give_up = time.monotonic() + seconds
     while time.monotonic() < give_up:
         if got := look():
             return got
         time.sleep(0.5)
-    raise AssertionError("chờ mãi không thấy")
+    raise AssertionError(f"chờ mãi không thấy {show()}")
 
 
 def order_through_two_people(sale: httpx.Client, head: httpx.Client):
@@ -62,6 +62,20 @@ def order_through_two_people(sale: httpx.Client, head: httpx.Client):
     story = " | ".join(x["text"] for x in good(sale.get(f"/api/runs/{run}"))["lines"])
     assert "chạy bước “" in story and "sales." not in story and "inventory." not in story
     assert "đã giao và xuất hóa đơn" in good(sale.get("/api/work"))["notices"][0]["text"]
+
+
+def ask_ai(sale: httpx.Client):
+    """Chưa có khóa nên model giả trả lời. Thẻ chỉ thành hồ sơ khi người bấm."""
+    customer = good(sale.get("/api/pick/customer_id"))[0]
+    asked = good(sale.post("/api/ai/ask", json={"text": "Lập đơn nhân viên nhập tay cho @X: 1 MAU-02 chiết khấu 2%", "mentions": [{"text": "@X", "key": "customer_id", "id": customer["id"]}]}))
+    path = f"/api/ai/conversations/{asked['conversation_id']}"
+    until(lambda: not good(sale.get(path))["running"])
+    [turn] = good(sale.get(path))["turns"]
+    [card] = turn["cards"]
+    assert turn["fake"] and card["input"][0]["value"] == customer["name"], turn
+    assert card["input"][1]["value"][0]["quantity"] == 1, card
+    run = good(sale.post(f"/api/ai/cards/{card['id']}", json={"yes": True}))["run_id"]
+    until(lambda: good(sale.get(f"/api/runs/{run}"))["can_pretend"], show=lambda: sale.get(f"/api/runs/{run}").text)  # không quá 5% nên chạy thẳng tới bước chờ giao
 
 
 def test_from_invite_to_screen(control, worker, browser):
@@ -109,3 +123,13 @@ def test_from_invite_to_screen(control, worker, browser):
         assert [m["Type"] for m in mounts if m["Destination"] == "/secrets"] == ["volume"]
         keys.add(docker("exec", container(project(shop.slug), service), "sha256sum", "/secrets/instance.key"))
     assert len(keys) == 1
+
+    ask_ai(trial)
+    refused = real.post("/api/ai/ask", json={"text": "tồn kho"})
+    assert refused.status_code == 409 and "chưa được bật" in refused.text
+    # Cổng AI không có mật khẩu database, không gắn khóa dịch mã, và không mở ra ngoài.
+    [seen] = json.loads(docker("inspect", container(project(shop.slug), "ai-gateway")))
+    assert [m["Destination"] for m in seen["Mounts"]] == ["/ai-secrets"] and not seen["HostConfig"]["PortBindings"]
+    assert not any(e.startswith("DATABASE_URL") or "postgresql" in e or "PASSWORD" in e for e in seen["Config"]["Env"])
+    for service in ("api", "worker"):
+        assert "/ai-secrets" not in docker("inspect", "-f", "{{json .Mounts}}", container(project(shop.slug), service))

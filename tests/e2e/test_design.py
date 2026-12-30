@@ -4,7 +4,7 @@ import pytest
 from .harness import SLUG, container, docker, project, wait_idle
 
 pytestmark = [pytest.mark.e2e, pytest.mark.xdist_group("e2e-design")]
-SERVICES = ("db", "api", "temporal", "worker", "web", "backup")
+SERVICES = ("db", "api", "temporal", "worker", "ai-gateway", "web", "backup")
 ASKS = "cần Trưởng phòng duyệt"
 
 

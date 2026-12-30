@@ -11,12 +11,14 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.3",
     "agentic-engine",
+    "ai-gateway",
     "blueprint",
     "agentic-login",
     "release-signing",
 ]
 
 [tool.uv.sources]
+ai-gateway = { workspace = true }
 agentic-engine = { workspace = true }
 blueprint = { workspace = true }
 agentic-login = { workspace = true }

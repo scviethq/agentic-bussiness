@@ -81,6 +81,17 @@ export type Delegations = {
 };
 export type NewDelegation = Held & { to_user: string; first_day: string; last_day: string };
 
+export type Mention = { text: string; key: string; id: string };
+export type Unsure = { text: string; choices: { code: string; hint: string }[] };
+export type AiStep = { label: string; asked: { label: string; value: unknown }[]; at: string; sources?: string[]; as_of?: string; rows?: number; notes?: string[]; error?: string };
+export type AiCard = { id: string; title: string; org_unit: string; input: Shown[]; status: "open" | "confirmed" | "dropped" | "old"; run_id: string | null };
+export type AiTurn = { id: string; question: string; answer: string | null; status: "running" | "done" | "failed"; error: string | null; fake: boolean; at: string; steps: AiStep[]; cards: AiCard[] };
+export type AiHome = { off: string | null; conversations: { id: string; at: string; title: string }[] };
+export type AiSetup = {
+  key: boolean; models: Record<string, string>; down: string | null; real_on_at: string | null;
+  spent: number; calls: number; suspect: number; budget: number | null; stops: boolean; near: boolean;
+};
+
 export const UNAUTHORIZED_EVENT = "workspace:unauthorized";
 
 export class ApiError extends Error {
@@ -154,4 +165,14 @@ export const api = {
   setRoles: (id: string, roles: Held[]) => request<Person[]>("PUT", person(id, "roles"), { roles }),
   setSources: (id: string, sources: Record<string, string>) => request<Person[]>("PUT", person(id, "sources"), { sources }),
   setRights: (id: string, change: { active?: boolean; is_admin?: boolean }) => request<Person[]>("PATCH", person(id), change),
+  ai: () => request<AiHome>("GET", "/api/ai"),
+  askAi: (body: { conversation_id: string | null; text: string; mentions: Mention[]; picked: Record<string, string> }) =>
+    request<{ conversation_id: string; turn_id: string } | { unsure: Unsure[] }>("POST", "/api/ai/ask", body),
+  talk: (id: string, version?: string) => request<{ version: string; running: boolean; turns: AiTurn[] | null }>("GET", `/api/ai/conversations/${encodeURIComponent(id)}${version ? `?version=${encodeURIComponent(version)}` : ""}`),
+  removeTalk: (id: string) => request<unknown>("DELETE", `/api/ai/conversations/${encodeURIComponent(id)}`),
+  decideCard: (id: string, yes: boolean) => request<{ run_id: string | null }>("POST", `/api/ai/cards/${encodeURIComponent(id)}`, { yes }),
+  aiSetup: () => request<AiSetup>("GET", "/api/ai/settings"),
+  saveAiKey: (key: string) => request<AiSetup>("PUT", "/api/ai/key", { key }),
+  dropAiKey: () => request<AiSetup>("DELETE", "/api/ai/key"),
+  allowAi: (on: boolean) => request<AiSetup>("POST", "/api/ai/real", { on }),
 };

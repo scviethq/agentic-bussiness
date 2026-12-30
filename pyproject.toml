@@ -6,6 +6,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "ai-gateway",
     "agentic-adapters",
     "agentic-core",
     "agentic-engine",
@@ -26,9 +27,10 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["libs/blueprint", "bundle/api", "libs/release", "libs/login", "control", "core", "modules", "adapters", "services/engine"]
+members = ["libs/blueprint", "bundle/api", "libs/release", "libs/login", "control", "core", "modules", "adapters", "services/engine", "services/ai-gateway"]
 
 [tool.uv.sources]
+ai-gateway = { workspace = true }
 agentic-adapters = { workspace = true }
 agentic-core = { workspace = true }
 agentic-engine = { workspace = true }

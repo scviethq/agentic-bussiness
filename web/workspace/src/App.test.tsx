@@ -19,7 +19,7 @@ test("đăng nhập rồi thấy trang chủ và menu của mình", async () => 
   expect(await screen.findByText("150.000.000 ₫")).toBeInTheDocument();
   expect(screen.getByText("Đạt 50% của 300.000.000 ₫")).toBeInTheDocument();
   const menu = screen.getByRole("navigation", { name: "Menu" });
-  expect(within(menu).getAllByRole("link").map((a) => a.textContent)).toEqual(["Trang chủ", "Việc của tôi", "Hộp duyệt", "Lịch thăm đại lý", "Tra tồn kho", "KPI của tôi"]);
+  expect(within(menu).getAllByRole("link").map((a) => a.textContent)).toEqual(["Trang chủ", "Hỏi AI", "Việc của tôi", "Hộp duyệt", "Lịch thăm đại lý", "Tra tồn kho", "KPI của tôi"]);
   expect(screen.queryByText(/số mẫu/i)).toBeNull();
 });
 

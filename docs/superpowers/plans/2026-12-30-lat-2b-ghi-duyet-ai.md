@@ -29,15 +29,15 @@ Bộ máy đã có sẵn việc bắt đầu hồ sơ, giao việc, duyệt, g�
 
 - [x] **8. Ghi đơn, hủy đơn, giữ hàng** qua Odoo; tìm lại bằng khóa chống trùng trước khi tạo; thử với Odoo 17, 18, 19 dựng tạm.
 - [x] **9. Công tắc cho phép ghi** ở trang Kết nối; worker đọc được khóa kết nối.
-- [ ] **10. Lên server 0.9.0.**
+- [x] **10. Lên server 0.9.0.**
 
 ## 0.10.0. AI
 
-- [ ] **11. `privacy`:** từ điển mã thay thế, chuyển đi và dịch lại; trường đã khai mà chưa chuyển được thì ngừng gọi AI.
-- [ ] **12. `ai-gateway`:** một cửa gọi model, model giả, trần chi phí mỗi lượt và mỗi tháng, nhật ký.
-- [ ] **13. Bước `agent` trong luồng** và người kiểm lại.
-- [ ] **14. Chat:** hỏi số liệu bằng tool đọc, thẻ xác nhận để bắt đầu luồng, nhật ký từng bước.
-- [ ] **15. Bộ đánh giá** chạy bằng model giả; chạy lại với model thật khi có khóa.
+- [x] **11. `privacy`:** từ điển mã thay thế, chuyển đi và dịch lại; trường đã khai mà chưa chuyển được thì ngừng gọi AI.
+- [x] **12. `ai-gateway`:** một cửa gọi model, model giả, trần chi phí mỗi lượt và mỗi tháng, nhật ký.
+- [x] **13. Bước `agent` trong luồng** và người kiểm lại.
+- [x] **14. Chat:** hỏi số liệu bằng tool đọc, thẻ xác nhận để bắt đầu luồng, nhật ký từng bước.
+- [x] **15. Bộ đánh giá** chạy bằng model giả; chạy lại với model thật khi có khóa.
 - [ ] **16. Lên server 0.10.0.**
 
 ## Phải đúng
