@@ -236,3 +236,5 @@ a.button.primary { background: var(--redfill); border-color: var(--redfill); col
   .block > .scroll td::before { content: attr(data-label); color: var(--ink2); text-align: left; }
   .block > .scroll td:empty { display: none; }
 }
+/* Ô hỏi dính ở đáy màn hình: chừa chỗ cho nó, để câu mới nhất không nằm bên dưới. */
+.talk .last { scroll-margin-bottom: 12rem; }

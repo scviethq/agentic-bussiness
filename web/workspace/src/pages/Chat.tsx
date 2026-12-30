@@ -48,7 +48,7 @@ export function Chat({ id }: { id: string | null }) {
       <div className="talk" aria-live="polite" aria-busy={running}>
         {turns === null && !error && <p className="muted">Đang tải…</p>}
         {turns?.map((t) => <Turn key={t.id} turn={t} onChange={() => setAgain((n) => n + 1)} />)}
-        <div ref={end} />
+        <div ref={end} className="last" />
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {off ? <p className="note">{off}.</p> : <Composer key={id ?? "new"} id={id} busy={running && turns !== null} onAsked={asked} />}
@@ -244,7 +244,7 @@ function Composer({ id, busy, onAsked }: { id: string | null; busy: boolean; onA
               {found.map((c, i) => <li key={c.id} role="option" aria-selected={i === at} onMouseDown={(e) => { e.preventDefault(); choose(c); }}><span>{c.name}</span><span className="muted small">{c.hint}</span></li>)}
             </ul>
           )}
-          <div className="row send"><span className="muted small grow">Tên và số điện thoại của khách được đổi thành mã trước khi gửi cho AI. Đừng gõ chuyện riêng của khách vào đây.</span>
+          <div className="row send"><span className="muted small grow">Khách đã có trong hệ thống được đổi thành mã trước khi gửi cho AI. Tên lạ thì gửi nguyên, nên đừng gõ chuyện riêng của khách vào đây.</span>
             <button className="primary" disabled={busy || sending || !text.trim()}>{busy ? "Chờ AI…" : sending ? "Đang gửi…" : "Gửi"}</button></div>
         </div>
       )}

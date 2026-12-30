@@ -747,7 +747,7 @@ Luật 134/2025/QH15 có hiệu lực từ 1/3/2026. Tôi chưa đối chiếu b
 - Gắn nhãn AI ở mọi chỗ người dùng tiếp xúc (mục 11).
 - Mỗi business có một phiếu tự phân loại rủi ro: agent làm gì, ai kiểm, dữ liệu nào.
 - Bằng chứng con người quyết định cuối: `human_task`, `approval` và nhật ký agent.
-- **Chính nền tảng cũng là bên cung cấp hệ thống AI,** không chỉ khách. Vì vậy cần một phiếu phân loại rủi ro cho bản thân sản phẩm, lập trước khi khách đầu tiên dùng agent (lát 2b).
+- **Chính nền tảng cũng là bên cung cấp hệ thống AI,** không chỉ khách. Vì vậy cần một phiếu phân loại rủi ro cho bản thân sản phẩm, lập trước khi khách đầu tiên dùng agent (lát 2b). Bản nháp: [phiếu rủi ro](docs/van-hanh/phieu-rui-ro-ai.md), chờ luật sư xem.
 - Hỏi luật sư cùng lúc với câu hỏi về mã thay thế:
   1. Phân loại rủi ro của sản phẩm, nghĩa vụ thông báo, thời hạn lưu.
   2. Nền tảng chạy bản của khách trên server của mình thì có phải là bên cung cấp dịch vụ xử lý dữ liệu cá nhân không, và cần điều kiện gì.
