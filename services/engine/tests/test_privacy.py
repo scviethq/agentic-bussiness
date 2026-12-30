@@ -152,6 +152,7 @@ def test_ai_never_sees_a_declared_value(ask_as_ai, world):
     assert again == [found]
     orders, _, _ = ask_as_ai("sales.list_orders", "mi_ban1", {})
     assert not any(name in str(orders) for name in real)
+    world.source("receivable").seed("receivable", [{"customer_id": "KH-2", "amount": 5, "due_date": "2026-01-01"}])
     debts, _, _ = ask_as_ai("accounting.list_receivables", "mi_kt1", {}, user="u_accountant")
     assert debts and not any(name in str(debts) for name in real)
 
