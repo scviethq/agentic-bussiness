@@ -248,7 +248,8 @@ class OdooAdapter:
         if old:
             order = int(old["order_id"])
         else:
-            order = _one_id(self.odoo.do("sale.order", "create", vals_list=[self._new_order(data, key, by)]))
+            order = _one_id(self.odoo.do("sale.order", "create", vals_list=[self._new_order(data, key, by)],
+                                          context={"mail_auto_subscribe_no_notify": True}))  # người bán chính là người vừa gửi đơn, khỏi gửi thư báo
         try:
             self._same_amount(order, data["amount"])
             self.odoo.do("sale.order", "action_confirm", [order])
