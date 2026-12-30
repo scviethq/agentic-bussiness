@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "agentic-adapters",
     "agentic-core",
+    "agentic-login",
     "agentic-modules",
     "blueprint",
     "sqlalchemy>=2.0",
@@ -17,6 +18,7 @@ dependencies = [
 agentic-adapters = { workspace = true }
 agentic-modules = { workspace = true }
 agentic-core = { workspace = true }
+agentic-login = { workspace = true }
 blueprint = { workspace = true }
 
 [build-system]

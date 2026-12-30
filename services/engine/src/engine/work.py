@@ -323,7 +323,11 @@ def find(program: Program, sources: Mapping[str, Adapter], key: str, q: str | No
     try:
         if system not in sources:
             raise SourceRefused(f"Chưa có kết nối tới {program.doc['systems'][system]['name']}")
-        rows = sources[system].read(entity, **({key: ids} if ids is not None else {}))
+        search = getattr(sources[system], "search", None)
+        if ids is None and search:
+            rows, q = search(entity, [k for k in (name, hint) if k], (q or "").split(), limit), None
+        else:
+            rows = sources[system].read(entity, **({key: ids} if ids is not None else {}))
     except (SourceRefused, SourceDown) as e:
         if ids is None:
             raise NotAllowed(str(e)) from e

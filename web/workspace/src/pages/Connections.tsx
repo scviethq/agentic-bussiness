@@ -12,7 +12,7 @@ export function Connections() {
   return (
     <>
       <header className="page"><h1>Kết nối</h1></header>
-      <p className="muted">Màn hình lấy số liệu từ các phần mềm này. Nền tảng chỉ đọc, không ghi gì vào đó.</p>
+      <p className="muted">Màn hình lấy số liệu từ các phần mềm này. Nền tảng chỉ ghi vào phần mềm nào bạn đã bật cho ghi.</p>
       <ul className="plain people">
         {rows.map((c) => (
           <li key={c.system_id} className="panel stack">
@@ -66,13 +66,14 @@ function Odoo({ connection: c, onChange }: { connection: Connection; onChange: (
           <label className="field"><span>Tên database</span><input required maxLength={200} value={database} onChange={(e) => setDatabase(e.target.value)} /></label>
           <label className="field"><span>Tên đăng nhập</span><input required maxLength={300} autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value)} /></label>
           <label className="field"><span>Khóa API</span><input type="password" autoComplete="new-password" maxLength={500} required={!same} value={key} onChange={(e) => setKey(e.target.value)} placeholder={same ? "Để trống là giữ khóa đang dùng" : ""} /></label>
-          <p className="muted">Tạo khóa trong Odoo: ảnh đại diện → Hồ sơ của tôi → Bảo mật tài khoản → Khóa API mới. Nên dùng một tài khoản riêng, chỉ có quyền xem.</p>
+          <p className="muted">Tạo khóa trong Odoo: ảnh đại diện → Hồ sơ của tôi → Bảo mật tài khoản → Khóa API mới. Nên dùng một tài khoản riêng: chỉ cần quyền xem nếu chỉ lấy số liệu, thêm quyền bán hàng nếu muốn tạo đơn từ đây.</p>
           <div className="row"><button className="primary" disabled={busy}>{busy ? "Đang thử…" : "Lưu và kiểm tra"}</button>
             {c.url && !c.key_lost && <button type="button" className="link" onClick={() => setOpen(false)}>Thôi</button>}</div>
         </form>
       ) : (
         <>
           <p>{c.url} · {c.database} · {c.login}<br /><span className="muted">Khóa nhập {when(c.key_set_at!)}. Khóa Odoo thường chỉ sống 90 ngày, hết hạn thì tạo khóa mới rồi nhập lại.</span></p>
+          {c.can_hold_orders && !c.key_lost && <Writing connection={c} busy={busy} onSet={(on) => act(() => api.allowWriting(c.system_id, on))} />}
           <div className="row">
             <button disabled={busy} onClick={() => act(() => api.checkConnection(c.system_id))}>{busy ? "Đang thử…" : "Kiểm tra lại"}</button>
             <button disabled={busy} onClick={() => setOpen(true)}>Sửa</button>
@@ -82,6 +83,28 @@ function Odoo({ connection: c, onChange }: { connection: Connection; onChange: (
         </>
       )}
     </>
+  );
+}
+
+function Writing({ connection: c, busy, onSet }: { connection: Connection; busy: boolean; onSet: (on: boolean) => void }) {
+  const [sure, setSure] = useState(false);
+  if (c.write_on)
+    return (
+      <div className="row">
+        <span><b>Đang cho tạo đơn trong Odoo.</b> <span className="muted">Đổi khóa hoặc địa chỉ thì phải bật lại.</span></span>
+        <button disabled={busy} onClick={() => onSet(false)}>Tắt ghi</button>
+      </div>
+    );
+  return sure ? (
+    <div className="stack tight sample" role="group" aria-label="Xác nhận cho ghi">
+      <p>Khi bật, đơn mà nhân viên gửi và đã duyệt xong sẽ được tạo và xác nhận thật trong Odoo. Hồ sơ của tài khoản thử vẫn dùng số liệu mẫu.</p>
+      <div className="row"><button className="primary" disabled={busy} onClick={() => onSet(true)}>Bật ghi</button><button className="link" onClick={() => setSure(false)}>Thôi</button></div>
+    </div>
+  ) : (
+    <div className="row">
+      <span>Chỉ đọc, chưa tạo đơn trong Odoo.{c.check && !c.check.reason && !c.check.can_write && <span className="muted"> Tài khoản này chỉ có quyền xem.</span>}</span>
+      <button disabled={busy} onClick={() => setSure(true)}>Cho tạo đơn</button>
+    </div>
   );
 }
 
@@ -95,7 +118,6 @@ function Result({ check }: { check: NonNullable<Connection["check"]> }) {
           <li key={i.label}><b>{i.label}</b>: {i.reason ?? "đọc được"}{i.missing.length > 0 && <span className="muted">, không có: {i.missing.join(", ")}</span>}</li>
         ))}
       </ul>
-      {check.can_write && <p className="sample">Tài khoản này sửa được dữ liệu trong Odoo. Nền tảng không ghi gì, nhưng nên đổi sang một tài khoản chỉ có quyền xem.</p>}
     </div>
   );
 }

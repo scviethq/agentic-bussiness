@@ -94,6 +94,17 @@ def test_preview(world, engine):
     assert world.sql("SELECT 1 FROM runtime.tool_call") == []
 
 
+def test_source_that_can_search_is_asked_to(world):
+    class Big:
+        def search(self, entity, keys, words, limit):
+            assert (entity, keys, words, limit) == ("product", ["product_name", "product_code"], ["bia", "lon"], 20)
+            return [{"product_id": "9", "product_name": "Lon bìa", "product_code": "B9"}]
+
+    program = world.program()
+    everywhere = dict.fromkeys(program.doc["systems"], Big())
+    assert work.find(program, everywhere, "product_id", q=" bia lon") == [{"id": "9", "name": "Lon bìa", "hint": "B9"}]
+
+
 def test_find(world):
     assert work.find(world.program(), world.sources, "customer_id", q="HAI") == [{"id": "KH-2", "name": "Đại lý Hai", "hint": "KH-2"}]
     assert [x["id"] for x in work.find(world.program(), world.sources, "product_id", q="b2")] == ["SP-2"]

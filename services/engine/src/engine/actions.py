@@ -25,7 +25,7 @@ from .releases import current
 from .work import form_fields
 
 
-def shown(program: Program, sources: Mapping[str, Adapter], held: list[tuple[str, str]], view_id: str, menu: set[str]) -> list[dict]:
+def shown(program: Program, sources: Mapping[str, Adapter], user_id: str, held: list[tuple[str, str]], view_id: str, menu: set[str]) -> list[dict]:
     """Các nút người này dùng được. Nút gọi thẳng một tool và nút hỏi AI chưa có ở bản này nên không hiện."""
     out = []
     for key, m in program.doc["views"][view_id].get("methods", {}).items():
@@ -39,7 +39,7 @@ def shown(program: Program, sources: Mapping[str, Adapter], held: list[tuple[str
             out.append({**one, "kind": "export", "target": run["export"]})
         elif "workflow_id" in run and (units := _units(program, mine, run["workflow_id"])):
             out.append({**one, "kind": "start", "target": None, "units": [{"id": u, "name": program.doc["org_units"][u]["name"]} for u in units],
-                        "cannot": why_not(program, sources, run["workflow_id"]), "fields": _fields(program, view_id, key, run["workflow_id"])})
+                        "cannot": why_not(program, sources, run["workflow_id"], user_id), "fields": _fields(program, view_id, key, run["workflow_id"])})
     return out
 
 
@@ -56,7 +56,7 @@ def _units(program: Program, mine: list[tuple[str, str]], workflow_id: str) -> l
     return list(dict.fromkeys([*own, *(x for x in units for u in own if u in ancestors(units, x))]))
 
 
-def why_not(program: Program, sources: Mapping[str, Adapter], workflow_id: str) -> str | None:
+def why_not(program: Program, sources: Mapping[str, Adapter], workflow_id: str, user_id: str) -> str | None:
     """Luồng ghi vào một phần mềm chưa ghi được thì nói ngay, đừng để hồ sơ chạy nửa chừng rồi kẹt."""
     modules, catalog = program.doc["module_instances"], program.catalog
     for step in all_steps(program.workflows, workflow_id):
@@ -66,8 +66,9 @@ def why_not(program: Program, sources: Mapping[str, Adapter], workflow_id: str) 
         own = modules[step["module_instance_id"]]
         holder = own if writes["entity"] in own.get("data", {}) else next((m for m in modules.values() if m.get("data", {}).get(writes["entity"], {}).get("master")), None)
         system = holder["data"][writes["entity"]].get("system_id", holder["system_id"]) if holder else own["system_id"]
-        if system not in sources or getattr(sources[system], "read_only", False):
-            return f"Chưa ghi được vào “{program.doc['systems'][system]['name']}”, nên chưa gửi được. Tài khoản thử thì gửi được, trên số liệu mẫu."
+        why = sources[system].refuses_to_write(writes["entity"], user_id if step["as"] == "requester" else None) if system in sources else "Chưa có kết nối"
+        if why:
+            return f"Chưa ghi được vào “{program.doc['systems'][system]['name']}”, nên chưa gửi được. {why}. Tài khoản thử thì gửi được, trên số liệu mẫu."
     return None
 
 

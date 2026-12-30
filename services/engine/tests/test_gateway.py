@@ -172,3 +172,34 @@ def test_every_write_leaves_a_trace(gw, world, order_call):
     [step] = world.sql("SELECT step, visit, kind, data FROM runtime.trace_step WHERE kind = 'tool'")
     assert (step["step"], step["data"]["tool"], step["data"]["by"]) == ("order", "sales.create_order", "u_sale")
     assert [e["action"] for e in world.sql("SELECT action FROM audit.entry")] == ["tool.write"]
+
+
+def test_half_made_document_is_finished_not_skipped(gw, world, order_call, monkeypatch):
+    """Nguồn mới có bản nháp: phải gọi ghi lần nữa để làm nốt, không coi là xong."""
+    source, wrote = type(world.source("order")), []
+    real = source.write
+    monkeypatch.setattr(source, "find_by_key", lambda self, entity, key: {"order_id": "DH-1", "unfinished": True} if entity == "order" else None)
+    monkeypatch.setattr(source, "write", lambda self, entity, op, data, **kw: wrote.append(entity) or real(self, entity, op, data, **kw))
+    assert gw.call(order_call()).status == "ok" and wrote == ["order"]
+
+
+def test_refusal_by_the_source_leaves_nothing_started(gw, world, order_call, monkeypatch):
+    from adapters import SourceRefused
+
+    def no(*a, **k):
+        raise SourceRefused("Odoo không cho ghi")
+
+    monkeypatch.setattr(type(world.source("order")), "write", no)
+    with pytest.raises(ToolRefused, match="không cho ghi"):
+        gw.call(order_call())
+    assert world.sql("SELECT 1 FROM runtime.tool_call WHERE tool = 'sales.create_order'") == []
+
+
+def test_stock_already_held_by_the_source_is_not_short(gw, world):
+    """Odoo giữ hàng ngay khi xác nhận đơn, nên tồn đã trừ rồi."""
+    run = world.new_run()
+    left = sum(s["available"] for s in world.source("stock").read("stock", product_id="SP-1"))
+    ask = lambda step: gw.call(Call("inventory.reserve", "mi_kho1", {"order_id": "DH-9", "customer_id": "KH-2", "order_value": 1, "product_id": "SP-1", "quantity": left}, f"{run}:{step}", Caller(None, "ou_trade_sales", run, step, 1)))
+    assert ask("a").data == {"reserved": True}
+    again = ask("b")
+    assert again.data == {"reserved": True} and not again.wrote

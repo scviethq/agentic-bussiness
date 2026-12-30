@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.7.0 | 30/12/2026 |
+| Studio, "Minh Phát tập", `dnx` | 0.8.1 | 30/12/2026 |
 
 ## Các lát
 
@@ -14,7 +14,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 |---|---|
 | 0a, 0b, 0c, 1a, 1b, 1c | Xong, đang chạy trên server |
 | 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
-| 2b. Ghi, duyệt, chat với AI | **Đang làm** 0.8.0 (lên đơn và duyệt) trên nhánh `lat-2b`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
+| 2b. Ghi, duyệt, chat với AI | 0.8.1 (lên đơn, duyệt bằng tài khoản thử) đang chạy trên server. **Đang làm** 0.9.0 (ghi đơn thật vào Odoo) trên nhánh `lat-2b-ghi`. [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
 | 3. Studio khai bằng màn hình | Chưa bắt đầu |
 | 4 đến 7 | Chưa bắt đầu |
 
@@ -36,6 +36,9 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **30/12/2026, 0.8.0 rồi 0.8.1 lên server:** Studio, Minh Phát tập 50 giây, dnx 29 giây. Hai tài khoản thử đã chạy trọn một đơn chiết khấu 10% trên Minh Phát tập: gửi, duyệt, giao, xong.
+  - Lỗi của 0.8.0: tài khoản thử thấy "Chưa ghi được" ở biểu mẫu. Sửa trong 0.8.1, có test giữ.
+  - Sai sót lúc nâng cấp: bản sao lưu Studio trước 0.8.0 hỏng mà lệnh vẫn chạy tiếp. Lần đó database Studio không đổi cấu trúc, dữ liệu đã kiểm còn đủ, và đã sao lưu lại ngay sau đó. Từ nay sao lưu hỏng thì dừng.
 - **30/12/2026, 0.7.0 lên server:** Studio 20 giây, dnx 50 giây, Minh Phát tập 33 giây, mỗi trang mất khoảng 8 đến 11 giây. Trang Kết nối đọc được Odoo 17, 18, 19 (thử với Odoo dựng tạm). Luồng tự động vẫn dùng nguồn mẫu, đến 0.8.0 và 0.9.0 mới nối.
   - Test Docker chạy ba nhánh cùng lúc trên máy cá nhân thì có 4 test nâng cấp quá giờ; chạy lại hai nhánh thì qua. Từ nay chạy hai nhánh.
 - **30/12/2026, 0.6.0 lên server:** Studio 33 giây, dnx 30 giây, Minh Phát tập khoảng 45 giây; trang của mỗi doanh nghiệp mất khoảng 8 giây lúc thay phần mềm. Mỗi doanh nghiệp tốn khoảng 350 MB RAM, server còn 7,3 GB. Minh Phát tập đã phát hành bản có màn hình "Đơn của tôi", có sẵn ba tài khoản tạo tự động (`quan-tri-thu`, `kinh-doanh-thu`, `ke-toan-thu`, đuôi `@example.vn`) không ai giữ mật khẩu. Muốn vào xem: Studio → Minh Phát tập → Mời quản trị, rồi cấp đường dẫn mới cho hai tài khoản kia.

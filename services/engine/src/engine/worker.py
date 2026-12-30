@@ -14,10 +14,11 @@ from adapters import Adapter
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from . import deliveries
 from .activities import Activities, AgentRunner
 from .clock import Clock
 from .desk import TASK_QUEUE, Desk
-from .sources import drop_abandoned
+from .sources import Sources, drop_abandoned
 from .workflow import BusinessRun
 
 ACTIVITIES = 10  # số bước chạm ra ngoài làm cùng lúc
@@ -57,6 +58,8 @@ async def serve(client: Client, engine: sa.Engine, adapters: Mapping[str, Adapte
                 if turn % WATCH_EVERY == 0:
                     await desk.watch()
                     await asyncio.to_thread(drop_abandoned, engine)
+                    if isinstance(adapters, Sources):
+                        await deliveries.look(engine, desk, adapters.real())
             except Exception:
                 log.exception("quét hồ sơ lỡ bị lỗi, lần sau làm lại")
             await asyncio.sleep(SWEEP_EVERY)

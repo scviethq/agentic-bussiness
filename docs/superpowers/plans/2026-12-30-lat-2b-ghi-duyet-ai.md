@@ -23,12 +23,12 @@ Bộ máy đã có sẵn việc bắt đầu hồ sơ, giao việc, duyệt, g�
 - [x] **4. Hộp duyệt:** duyệt, từ chối, trả lại; thấy đủ số liệu và quy tắc đã đòi duyệt.
 - [x] **5. Trang hồ sơ:** đang ở bước nào, ai đã làm gì, quy tắc nào khớp; hủy; chủ gỡ hồ sơ kẹt.
 - [x] **6. Ủy quyền duyệt:** cho ai, vai trò nào, từ ngày nào tới ngày nào.
-- [ ] **7. Lên server 0.8.0**, chạy trọn một đơn bằng hai tài khoản thử ở "Minh Phát tập".
+- [x] **7. Lên server 0.8.0**, chạy trọn một đơn bằng hai tài khoản thử ở "Minh Phát tập".
 
 ## 0.9.0. Ghi vào Odoo
 
-- [ ] **8. Ghi đơn, hủy đơn, giữ hàng** qua Odoo; tìm lại bằng khóa chống trùng trước khi tạo; thử với Odoo 17, 18, 19 dựng tạm.
-- [ ] **9. Công tắc cho phép ghi** ở trang Kết nối; worker đọc được khóa kết nối.
+- [x] **8. Ghi đơn, hủy đơn, giữ hàng** qua Odoo; tìm lại bằng khóa chống trùng trước khi tạo; thử với Odoo 17, 18, 19 dựng tạm.
+- [x] **9. Công tắc cho phép ghi** ở trang Kết nối; worker đọc được khóa kết nối.
 - [ ] **10. Lên server 0.9.0.**
 
 ## 0.10.0. AI

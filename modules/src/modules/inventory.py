@@ -14,6 +14,9 @@ def _check_stock(read: Read, args: dict) -> list[dict]:
 
 
 def _reserve(read: Read, args: dict) -> dict | NoWrite:
+    # Có phần mềm tự giữ hàng ngay khi xác nhận đơn. Lúc đó tồn đã trừ rồi, so tiếp với tồn sẽ báo thiếu oan.
+    if sum(r.get("quantity") or 0 for r in read("reservation", order_id=args["order_id"], product_id=args["product_id"])) >= args["quantity"]:
+        return NoWrite({"reserved": True})
     available = sum(s.get("available") or 0 for s in read("stock", product_id=args["product_id"]))
     if available < args["quantity"]:
         return NoWrite({"reserved": False})

@@ -116,6 +116,7 @@ services:
       <<: *db-env
       TEMPORAL_ADDRESS: temporal:7233
       DEPLOY_ID: ${DEPLOY_ID:-}
+    volumes: [secrets:/secrets]        # mở khóa kết nối để luồng đọc và ghi phần mềm nguồn
     depends_on:
       temporal: {condition: service_healthy}
     stop_grace_period: 20s

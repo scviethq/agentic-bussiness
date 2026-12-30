@@ -24,7 +24,7 @@ jobs:
       - name: Dựng Odoo và thử
         run: |
           set -o pipefail
-          report() { echo "::error::$(tail -c 3000 "$1" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
+          report() { echo "::error::$(tail -c 6000 "$1" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"; exit 1; }
           docker network create n
           docker run -d --name db --network n -e POSTGRES_USER=odoo -e POSTGRES_PASSWORD=odoo -e POSTGRES_DB=postgres postgres:16-alpine
           for i in $(seq 30); do docker exec db pg_isready -h 127.0.0.1 -U odoo && break; sleep 1; done

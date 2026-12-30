@@ -124,8 +124,8 @@
   },
   "idempotency": {
     "strategy": "reference",
-    "field": "client_order_ref",
-    "lookup": "Ghi mã hồ sơ vào sale.order.client_order_ref rồi tìm lại bằng search_read trước khi tạo. Trường này hiện cho người dùng Odoo, nên cần khách đồng ý hoặc thêm một trường riêng. Lịch thăm không có trường tương đương, phải thêm trường riêng. Chưa thử.",
+    "field": "origin",
+    "lookup": "Ghi mã hồ sơ vào sale.order.origin (ô Chứng từ gốc) rồi tìm lại bằng search_read trước khi tạo. Lịch thăm không có trường tương đương, phải thêm trường riêng, nên chưa ghi lịch thăm.",
     "evidence": "unknown"
   },
   "not_supported": [

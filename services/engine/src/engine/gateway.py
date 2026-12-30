@@ -85,6 +85,12 @@ class Gateway:
         self.engine, self.adapters = engine, adapters
 
     def call(self, call: Call) -> Result:
+        try:
+            return self._call(call)
+        except SourceRefused as e:  # nguồn nói không, gọi lại cũng vậy: để người xem
+            raise ToolRefused(str(e)) from e
+
+    def _call(self, call: Call) -> Result:
         release = current(self.engine)
         spec = self._permit(release.program, call)
         tool = TOOLS.get(call.tool)
@@ -158,7 +164,10 @@ class Gateway:
             if not source.can_find_by_key:
                 raise ToolRefused("không biết phần mềm nguồn đã ghi chưa, và phần mềm này không cho tìm lại. "
                                   "Hãy xem ở nguồn: có chứng từ thì hủy ở đó, xong chọn bỏ qua")
-            made = source.find_by_key(writes["entity"], call.key)
+            try:
+                made = source.find_by_key(writes["entity"], call.key)
+            except SourceRefused as e:
+                raise ToolRefused(str(e)) from e
             if made is None:
                 return None
             return self._save(release, call, row["args"], "done", Result("ok", TOOLS[call.tool].result(made), wrote=True)).data
@@ -231,8 +240,8 @@ class Gateway:
         program, who = release.program, call.caller
         entity, op = spec["writes"]["entity"], spec["writes"]["op"]
         source = self._source(program, call.module_instance_id, entity)
-        if getattr(source, "read_only", False):
-            raise ToolRefused(f"{call.tool} cần ghi vào một bảng tính, mà bảng tính chỉ đọc được")
+        if why := source.refuses_to_write(entity):
+            raise ToolRefused(f"{call.tool} không ghi được. {why}")
         rules = hard_rules(program, call.tool, call.module_instance_id, org_unit_id=who.org_unit_id, on=datetime.now(LOCAL).date())
         with self._one_at_a_time(f"key:{call.key}", f"data:{call.module_instance_id}:{entity}", *(f"rule:{r}" for r in rules)):
             known = self._earlier(call, args)
@@ -243,7 +252,7 @@ class Gateway:
                     return self._save(release, call, args, "unknown", Result("unknown", reason=(
                         "Không biết phần mềm nguồn đã ghi chưa, và phần mềm này không cho tìm lại. Hãy xem ở nguồn rồi chọn thử lại hoặc bỏ qua")))
                 # Chưa từng gửi cũng hỏi: vừa khôi phục bản sao lưu thì CSDL không nhớ, còn nguồn thì đã có chứng từ.
-                if source.can_find_by_key and (made := source.find_by_key(entity, call.key)):
+                if source.can_find_by_key and (made := source.find_by_key(entity, call.key)) and not made.get("unfinished"):
                     return self._save(release, call, args, "done", Result("ok", tool.result(made), wrote=True))
             if stop := self._check_rules(release, call, args, rules):
                 return stop if stop.status == "needs_approval" else self._save(release, call, args, "blocked", stop)
@@ -253,7 +262,7 @@ class Gateway:
             self._mark_started(call, args)
             try:
                 made = source.write(entity, op, data, key=call.key, by=who.user_id)
-            except SourceDown:  # chắc chắn chưa ghi
+            except (SourceDown, SourceRefused):  # chắc chắn chưa ghi
                 with self.engine.begin() as c:
                     c.execute(sa.text("DELETE FROM runtime.tool_call WHERE key = :k"), {"k": call.key})
                 raise
