@@ -328,3 +328,29 @@ def test_the_fake_model_plays_the_whole_path(world, engine, box, tmp_path, monke
     name = next(r["name"] for r in sources["sys_3"].read("customer"))
     order = ask(f"Lập đơn nhân viên nhập tay cho {name}: 2 MAU-01 chiết khấu 5%")
     assert [x.value for x in order["cards"][0]["input"]][0] == name, order
+
+
+async def test_what_the_ai_read_reaches_the_person_who_checks_it(temporal, real, engine, box, new_office):
+    from engine import work
+    from engine.desk import Desk
+    from engine.worker import make_worker
+
+    lines = [{"product_id": "SP-1", "quantity": 2}]
+    model = Model(use(FIND, {"q": "hai"}), lambda b: use("nop_ket_qua", {"customer_id": result(b)["rows"][0]["customer_name"], "items": lines}, "2"))
+    async with make_worker(temporal.client, engine, real.sources, Reader(Ai(engine, "http://ai", model.transport()), box)):
+        office = new_office(temporal, Desk(engine, temporal.client), real)
+        run_id = await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "Đại lý Hai lấy 2 máy bơm"}, "r1")
+        await office.task(run_id)
+        [task] = work.run_page(engine, real.sources, "u_admin", run_id)["tasks"]
+        assert {k: task["values"].get(k) for k in OUTPUT} == {"customer_id": "KH-2", "items": lines, "discount": None}
+    assert "Đại lý Hai" not in sent(model)
+
+
+async def test_a_step_without_ai_waits_for_the_owner(temporal, world, engine, box, new_office):
+    from engine.desk import Desk
+    from engine.worker import make_worker
+
+    async with make_worker(temporal.client, engine, world.sources, Reader(Ai(engine, "http://ai", Model().transport()), box)):
+        office = new_office(temporal, Desk(engine, temporal.client), world)
+        run_id = await office.desk.start("wf_wholesale_order", "u_admin", "ou_trade_sales", {"message": "x"}, "r1")
+        assert "chưa được bật" in (await office.task(run_id, "stuck"))["note"]

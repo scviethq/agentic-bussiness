@@ -12,6 +12,7 @@
 !modules
 !adapters
 !services/engine
+!services/ai-gateway
 # uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của control không vào.
 !control/pyproject.toml
 
