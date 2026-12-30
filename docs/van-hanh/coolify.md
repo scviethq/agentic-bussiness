@@ -12,7 +12,7 @@ Mọi lệnh chạy từ thư mục gốc của kho, trừ khi ghi "trên server
 - Linux, Docker, và Coolify **đúng phiên bản 4.7.13**, tắt tự cập nhật. Phiên bản khác thì phần mềm từ chối chạy, vì cách Coolify trả lời có thể đã đổi. Muốn lên bản Coolify mới thì chạy lại bộ test ở cuối trang trước.
 - Tên miền wildcard, ví dụ `*.chay.example.vn`, trỏ về server.
 - Khoảng 1,5 GB RAM là mức trần cho một bản chạy từ 0.4.0 (0.3.0 là 900 MB). Lúc rảnh dùng ít hơn nhiều, xem mục "RAM".
-- Mỗi bản chạy dùng một mạng Docker. Docker cài mặc định chỉ tạo được khoảng 30 mạng, nên một server chứa **khoảng 20 doanh nghiệp**. Muốn nhiều hơn thì khai thêm `default-address-pools` trong `/etc/docker/daemon.json` và khởi động lại Docker, tức là mọi ứng dụng trên server bị ngắt trong lúc đó.
+- Mỗi bản chạy dùng một mạng Docker. Docker cài mặc định chỉ tạo được khoảng 30 mạng, nên một server chứa **nhiều nhất khoảng 20 doanh nghiệp**, và ít hơn nếu đã có ứng dụng khác. RAM có thể hết trước, xem mục "RAM". Muốn nhiều hơn thì khai thêm `default-address-pools` trong `/etc/docker/daemon.json` và khởi động lại Docker, tức là mọi ứng dụng trên server bị ngắt trong lúc đó.
 
 ### Dọn dẹp tự động phải tắt
 
@@ -107,7 +107,13 @@ Coolify chỉ kéo image chưa có trên server. Vì vậy kho image hỏng cũn
 
 ## Chứng chỉ https
 
-Traefik xin chứng chỉ Let's Encrypt cho từng tên miền con, ngay lần đầu có bản chạy ở đó. Let's Encrypt giới hạn 50 chứng chỉ mới mỗi tuần cho một tên miền chính, và 5 lần xin hỏng mỗi giờ cho một địa chỉ. Đủ cho việc thêm khách bình thường. Khi chạy test nhiều lần thì dễ chạm giới hạn, vì mỗi lần test tạo vài địa chỉ mới.
+Traefik xin chứng chỉ Let's Encrypt cho từng tên miền con, ngay lần đầu có bản chạy ở đó. Let's Encrypt giới hạn 50 chứng chỉ mới mỗi tuần cho một tên miền chính, và 5 lần xin hỏng mỗi giờ cho một địa chỉ. Đủ cho việc thêm khách bình thường. Mỗi lượt [test_coolify.py](../../tests/e2e/test_coolify.py) tạo khoảng 15 địa chỉ mới, nên **đừng chạy quá hai lượt một tuần trên tên miền đang có khách**. Muốn chạy nhiều hơn thì dùng một tên miền khác.
+
+Một địa chỉ chỉ được cấp **5 chứng chỉ giống nhau mỗi tuần**, và lần cấp mà Traefik không tải về được cũng tính. Ngày 30/12/2026 trên server thật, Let's Encrypt cấp chứng chỉ rồi trả "Certificate not found" khi Traefik tới lấy, ba lần. Phải bấm Thử lại một lần, tới lần dựng thứ sáu mới được, sau 16 phút. Traefik không tự xin lại, chỉ xin khi dịch vụ được dựng lại, tức là khi bấm Thử lại. Xem lý do:
+
+```bash
+docker logs --since 1h <container Traefik> 2>&1 | grep "Unable to obtain ACME"
+```
 
 ## Xem log
 
@@ -126,7 +132,20 @@ Tên container là tên dịch vụ con kèm mã của Coolify, ví dụ `api-w4
 
 Đo ngày 29/12/2026 trên server thật, lúc chạy bộ test: api 72 đến 89 MB, db 17 đến 47 MB, web 10 MB, backup 1 đến 3 MB. Khớp với số đo trong máy.
 
-Hai số trên là của 0.3.0. Từ 0.4.0 có thêm bộ máy chạy luồng, đo trong máy khoảng **370 MB** mỗi bản chạy, [chi tiết](lat-1b.md#bản-chạy-có-thêm-gì-từ-040).
+Hai số trên là của 0.3.0. Từ 0.4.0 có thêm bộ máy chạy luồng. Đo ngày 30/12/2026 trên server thật (12 nhân, 12 GB), một doanh nghiệp dùng mẫu Minh Phát:
+
+| Lúc | RAM | CPU, tính theo một nhân |
+|---|---|---|
+| Vừa dựng xong, rảnh | 318 MB | 19% |
+| Đang chạy 10 đơn liên tiếp | 374 MB | 61% |
+| Sau 12 đơn, rảnh | **383 MB** | **20%** |
+| So sánh: bản 0.3.0, rảnh sau 16 giờ | 108 MB | 15% |
+
+Hơn nửa CPU lúc rảnh nằm ở api, nhiều khả năng do lệnh kiểm tra sức khỏe chạy 3 giây một lần.
+
+RAM ở bảng này đã trừ bộ nhớ đệm của Linux. `docker stats` không trừ: api của bản 0.3.0 chạy 16 giờ hiện 220 MB trên trần 256 MB, nhưng 150 MB trong đó là bộ nhớ đệm, hệ thống tự lấy lại khi cần. Muốn biết số thật thì cộng `anon` và `slab_unreclaimable` trong file `memory.stat` của container.
+
+**Server này chứa khoảng 15 doanh nghiệp**, tính cả hai doanh nghiệp đang có, và chừa 1,5 GB cho các ứng dụng khác. Chưa đo sau nhiều ngày chạy.
 
 Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có bản chạy nào.
 
@@ -149,6 +168,7 @@ Bản thân Coolify cần thêm khoảng 460 MB, đo trên server lúc chưa có
 | `Không gọi được Coolify ở …` | Kiểm Coolify còn chạy: `docker ps --filter name=coolify` trên server. Chạy trung tâm từ máy mình thì mở lại đường hầm SSH |
 | `Coolify từ chối …` kèm (401) hoặc (403) | Token sai, hết hạn hoặc thiếu quyền. Tạo token mới |
 | `Coolify không đưa được phiên bản … lên` | Mở đường dẫn log ghi trong lý do. Hay gặp: số phiên bản chưa đẩy lên kho, hoặc image đang ở chế độ riêng tư |
+| Studio báo "chưa có chứng chỉ https" | Chờ vài phút rồi bấm Thử lại một lần. Vẫn lỗi thì xem mục "Chứng chỉ https" trước khi bấm tiếp |
 | Trình duyệt báo chứng chỉ không hợp lệ | Xem log Traefik. Thường do tên miền chưa trỏ về server hoặc đã chạm giới hạn Let's Encrypt |
 
 ## Điều đã kiểm trên Coolify 4.7.13

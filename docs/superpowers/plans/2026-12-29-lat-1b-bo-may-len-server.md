@@ -315,11 +315,11 @@ def test_release_is_not_a_command_and_back(client): ...
 
 Mỗi bước đánh dấu ★ cần bạn đồng ý trước.
 
-- [ ] ★ **Bước 1: Đẩy tag `thu-3`,** chạy `tests/e2e/test_coolify.py` trên tino2. Test chỉ tạo và xóa các dịch vụ `biz-e2e-…`. Phải kiểm ở đây, vì máy phát triển không thay được: `depends_on` nhiều tầng, container cũ có mất khi lùi về 0.3.0 không, và Coolify đọc trạng thái ra sao khi `temporal-setup` đã thoát. Khác dự kiến thì sửa driver kèm test giả lập.
-- [ ] ★ **Bước 2: Gộp vào main, đẩy tag `v0.4.0`,** chờ GitHub đóng gói, sao lưu Studio rồi nâng Studio.
-- [ ] ★ **Bước 3: Tạo doanh nghiệp thử trên Studio** (tên bạn chọn), nạp mẫu Minh Phát, phát hành, chạy thử, đổi mức từ 5 lên 7, phát hành, chạy thử lại.
-- [ ] **Bước 4: Đo.** RAM và CPU lúc rảnh, sau 10 đơn, và một ngày sau. Ghi vào `docs/van-hanh/coolify.md`, sửa lại con số "khoảng 15 doanh nghiệp" theo số thật.
-- [ ] **Bước 5:** Kiểm các ứng dụng khác trên tino2 vẫn chạy như trước. Báo bạn để tự bấm Nâng cấp cho `dnx`.
+- [x] ★ **Bước 1: Đẩy tag `thu-3`,** chạy `tests/e2e/test_coolify.py` trên tino2. Test chỉ tạo và xóa các dịch vụ `biz-e2e-…`. Phải kiểm ở đây, vì máy phát triển không thay được: `depends_on` nhiều tầng, container cũ có mất khi lùi về 0.3.0 không, và Coolify đọc trạng thái ra sao khi `temporal-setup` đã thoát. Khác dự kiến thì sửa driver kèm test giả lập.
+- [x] ★ **Bước 2: Gộp vào main, đẩy tag `v0.4.0`,** chờ GitHub đóng gói, sao lưu Studio rồi nâng Studio.
+- [x] ★ **Bước 3: Tạo doanh nghiệp thử trên Studio** (tên bạn chọn), nạp mẫu Minh Phát, phát hành, chạy thử, đổi mức từ 5 lên 7, phát hành, chạy thử lại.
+- [x] **Bước 4: Đo.** RAM và CPU lúc rảnh, sau 10 đơn, và một ngày sau (số một ngày sau chưa đo). Ghi vào `docs/van-hanh/coolify.md`, sửa lại con số "khoảng 15 doanh nghiệp" theo số thật.
+- [x] **Bước 5:** Kiểm các ứng dụng khác trên tino2 vẫn chạy như trước. Báo bạn để tự bấm Nâng cấp cho `dnx`.
 
 ---
 

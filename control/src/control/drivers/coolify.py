@@ -58,6 +58,7 @@ class CoolifyDriver:
         self._token = token
         self.server_uuid, self.project_uuid, self.environment = server_uuid, project_uuid, environment
         self.bundle_dir = Path(bundle_dir)
+        self._bad_certificate = False  # lần hỏi bản chạy gần nhất hỏng vì chứng chỉ
         self.route = route
         self.http = http or httpx.Client(timeout=httpx.Timeout(20, connect=5))
         self.sleep, self.clock = sleep, clock
@@ -143,8 +144,10 @@ class CoolifyDriver:
             return None
         try:
             r = self.http.get(f"https://{host}{path}", timeout=5)
-        except httpx.HTTPError:
+        except httpx.HTTPError as e:
+            self._bad_certificate = "certificate verify failed" in str(e)
             return None
+        self._bad_certificate = False
         return r if r.status_code == 200 else None
 
     def _health(self, host: str) -> dict:
@@ -205,10 +208,10 @@ class CoolifyDriver:
     def _wait_deployed(self, uuid: str, spec: InstanceSpec, host: str, deploy_id: str, before: dict, seconds: float,
                        beat: Beat) -> None:
         settled = self.clock()
-        gave_up = False
+        gave_up, word = False, ""
 
         def done() -> bool:
-            nonlocal settled, gave_up
+            nonlocal settled, gave_up, word
             word = self._word(uuid, beat)
             if word.startswith("starting"):
                 settled = self.clock()
@@ -228,6 +231,11 @@ class CoolifyDriver:
             if self._health(host).get("deploy_id") == before["deploy_id"]:
                 raise Untouched(f"Coolify không đưa được phiên bản {spec.bundle_version} lên. Có thể image chưa có trên "
                                 f"kho, hoặc server chưa đăng nhập kho. {self._panel()}")
+        # Dịch vụ đã dừng thì Traefik cũng đưa chứng chỉ tạm của nó, nên phải hỏi cả Coolify.
+        if _status(word) == "running" and self._bad_certificate:
+            raise DriverError(f"Dịch vụ đã chạy nhưng {spec.url} chưa có chứng chỉ https nên chưa mở được. Chờ vài phút "
+                              "rồi bấm Thử lại. Đừng bấm nhiều lần: mỗi địa chỉ chỉ được cấp 5 chứng chỉ một tuần. "
+                              "Lý do nằm trong log của Traefik.")
         raise DriverError(f"Coolify không đưa được phiên bản {spec.bundle_version} lên: bản chạy mới không trả lời ở "
                           f"{spec.url}. Có thể image chưa có trên kho, hoặc dịch vụ không khởi động được. {self._panel()}")
 

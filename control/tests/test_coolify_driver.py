@@ -309,6 +309,22 @@ def test_a_new_address_may_wait_for_its_certificate(driver, coolify):
     assert driver.status(PROJECT) == "running"
 
 
+def test_a_missing_certificate_is_named_as_the_reason(driver, coolify):
+    """Gặp trên tino2: bản chạy đã lên nhưng Let's Encrypt không giao chứng chỉ. Đổ cho image là chỉ sai chỗ sửa."""
+    coolify.https_from = 10_000
+    with pytest.raises(DriverError) as e:
+        driver.create(SPEC)
+    assert "chưa có chứng chỉ https" in str(e.value) and "Thử lại" in str(e.value)
+    assert "image" not in str(e.value)
+
+
+def test_a_dead_instance_is_not_blamed_on_the_certificate(driver, coolify):
+    coolify.https_from, coolify.broken = 30, {SPEC.bundle_version}
+    with pytest.raises(DriverError) as e:
+        driver.create(SPEC)
+    assert "chứng chỉ" not in str(e.value) and "image" in str(e.value)
+
+
 def test_a_broken_upgrade_is_still_noticed_within_about_a_minute(driver, coolify):
     """Khách đang dùng: báo hỏng muộn thì lùi bản muộn."""
     driver.create(SPEC)
