@@ -21,8 +21,10 @@ from temporalio.api.workflowservice.v1 import DescribeNamespaceRequest, Describe
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
+from .connections import Connections
 from .desk import TASK_QUEUE
 from .sources import Sources
+from .vault import open_box
 from .worker import open_database, serve
 
 NAMESPACE = "default"
@@ -86,7 +88,7 @@ async def main() -> None:
     with suppress(asyncio.CancelledError):
         client = await connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
         engine = open_database(url)
-        sources = Sources(engine, url)
+        sources = Sources(engine, url, Connections(engine, open_box(os.environ.get("SECRETS_DIR", "/secrets"))).adapter)
         sources.prepare()
         async with asyncio.TaskGroup() as g:
             g.create_task(beat(client, engine, version, task_queue))

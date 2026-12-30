@@ -28,8 +28,9 @@ def drop_abandoned(engine: sa.Engine) -> None:
 class Sources(Mapping[str, Adapter]):
     """Hỏi bản phát hành mới nhất mỗi lần, nên đổi một hệ thống sang Excel là có hiệu lực ngay."""
 
-    def __init__(self, engine: sa.Engine, url: str):
-        self.engine, self.fake = engine, FakeSources(url)
+    def __init__(self, engine: sa.Engine, url: str, connect: Callable[[str], Adapter | None] = lambda _: None):
+        """`connect(hệ thống)`: kết nối quản trị đã khai, None là chưa khai."""
+        self.engine, self.fake, self.connect = engine, FakeSources(url), connect
 
     def __getitem__(self, system_id: str) -> Adapter:
         try:
@@ -43,7 +44,10 @@ class Sources(Mapping[str, Adapter]):
     def of_run(self, run_id: str) -> Mapping[str, Adapter]:
         with self.engine.connect() as c:
             world = people.world_of_run(c, run_id)
-        return self if world == "studio" else ViewSources(self.engine, world == "sample")
+        return self if world == "studio" else ViewSources(self.engine, world == "sample", self.connect)
+
+    def real(self) -> Mapping[str, Adapter]:
+        return ViewSources(self.engine, False, self.connect)
 
     def __iter__(self) -> Iterator[str]:
         return iter(())

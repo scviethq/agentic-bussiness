@@ -28,8 +28,10 @@ class Adapter(Protocol):
         """Các dòng khớp mọi điều kiện: một giá trị là bằng, danh sách là một trong số đó, cặp (từ, đến) là khoảng ngày
         tính cả hai đầu. Điều kiện None thì bỏ qua."""
 
-    def refuses_to_write(self, entity: str) -> str | None:
-        """Vì sao không ghi được loại dữ liệu này, None là ghi được."""
+    # Nguồn tự tìm theo chữ được thì có thêm `search(entity, keys, words, limit)`. Không có thì nơi gọi đọc hết rồi tự lọc.
+
+    def refuses_to_write(self, entity: str, by: str | None = None) -> str | None:
+        """Vì sao không ghi được loại dữ liệu này, dưới tên `by` nếu có. None là ghi được."""
 
     def write(self, entity: str, op: str, data: dict, *, key: str, by: str | None) -> dict:
         """op: create, update, cancel. Raise SourceDown hay SourceRefused thì chắc chắn chưa ghi gì; không chắc thì ResultUnknown. Ghi `key` vào chứng từ. `by` là người đứng tên, None là hệ thống. Trả bản ghi."""

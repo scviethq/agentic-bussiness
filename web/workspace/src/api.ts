@@ -46,7 +46,7 @@ export type NewPerson = { email: string; name: string; trial: boolean; is_admin:
 
 export type Connection = {
   system_id: string; name: string; platform: string; way: "odoo" | "file" | "later"; holds: string[];
-  url: string | null; database: string | null; login: string | null; key_set_at: string | null; key_lost: boolean;
+  url: string | null; database: string | null; login: string | null; key_set_at: string | null; key_lost: boolean; write_on: boolean; can_hold_orders: boolean;
   check: { at: string; version: number | null; reason: string | null; can_write: boolean; items: { label: string; reason: string | null; missing: string[] }[] } | null;
 };
 export type SourcePerson = { id: string; name: string; email: string };
@@ -145,6 +145,7 @@ export const api = {
   connections: () => request<Connection[]>("GET", "/api/connections"),
   saveConnection: (id: string, body: { url: string; database: string; login: string; key: string | null }) => request<Connection[]>("PUT", connection(id), body),
   checkConnection: (id: string) => request<Connection[]>("POST", connection(id, "check")),
+  allowWriting: (id: string, on: boolean) => request<Connection[]>("POST", connection(id, "write"), { on }),
   removeConnection: (id: string) => request<Connection[]>("DELETE", connection(id)),
   sourcePeople: (id: string) => request<SourcePerson[]>("GET", connection(id, "people")),
   people: () => request<People>("GET", "/api/people"),

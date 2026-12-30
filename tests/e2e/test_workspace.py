@@ -102,5 +102,10 @@ def test_from_invite_to_screen(control, worker, browser):
 
     order_through_two_people(trial, staff("truong-phong@example.vn", True, HEAD))
 
-    mounts = json.loads(docker("inspect", "-f", "{{json .Mounts}}", container(project(shop.slug), "api")))
-    assert [m["Type"] for m in mounts if m["Destination"] == "/secrets"] == ["volume"]
+    # Luồng ghi vào Odoo bằng khóa mà trang Kết nối đã lưu, nên worker phải mở được cùng một khóa mã hóa.
+    keys = set()
+    for service in ("api", "worker"):
+        mounts = json.loads(docker("inspect", "-f", "{{json .Mounts}}", container(project(shop.slug), service)))
+        assert [m["Type"] for m in mounts if m["Destination"] == "/secrets"] == ["volume"]
+        keys.add(docker("exec", container(project(shop.slug), service), "sha256sum", "/secrets/instance.key"))
+    assert len(keys) == 1

@@ -117,3 +117,30 @@ def test_key_from_another_server_must_be_typed_again(boss, released, remote, app
     app.app.state.box = app.app.state.connections.box = Box(Box.new_key())
     assert odoo_of(boss.get("/api/connections").json())["key_lost"] is True
     assert boss.post("/api/connections/sys_3/check").status_code == 409
+
+
+def test_writing_is_off_until_the_admin_turns_it_on(boss, browser, released, remote, engine):
+    lan, lan_id = add(boss, browser, roles=[REP])
+    assert boss.post("/api/connections/sys_3/write", json={"on": True}).status_code == 409  # chưa nối
+    assert odoo_of(boss.put("/api/connections/sys_3", json=FORM).json())["write_on"] is False
+    assert lan.post("/api/connections/sys_3/write", json={"on": True}).status_code == 403
+    adapter = lambda: boss.app.state.connections.adapter("sys_3")
+    assert "chưa bật" in adapter().refuses_to_write("order")
+    assert odoo_of(boss.post("/api/connections/sys_3/write", json={"on": True}).json())["write_on"] is True
+    assert adapter().refuses_to_write("order") is None and "là ai trong Odoo" in adapter().refuses_to_write("order", lan_id)
+    boss.put(f"/api/people/{lan_id}/sources", json={"sources": {"sys_3": "17"}})
+    assert adapter().refuses_to_write("order", lan_id) is None and adapter().refuses_to_write("customer")
+    # Đổi khóa thì phải bật lại: tài khoản mới có thể là tài khoản khác hẳn.
+    assert odoo_of(boss.put("/api/connections/sys_3", json=FORM).json())["write_on"] is False
+    boss.post("/api/connections/sys_3/write", json={"on": True})
+    assert odoo_of(boss.post("/api/connections/sys_3/write", json={"on": False}).json())["write_on"] is False
+    with engine.connect() as c:
+        said = c.execute(sa.text("SELECT count(*) FROM audit.entry WHERE action LIKE 'connection.write%'")).scalar_one()
+    assert said >= 3
+
+
+def test_read_only_account_cannot_be_turned_on(boss, released, remote, monkeypatch):
+    boss.put("/api/connections/sys_3", json=FORM)
+    monkeypatch.setattr(odoo_module.Odoo, "writes", lambda *_: False)
+    r = boss.post("/api/connections/sys_3/write", json={"on": True})
+    assert r.status_code == 409 and "không có quyền ghi" in r.json()["detail"]

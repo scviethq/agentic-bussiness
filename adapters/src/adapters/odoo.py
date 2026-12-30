@@ -22,6 +22,7 @@ PAGE, MAX_ROWS = 1000, 20_000
 WRITABLE = frozenset({"order", "reservation"})
 #: Ô "Chứng từ gốc" của đơn bán giữ mã hồ sơ, để tìm lại khi không biết đã ghi chưa. Ô này không in ra báo giá.
 KEY = "origin"
+NOBODY = "Chưa biết người gửi là ai trong Odoo. Quản trị chọn ở trang Người dùng"
 STATES = {"sale": "confirmed", "done": "confirmed", "cancel": "cancelled"}
 #: Các dòng thuộc loại dữ liệu này; còn lại trong cùng bảng là chuyện khác.
 ONLY: dict[str, list] = {
@@ -144,7 +145,10 @@ class Odoo:
             self._fields[model] = self._call(model, "fields_get", attributes=["type"], context=self.context)
         return self._fields[model]
 
-    def rows(self, model: str, domain: list, fields: list[str]) -> list[dict]:
+    def rows(self, model: str, domain: list, fields: list[str], first: int | None = None) -> list[dict]:
+        """`first`: chỉ lấy ngần ấy dòng đầu."""
+        if first:
+            return self._call(model, "search_read", domain=domain, fields=fields, order="id", limit=first, offset=0, context=self.context)
         out: list[dict] = []
         while True:
             page = self._call(model, "search_read", domain=domain, fields=fields, order="id", limit=PAGE, offset=len(out), context=self.context)
@@ -182,14 +186,23 @@ class OdooAdapter:
         """`fields(loại dữ liệu)`: tên chuẩn → {table, field}. `person(mã người dùng)`: mã của người đó trong Odoo."""
         self.odoo, self.mapping, self.may_write, self.person = odoo, fields, may_write, person
 
-    def refuses_to_write(self, entity: str) -> str | None:
+    def refuses_to_write(self, entity: str, by: str | None = None) -> str | None:
         if not self.may_write:
             return "Quản trị chưa bật cho phép ghi ở trang Kết nối"
-        return None if entity in WRITABLE else "Bản này chưa ghi được loại dữ liệu này vào Odoo"
+        if entity not in WRITABLE:
+            return "Bản này chưa ghi được loại dữ liệu này vào Odoo"
+        return NOBODY if by is not None and self.person(by) is None else None
 
     def read(self, entity: str, **where) -> list[dict]:
         if entity == "reservation":
             return self._reservations(where)
+        return self._read(entity, where)
+
+    def search(self, entity: str, keys: list[str], words: list[str], limit: int) -> list[dict]:
+        """Để Odoo tự tìm: mỗi từ phải có trong một trong các ô `keys`."""
+        return self._read(entity, {}, keys, words, limit)
+
+    def _read(self, entity: str, where: dict, keys: list[str] = [], words: list[str] = [], limit: int | None = None) -> list[dict]:
         model, names, types = self._plan(entity)
         domain = list(ONLY.get(entity, []))
         if entity == "product" and "sale_ok" not in types:
@@ -203,8 +216,13 @@ class OdooAdapter:
             if part is None:
                 return []
             domain += part
+        text = [names[k] for k in keys if k in names and types[names[k]]["type"] in ("char", "text")]
+        if words and not text:
+            return []
+        for word in words:
+            domain += ["|"] * (len(text) - 1) + [[f, "ilike", word] for f in text]
         more = [f for f in ALSO.get(entity, ()) if f in types]
-        rows = self.odoo.rows(model, domain, sorted({*names.values(), *more}))
+        rows = self.odoo.rows(model, domain, sorted({*names.values(), *more}), limit)
         out = [{k: _plain(r[f], types[f]["type"], k) for k, f in names.items()} for r in rows]
         if entity == "order":
             for done, raw in zip(out, rows):
@@ -274,7 +292,7 @@ class OdooAdapter:
         if by is not None:
             who = self.person(by)
             if who is None:
-                raise SourceRefused("Chưa biết người gửi là ai trong Odoo. Quản trị chọn ở trang Người dùng")
+                raise SourceRefused(NOBODY)
             seller = self.odoo.rows("res.users", [["id", "=", _number(who)]], ["company_id"])
             if not seller:
                 raise SourceRefused("Người gửi không còn trong Odoo. Quản trị chọn lại ở trang Người dùng")

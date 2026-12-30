@@ -382,7 +382,7 @@ class SpreadsheetAdapter:
 
     can_find_by_key = False
 
-    def refuses_to_write(self, entity: str) -> str | None:
+    def refuses_to_write(self, entity: str, by: str | None = None) -> str | None:
         return "Bảng tính chỉ đọc được"
 
     def __init__(self, engine: sa.Engine, system_id: str):

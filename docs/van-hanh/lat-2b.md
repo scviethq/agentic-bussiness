@@ -2,7 +2,7 @@
 
 Từ phiên bản 0.8.0, nhân viên làm việc được ngay trên trang của doanh nghiệp: gửi biểu mẫu, xử lý việc được giao, duyệt, và xem một hồ sơ đang ở đâu.
 
-**Bản này mới gửi được đơn bằng tài khoản thử, trên số liệu mẫu.** Người thật xem được số liệu từ Odoo như trước, nhưng biểu mẫu sẽ ghi "Chưa ghi được vào …" cho tới bản nối phần ghi vào Odoo. Không có đơn giả nào được tạo cho người thật.
+**Tài khoản thử** luôn chạy trên số liệu mẫu, không đụng tới phần mềm thật. **Người thật** gửi được đơn từ phiên bản 0.9.0, sau khi quản trị bật ghi vào Odoo ([phần 4](#phần-4-cho-ghi-đơn-thật-vào-odoo)). Chưa bật thì biểu mẫu nói rõ còn thiếu gì, và không có đơn giả nào được tạo.
 
 ## Phần 1. Cho BA: tập một đơn trọn vòng
 
@@ -41,11 +41,38 @@ Người giữ vai trò chủ doanh nghiệp thấy hồ sơ kẹt trong **Việ
 
 Trang nhắc "phần mềm nguồn có thể đã ghi rồi" thì phải mở phần mềm đó ra xem trước. Thử lại khi chứng từ đã có là thành hai chứng từ.
 
+## Phần 4. Cho ghi đơn thật vào Odoo
+
+Đã thử với Odoo 17, 18, 19 cộng đồng dựng tạm, chưa thử với Odoo của một khách thật. Lần đầu nên bật trên một database Odoo thử của khách.
+
+### Bật
+
+1. Trong Odoo, cho tài khoản nối quyền **Bán hàng: Người dùng, xem mọi tài liệu**. Luồng có giữ hàng thì thêm quyền **Kho: Người dùng**.
+2. Ở trang của doanh nghiệp, vào **Kết nối**, bấm **Cho tạo đơn**, đọc câu nhắc rồi bấm **Bật ghi**. Trang thử lại quyền ngay lúc đó, thiếu quyền thì không bật.
+3. Vào **Người dùng**, chọn từng nhân viên là ai trong Odoo. Đơn đứng tên người đó. Chưa chọn thì người đó chưa gửi được.
+4. Gửi một đơn nhỏ, rồi mở Odoo xem: khách, hàng, số lượng, chiết khấu, thuế, tổng tiền, người bán.
+
+Đổi khóa, địa chỉ hay tài khoản thì công tắc tự tắt, phải bật lại. Bấm **Tắt ghi** thì ngừng ngay; hồ sơ đang chạy dở sẽ kẹt ở bước ghi và báo cho chủ doanh nghiệp.
+
+### Nền tảng làm gì trong Odoo
+
+- Đơn chỉ được tạo sau khi đã duyệt xong. Nền tảng tạo nháp, so tổng tiền trước thuế với số đã duyệt, khớp mới xác nhận. Lệch quá 1 đồng thì hủy nháp và báo lý do.
+- Ô **Chứng từ gốc** của đơn giữ mã hồ sơ. Đừng sửa ô này: mất mạng giữa chừng thì nền tảng dựa vào nó để tìm lại, không tạo đơn thứ hai.
+- Hủy hồ sơ sau khi đã có đơn thì đơn trong Odoo cũng được hủy, trừ khi Odoo không cho.
+- Đơn và kho cùng ở Odoo thì khoảng 5 phút một lần nền tảng xem đơn đã giao đủ chưa, để hồ sơ đi tiếp.
+
+### Chưa làm được
+
+- Giá lấy theo giá bán chung của mặt hàng. Khách có bảng giá riêng trong Odoo thì tổng tiền lệch và đơn bị từ chối.
+- Chưa ghi khách hàng mới, lịch thăm hay hóa đơn vào Odoo.
+- Chưa ghi vào NetSuite. Luồng có bước ghi ở NetSuite thì người thật chưa gửi được.
+
 ## Khi có lỗi
 
 | Thấy gì | Làm gì |
 |---|---|
-| "Chưa ghi được vào …" ở biểu mẫu | Bản này người thật chưa gửi được. Muốn tập thì dùng tài khoản thử |
+| "Chưa ghi được vào …" ở biểu mẫu | Đọc lý do đi kèm: chưa nối, chưa bật ghi, chưa chọn người gửi là ai trong Odoo, hoặc phần mềm đó chưa ghi được. Muốn tập thì dùng tài khoản thử |
+| Hồ sơ báo tổng tiền ở Odoo không khớp | Giá hoặc đơn vị tính trong Odoo khác với lúc duyệt, thường do bảng giá riêng. Sửa ở Odoo rồi bấm **Thử lại bước này** |
 | Gửi rồi mà hồ sơ đứng ở "Mới gửi" | Bộ phận chạy luồng đang khởi động lại. Chờ một phút, không gửi lại |
 | "Không có hồ sơ này, hoặc bạn không được xem" | Chỉ người gửi, người có phần xử lý và chủ doanh nghiệp xem được. Hồ sơ thử và hồ sơ thật không thấy nhau |
 | Hộp duyệt trống dù có đơn đang chờ | Người gửi và người duyệt phải cùng loại tài khoản (cùng là thử), và người duyệt giữ vai trò ở đúng đơn vị hoặc đơn vị trên |

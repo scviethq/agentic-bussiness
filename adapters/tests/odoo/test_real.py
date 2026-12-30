@@ -46,6 +46,9 @@ def test_customer_product_stock(source, seed):
     assert source.read("customer", customer_id=[seed["customer"]])[0]["name"] == "Dai ly A"
     product = source.read("product", product_id=seed["product"])[0]
     assert (product["product_code"], product["price"]) == ("A1", 100000)
+    assert [c["name"] for c in source.search("customer", ["name"], ["ly", "DAI"], 5)] == ["Dai ly A"]
+    assert seed["product"] in {p["product_id"] for p in source.search("product", ["product_name", "product_code"], ["a1"], 20)}
+    assert source.search("product", ["product_name", "product_code"], ["a1", "khong-co-chu-nay"], 20) == []
     stock = source.read("stock", product_id=seed["product"])
     assert (sum(s["on_hand"] for s in stock), sum(s["reserved"] for s in stock), sum(s["available"] for s in stock)) == (10, 3, 7)
 

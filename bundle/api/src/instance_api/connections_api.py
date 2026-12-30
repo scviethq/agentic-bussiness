@@ -8,12 +8,12 @@ from adapters import SourceDown, SourceRefused
 from adapters.odoo import Login
 from adapters.outbound import private_allowed
 from core.catalog import load_catalog
+from engine import connections
 from engine.releases import NoRelease, current
 from engine.trace import audit
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
-from instance_api import connections
 from instance_api.web import Admin, check_origin
 
 router = APIRouter(prefix="/api/connections", dependencies=[Depends(check_origin)])
@@ -77,6 +77,8 @@ class ConnectionOut(BaseModel):
     key_set_at: datetime | None = None
     key_lost: bool = False  # có dòng mà khóa không mở được nữa
     check: CheckOut | None = None
+    write_on: bool = False  # cho phép ghi; đổi địa chỉ hay khóa thì tự tắt
+    can_hold_orders: bool = False  # phần mềm này giữ đơn bán, thứ duy nhất ghi được ở bản này
 
 
 class SourcePerson(BaseModel):
@@ -115,7 +117,7 @@ def _all(request: Request) -> list[ConnectionOut]:
                                 way={"odoo": "odoo", "spreadsheet": "file"}.get(platform, "later"), holds=[label(e) for e in connections.holds(doc, system_id)])
             if one.way == "odoo" and (saved := connections.load(c, state.box, system_id)):
                 r, f = saved.row, saved.row["findings"]
-                one = one.model_copy(update={"url": r["url"], "database": r["database"], "login": r["login"], "key_set_at": r["key_set_at"], "key_lost": saved.login is None,
+                one = one.model_copy(update={"url": r["url"], "database": r["database"], "login": r["login"], "key_set_at": r["key_set_at"], "key_lost": saved.login is None, "write_on": r["write_on_at"] is not None, "can_hold_orders": "order" in connections.holds(doc, system_id),
                                              "check": f and CheckOut(at=r["checked_at"], version=f["version"], reason=f["reason"], can_write=f["can_write"], items=[
                                                  ItemOut(label=label(i["entity"]), reason=i["reason"], missing=[field(i["entity"], m) for m in i["missing"]]) for i in f["items"]])})
             out.append(one)
@@ -153,6 +155,18 @@ def check(system_id: str, admin: Admin, request: Request) -> list[ConnectionOut]
         request.app.state.connections.check(system_id)
     except KeyError:
         raise HTTPException(409, "Chưa có khóa để thử, hãy nhập khóa API") from None
+    return _all(request)
+
+
+class WriteIn(BaseModel):
+    on: bool
+
+
+@router.post("/{system_id}/write")
+def allow_writing(system_id: str, body: WriteIn, admin: Admin, request: Request) -> list[ConnectionOut]:
+    _odoo_only(request, system_id)
+    if why := request.app.state.connections.allow_writing(system_id, admin.id, body.on):
+        raise HTTPException(409, why)
     return _all(request)
 
 

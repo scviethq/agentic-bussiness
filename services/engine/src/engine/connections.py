@@ -10,8 +10,10 @@ import sqlalchemy as sa
 from adapters import SourceDown, SourceRefused
 from adapters.odoo import Login, Odoo, OdooAdapter
 from core.catalog import load_catalog
-from engine.releases import NoRelease, current
 from login import Box
+
+from . import trace
+from .releases import NoRelease, current
 
 KEEP_SECONDS = 600  # sau đó hỏi lại Odoo có những trường nào, tài khoản xem được công ty nào
 
@@ -28,7 +30,7 @@ def _about(system_id: str, url: str, database: str, login: str) -> str:
 
 def save(c: sa.Connection, box: Box, system_id: str, login: Login) -> None:
     c.execute(sa.text("INSERT INTO registry.connection (system_id, url, database, login, key_sealed) VALUES (:s, :u, :d, :l, :k) "
-                      "ON CONFLICT (system_id) DO UPDATE SET url = :u, database = :d, login = :l, key_sealed = :k, key_set_at = now(), checked_at = NULL, findings = NULL"),
+                      "ON CONFLICT (system_id) DO UPDATE SET url = :u, database = :d, login = :l, key_sealed = :k, key_set_at = now(), checked_at = NULL, findings = NULL, write_on_at = NULL, write_on_by = NULL"),
               {"s": system_id, "u": login.url, "d": login.database, "l": login.user,
                "k": box.seal(login.key, _about(system_id, login.url, login.database, login.user))})
 
@@ -78,7 +80,35 @@ class Connections:
         except NoRelease:
             return None
         declared = load_catalog().adapters["odoo"]["entities"]
-        return odoo and OdooAdapter(odoo, lambda entity: declared.get(entity, {}).get("fields", {}) | {k: {"table": f["table"], "field": f["field"]} for k, f in own.get(entity, {}).items()})
+        fields = lambda entity: declared.get(entity, {}).get("fields", {}) | {k: {"table": f["table"], "field": f["field"]} for k, f in own.get(entity, {}).items()}
+        return odoo and OdooAdapter(odoo, fields, self.may_write(system_id), lambda user_id: self.person(system_id, user_id))
+
+    def may_write(self, system_id: str) -> bool:
+        with self.engine.connect() as c:
+            return bool(c.execute(sa.text("SELECT 1 FROM registry.connection WHERE system_id = :s AND write_on_at IS NOT NULL"), {"s": system_id}).first())
+
+    def person(self, system_id: str, user_id: str) -> str | None:
+        with self.engine.connect() as c:
+            return c.execute(sa.text("SELECT source_id FROM registry.source_user WHERE system_id = :s AND user_id = :u"), {"s": system_id, "u": user_id}).scalar()
+
+    def allow_writing(self, system_id: str, by: str, on: bool) -> str | None:
+        """Bật thì thử lại quyền ngay lúc đó. Trả câu giải thích khi không bật được."""
+        if on:
+            adapter = self.adapter(system_id)
+            if adapter is None:
+                return "Chưa có khóa để thử, hãy nhập khóa API"
+            try:
+                if "order" not in holds(current(self.engine).program.doc, system_id):
+                    return "Bản này chỉ ghi được đơn bán, mà bản thiết kế không để đơn bán ở phần mềm này"
+                if not adapter.can_write("order"):
+                    return "Tài khoản Odoo này không có quyền ghi đơn bán"
+            except (SourceRefused, SourceDown) as e:
+                return str(e)
+        with self.engine.begin() as c:
+            c.execute(sa.text("UPDATE registry.connection SET write_on_at = CASE WHEN :o THEN now() END, write_on_by = CASE WHEN :o THEN :b END WHERE system_id = :s"),
+                      {"o": on, "b": by, "s": system_id})
+            trace.audit(c, by, "connection.write_on" if on else "connection.write_off", system_id=system_id)
+        return None
 
     def check(self, system_id: str) -> dict:
         """Hỏi thử từng loại dữ liệu và ghi lại kết quả."""

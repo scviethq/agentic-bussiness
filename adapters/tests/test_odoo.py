@@ -76,6 +76,15 @@ def test_nothing_matches_what_the_source_cannot_hold():
     assert fake.asked == []
 
 
+def test_odoo_does_the_searching():
+    fake = FakeOdoo()
+    adapter(fake).search("order", ["order_code", "note", "ordered_at"], ["S00", "7"], 20)
+    adapter(fake).search("order", ["order_code"], [], 20)
+    found, everything = (kw for _, kw in fake.asked)
+    assert found["domain"] == [["name", "ilike", "S00"], ["name", "ilike", "7"]] and found["limit"] == everything["limit"] == 20
+    assert everything["domain"] == [] and adapter(fake).search("order", ["ordered_at"], ["x"], 20) == []
+
+
 def test_status_and_foreign_currency():
     fake = FakeOdoo()
     fake.rows["sale.order"] = [SALE | {"delivery_status": "full"}, SALE | {"state": "cancel", "delivery_status": "full"}, SALE | {"state": "draft", "currency_rate": 0.00004}]

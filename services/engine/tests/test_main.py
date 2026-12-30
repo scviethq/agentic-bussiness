@@ -20,11 +20,11 @@ BEAT = "SELECT bundle_version, at > now() - interval '45 seconds' AS alive FROM 
 
 
 @pytest.fixture
-def worker(database_url):
+def worker(database_url, tmp_path):
     queue, started = f"main-{uuid.uuid4().hex[:8]}", []
 
     def start(version="9.9.9"):
-        env = {**os.environ, "DATABASE_URL": database_url, "TEMPORAL_ADDRESS": TEMPORAL, "BUNDLE_VERSION": version, "TASK_QUEUE": queue}
+        env = {**os.environ, "DATABASE_URL": database_url, "TEMPORAL_ADDRESS": TEMPORAL, "BUNDLE_VERSION": version, "TASK_QUEUE": queue, "SECRETS_DIR": str(tmp_path)}
         started.append(subprocess.Popen([sys.executable, "-m", "engine.main"], env=env, stderr=subprocess.PIPE, text=True))
         return started[-1]
 
@@ -62,7 +62,7 @@ def test_worker_waits_for_the_first_release(worker, sql):
     assert dict(beat) == {"bundle_version": "9.9.9", "alive": True} and p.poll() is None
 
 
-async def test_worker_runs_orders_after_the_release_arrives(worker, sql, engine, staff, database_url):
+async def test_worker_runs_orders_after_the_release_arrives(worker, sql, engine, staff, database_url, tmp_path):
     worker()
     await asyncio.to_thread(until, lambda: sql(BEAT))
     doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
@@ -84,7 +84,7 @@ def test_stops_when_asked(worker, sql):
     assert p.wait(timeout=15) == 0
 
 
-def test_any_system_has_a_fake_source(database_url):
+def test_any_system_has_a_fake_source(database_url, tmp_path):
     sources = FakeSources(database_url)
     sources.prepare()
     sources["sys_9"].seed("product", [{"product_id": "A"}])

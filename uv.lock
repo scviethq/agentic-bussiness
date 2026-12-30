@@ -102,6 +102,7 @@ source = { editable = "services/engine" }
 dependencies = [
     { name = "agentic-adapters" },
     { name = "agentic-core" },
+    { name = "agentic-login" },
     { name = "agentic-modules" },
     { name = "blueprint" },
     { name = "psycopg", extra = ["binary"] },
@@ -113,6 +114,7 @@ dependencies = [
 requires-dist = [
     { name = "agentic-adapters", editable = "adapters" },
     { name = "agentic-core", editable = "core" },
+    { name = "agentic-login", editable = "libs/login" },
     { name = "agentic-modules", editable = "modules" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },

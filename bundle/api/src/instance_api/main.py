@@ -2,12 +2,13 @@ from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
 from blueprint import READABLE_VERSIONS
+from engine.connections import Connections
+from engine.vault import open_box
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from login import Attempts, Busy
 
 from instance_api.commands import router as command_router
-from instance_api.connections import Connections
 from instance_api.connections_api import router as connections_router
 from instance_api.db import make_engine
 from instance_api.identity import engine_state, ensure_identity
@@ -17,7 +18,6 @@ from instance_api.people_api import router as people_router
 from instance_api.release import router as release_router
 from instance_api.settings import Settings
 from instance_api.uploads import router as upload_router
-from instance_api.vault import open_box
 from instance_api.views_api import router as views_router
 from instance_api.work_api import router as work_router
 
@@ -56,7 +56,7 @@ def create_app(settings: Settings) -> FastAPI:
             "release_version": version,
             "blueprint_versions": READABLE_VERSIONS,
             "engine": engine_state(request.app.state.engine, settings.bundle_version),
-            "sources": "fake",  # luồng vẫn ghi vào phần mềm giả
+            "sources": "fake",  # nút Chạy thử của Studio ghi vào phần mềm giả
         }
 
     @app.exception_handler(Busy)

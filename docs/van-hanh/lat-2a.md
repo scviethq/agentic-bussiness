@@ -65,7 +65,7 @@ Cần có sẵn, ở phía Odoo:
 - Odoo từ bản 17. Đã thử với bản 17, 18 và 19 cộng đồng, chưa thử với Odoo của một khách thật.
 - Odoo mở được từ internet bằng `https://`. Địa chỉ trong mạng nội bộ thì không nối được.
 - Nếu dùng Odoo Online: theo tài liệu của Odoo, chỉ gói Custom mới cho phần mềm khác nối vào.
-- **Một tài khoản riêng, chỉ có quyền xem**: bán hàng, kho, hóa đơn và lịch. Tài khoản phải xem được đơn của mọi người, vì nền tảng tự lọc theo từng nhân viên. Có nhiều công ty trong một Odoo thì cho tài khoản này vào đủ các công ty.
+- **Một tài khoản riêng.** Chỉ lấy số liệu thì cho quyền xem là đủ; muốn tạo đơn từ trang của doanh nghiệp thì xem thêm [cho ghi vào Odoo](lat-2b.md#phần-4-cho-ghi-đơn-thật-vào-odoo). Quyền xem cần có: bán hàng, kho, hóa đơn và lịch. Tài khoản phải xem được đơn của mọi người, vì nền tảng tự lọc theo từng nhân viên. Có nhiều công ty trong một Odoo thì cho tài khoản này vào đủ các công ty.
 
 Các bước:
 
@@ -73,7 +73,7 @@ Các bước:
 2. Ở trang của doanh nghiệp, vào **Kết nối**, điền địa chỉ, tên database, tên đăng nhập và khóa, bấm **Lưu và kiểm tra**.
 3. Xem kết quả. Mỗi loại dữ liệu ghi "đọc được" hoặc lý do không đọc được, ví dụ tài khoản thiếu quyền hay Odoo chưa cài phân hệ đó.
 
-Trang báo "Tài khoản này sửa được dữ liệu" thì nên đổi sang tài khoản chỉ xem. Nền tảng không ghi gì vào Odoo ở bản này.
+Nối xong thì nền tảng mới chỉ đọc. Muốn ghi phải bật riêng ở cùng trang này.
 
 Khóa lưu dưới dạng đã mã hóa và không xem lại được. **Khóa Odoo thường hết hạn sau 90 ngày**: tạo khóa mới, bấm **Sửa** rồi dán vào.
 
