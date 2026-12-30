@@ -114,3 +114,35 @@ def test_types_are_kept(client, running, starter):
     client.post(CONFIG, json=CHANGE | {"changes": [{"param": f"p{i}", "value": v} for i, v in enumerate(values)]})
     sent = [c["value"] for c in starter.asked[0][1]["changes"]]
     assert sent == values and [type(v) for v in sent] == [type(v) for v in values]
+
+
+# ---- nạp file
+
+PLACE = {"system_id": "sys_5", "entity": "receivable"}
+
+
+def test_files_come_from_the_instance(client, running, starter, set_instance):
+    starter.answers["files.state"] = [{"label": "Công nợ phải thu", "loads": []}]
+    assert client.get(ONE + "/files").json() == {"available": True, "reason": None, "files": [{"label": "Công nợ phải thu", "loads": []}]}
+    set_instance(bundle_version="0.4.0")
+    assert "Nâng cấp" in client.get(ONE + "/files").json()["reason"]
+
+
+def test_upload_link(client, running, starter, set_instance, engine):
+    import hashlib
+
+    set_instance(url="https://duc-anh.example.vn")
+    starter.answers["upload.link"] = {"expires_at": "2026-12-30T10:15:00Z"}
+    got = client.post(ONE + "/files/link", json=PLACE).json()
+    url, token = got["url"].split("#")
+    assert url == "https://duc-anh.example.vn/nap-file.html" and len(token) > 40
+    [(command, args)] = starter.asked
+    assert command == "upload.link" and args == {**PLACE, "by": "admin@example.vn", "token_hash": hashlib.sha256(token.encode()).hexdigest()}
+    with engine.connect() as c:
+        kept = c.execute(sa.text("SELECT data::text FROM audit.entry WHERE action = 'file.link'")).scalar_one()
+    assert token not in kept and "receivable" in kept
+
+
+def test_upload_link_needs_the_right(client, running, colleague, starter):
+    assert colleague("lan@example.vn", can_operate=False).post(ONE + "/files/link", json=PLACE).status_code == 403
+    assert starter.asked == []

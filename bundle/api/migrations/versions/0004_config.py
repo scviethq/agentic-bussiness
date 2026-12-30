@@ -72,6 +72,7 @@ CREATE TABLE mirror.load (
     totals jsonb NOT NULL,                    -- tổng từng cột tiền, để người nạp so với lần trước
     mapping jsonb NOT NULL,                   -- trường → tên cột trong file
     loaded_by text NOT NULL,
+    link text,                                -- mã băm của đường dẫn đã dùng để nạp
     checked_at timestamptz NOT NULL DEFAULT now(),
     loaded_at timestamptz                     -- lúc được nhận làm số đang dùng
 );

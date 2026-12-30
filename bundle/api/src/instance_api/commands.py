@@ -13,6 +13,7 @@ from release_signing import InvalidReleaseSignature, SignedRelease, verify
 
 from instance_api.identity import engine_state
 from instance_api.settings import Settings
+from instance_api.uploads import files_state, make_link
 
 VALID_FOR = timedelta(minutes=5)
 CONNECT_SECONDS = 5
@@ -67,6 +68,12 @@ class DecideArgs(By):
     no: int
     approve: bool
     note: str = ""
+
+
+class LinkArgs(By):
+    system_id: str
+    entity: str
+    token_hash: str  # Studio giữ token; ở đây và trên đường đi chỉ có mã băm
 
 
 async def connect(settings: Settings):
@@ -148,10 +155,20 @@ def _propose(config, engine, a: ProposeArgs, request_id: str) -> None:
                    base=a.base, effective_at=a.effective_at, request_id=request_id)
 
 
+async def _link(state, a: LinkArgs, request_id: str) -> dict:
+    return await asyncio.to_thread(make_link, state.engine, a.system_id, a.entity, a.token_hash, a.by)
+
+
+async def _files(state, a: NoArgs, request_id: str) -> list[dict]:
+    return await asyncio.to_thread(files_state, state.engine)
+
+
 COMMANDS: dict[str, tuple[type[BaseModel], Callable[..., Awaitable]]] = {
     "trial": (TrialArgs, _trial),
     "config.state": (NoArgs, _config(lambda *_: None)),
     "config.propose": (ProposeArgs, _config(_propose)),
     "config.decide": (DecideArgs, _config(lambda config, engine, a, _: config.decide(engine, a.no, by=a.by, approve=a.approve, note=a.note))),
     "config.holidays": (HolidaysArgs, _config(lambda config, engine, a, key: config.set_holidays(engine, a.days, by=a.by, reason=a.reason, base=a.base, request_id=key))),
+    "files.state": (NoArgs, _files),
+    "upload.link": (LinkArgs, _link),
 }
