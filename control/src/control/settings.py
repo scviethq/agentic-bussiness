@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 from typing import Annotated
 
+from login import Box
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode
 
@@ -12,6 +13,7 @@ class Settings(BaseSettings):
     database_url: str
     temporal_address: str = "localhost:7233"
     studio_origin: str = "http://localhost:5173"
+    studio_secret_key: str = ""  # khóa AES để giữ xác thực hai bước; trống là chưa bật bước hai
     signing_private_key: str = ""
     signing_public_keys: Annotated[list[str], NoDecode] = []
     default_server: str = "local"
@@ -28,6 +30,13 @@ class Settings(BaseSettings):
         if not re.fullmatch(r"(https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?|http://(localhost|127\.0\.0\.1))(:\d{1,5})?", v):
             raise ValueError("STUDIO_ORIGIN phải có dạng https://tên-miền, không có dấu / ở cuối; "
                              "http chỉ dùng được với localhost")
+        return v
+
+    @field_validator("studio_secret_key")
+    @classmethod
+    def _secret_key(cls, v: str) -> str:
+        if v:
+            Box(v)  # khóa sai thì hỏng ngay lúc khởi động, không đợi tới lúc có người đăng nhập
         return v
 
     @field_validator("signing_public_keys", mode="before")

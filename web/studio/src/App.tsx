@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, UNAUTHORIZED_EVENT, api, type Me } from "./api";
+import { ApiError, UNAUTHORIZED_EVENT, api, type SignedIn } from "./api";
 import { Accounts } from "./pages/Accounts";
 import { BusinessDetail } from "./pages/BusinessDetail";
 import { BusinessList } from "./pages/BusinessList";
@@ -20,7 +20,7 @@ function parse(hash: string): Route {
 }
 
 export function App() {
-  const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined: chưa hỏi máy chủ
+  const [me, setMe] = useState<SignedIn | null | undefined>(undefined); // undefined: chưa hỏi máy chủ
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
@@ -50,7 +50,7 @@ export function App() {
     window.location.hash = hash;
     setRoute(parse(hash));
   };
-  const enter = (user: Me) => { setExpired(false); setMe(user); };
+  const enter = (user: SignedIn) => { setExpired(false); setMe(user); };
 
   async function logout() {
     setError(null);
@@ -73,7 +73,7 @@ export function App() {
       }} />
     );
   }
-  if (me === null) return <Login expired={expired} onDone={enter} />;
+  if (me === null || me?.next) return <Login me={me} expired={expired} onDone={enter} onRestart={() => setMe(null)} />;
   if (me === undefined) {
     return (
       <main className="narrow stack">

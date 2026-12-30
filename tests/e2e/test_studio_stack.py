@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from control import new_env
+from login.second_step import code_at
 
 from .harness import REPO, docker, free_port, wait_until
 
@@ -71,6 +72,9 @@ def stack(tmp_path_factory):
         s.admin = browser()
         token = link(ADMIN, "--admin").rpartition("/")[2]
         r = s.admin.post("/api/password", json={"token": token, "password": PASSWORD})
+        assert r.status_code == 200 and r.json()["next"] == "setup", r.text
+        setup = s.admin.post("/api/second-step/setup").json()
+        r = s.admin.post("/api/second-step", json={"code": code_at(setup["secret"], int(time.time()) // 30), "held": setup["held"]})
         assert r.status_code == 200, r.text
         yield s
     finally:
@@ -89,9 +93,10 @@ def test_login_through_the_front_door(stack):
     ba = stack.browser()
     wrong = ba.post("/api/login", json={"email": ADMIN, "password": "sai"})
     assert wrong.status_code == 401 and wrong.json()["detail"] == "Email hoặc mật khẩu không đúng"
-    assert ba.post("/api/login", json={"email": ADMIN, "password": PASSWORD}).status_code == 200
-    assert ba.get("/api/me").json()["is_admin"] is True
-    assert ba.get("/api/catalog").headers["cache-control"] == "no-store"
+    assert ba.post("/api/login", json={"email": ADMIN, "password": PASSWORD}).json()["next"] == "code"
+    assert ba.get("/api/catalog").status_code == 401  # bộ cài mới bật sẵn xác thực hai bước
+    assert stack.admin.get("/api/me").json()["is_admin"] is True
+    assert stack.admin.get("/api/catalog").headers["cache-control"] == "no-store"
 
 
 def test_pages_and_headers(stack):

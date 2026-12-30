@@ -119,6 +119,8 @@ class User(Base):
     active: Mapped[bool] = mapped_column(default=True)
     password_hash: Mapped[str | None] = mapped_column(Text)
     is_admin: Mapped[bool] = mapped_column(default=False)
+    totp_sealed: Mapped[str | None] = mapped_column(Text)  # mã hóa bằng STUDIO_SECRET_KEY; trống là chưa cài bước hai
+    totp_step: Mapped[int | None] = mapped_column(BigInteger)  # mã đã dùng gần nhất, không nhận lại
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -130,6 +132,7 @@ class LoginSession(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("identity.user.id"))
     created_at: Mapped[datetime]
     last_seen_at: Mapped[datetime]
+    complete: Mapped[bool] = mapped_column(default=True)  # false: đúng mật khẩu rồi, còn thiếu bước hai
 
 
 class PasswordLink(Base):

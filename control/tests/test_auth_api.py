@@ -8,6 +8,9 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
+from login import Box
+from login.second_step import code_at
+
 from control import accounts
 from control.api import create_app
 from control.db import make_engine
@@ -42,6 +45,22 @@ def https_client(settings, starter):
         yield c
 
 
+@pytest.fixture
+def two_step(settings, starter):
+    """Studio có STUDIO_SECRET_KEY, hai trình duyệt."""
+    settings.studio_secret_key = Box.new_key()
+    with TestClient(create_app(settings, starter), headers={"Origin": ORIGIN}) as c:
+        c.other = TestClient(c.app, headers={"Origin": ORIGIN})
+        yield c
+
+
+def install(client) -> str:
+    setup = client.post("/api/second-step/setup").json()
+    r = client.post("/api/second-step", json={"code": code_at(setup["secret"], int(time.time()) // 30), "held": setup["held"]})
+    assert r.status_code == 200 and r.json()["next"] is None, r.text
+    return setup["secret"]
+
+
 def login(client, password=PASSWORD, email="lan@example.vn", ip=None):
     return client.post("/api/login", json={"email": email, "password": password}, headers={"X-Real-IP": ip} if ip else {})
 
@@ -49,7 +68,7 @@ def login(client, password=PASSWORD, email="lan@example.vn", ip=None):
 def test_login_me_logout(raw_client, lan):
     assert raw_client.get("/api/me").status_code == 401
     r = login(raw_client, email=" LAN@example.vn")
-    assert r.status_code == 200 and r.json() == {"email": "lan@example.vn", "name": "Lan", "is_admin": False}
+    assert r.status_code == 200 and r.json() == {"email": "lan@example.vn", "name": "Lan", "is_admin": False, "next": None}
     assert raw_client.get("/api/me").json() == r.json()
     kept = dict(raw_client.cookies)
     assert raw_client.post("/api/logout").status_code == 204
@@ -215,3 +234,51 @@ def test_database_errors_do_not_show_values(database_url):
                   [{"e": "hoa@example.vn", "h": "scrypt$bi-mat"}] * 2)
     engine.dispose()
     assert "bi-mat" not in str(e.value)
+
+
+# ---- bước hai ----
+
+def test_password_alone_opens_nothing(two_step, lan):
+    assert login(two_step).json()["next"] == "setup"
+    half = {(m, p): two_step.request(m, p.replace("{", "").replace("}", "")).status_code for m, p in every_route(two_step.app)}
+    reached = {k for k, code in half.items() if code != 401}
+    assert reached <= {("POST", "/api/login"), ("POST", "/api/password"), ("GET", "/api/health"), ("GET", "/api/me"), ("POST", "/api/logout"),
+                       ("POST", "/api/second-step"), ("POST", "/api/second-step/setup")}
+
+
+def test_install_then_enter_with_a_code(two_step, lan, session):
+    login(two_step)
+    secret = install(two_step)
+    assert two_step.get("/api/businesses").status_code == 200
+    other, step = two_step.other, int(time.time()) // 30
+    assert login(other).json()["next"] == "code" and other.get("/api/businesses").status_code == 401
+    assert other.post("/api/second-step/setup").status_code == 409  # không cài đè được
+    assert other.post("/api/second-step", json={"code": code_at(secret, step)}).status_code == 422  # mã đã dùng
+    assert other.post("/api/second-step", json={"code": code_at(secret, step + 1)}).status_code == 200
+    assert other.get("/api/businesses").status_code == 200
+    session.refresh(lan)
+    assert secret not in lan.totp_sealed
+
+
+def test_codes_cannot_be_guessed(two_step, lan):
+    login(two_step)
+    install(two_step)
+    login(two_step.other)
+    codes = [two_step.other.post("/api/second-step", json={"code": "000000"}).status_code for _ in range(6)]
+    assert codes == [422] * 5 + [429]
+
+
+def test_new_link_replaces_a_lost_phone(two_step, lan, session):
+    login(two_step)
+    install(two_step)
+    token = accounts.issue_link(session, lan)
+    session.commit()
+    r = two_step.other.post("/api/password", json={"token": token, "password": PASSWORD + " mới"})
+    assert r.json()["next"] == "setup" and two_step.get("/api/me").status_code == 401
+
+
+def test_half_session_ends_soon(two_step, lan, session):
+    login(two_step)
+    session.execute(sa.text("UPDATE identity.session SET created_at = now() - interval '11 minutes'"))
+    session.commit()
+    assert two_step.get("/api/me").status_code == 401

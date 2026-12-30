@@ -49,8 +49,8 @@ class FakeOdoo:
     def answer(self, model: str, method: str, kw: dict):
         if method == "fields_get":
             return {f: {"type": t} for f, t in TYPES[model].items()}
-        if model == "res.users" and kw["fields"] == ["company_ids"]:
-            return [{"id": 5, "company_ids": [1, 3]}]
+        if model == "res.users" and "company_ids" in kw["fields"]:
+            return [{"id": 5, "company_ids": [1, 3], "lang": "en_US"}]
         self.asked.append((model, kw))
         return self.rows.get(model, [])[kw.get("offset", 0):][:kw["limit"]]
 
@@ -67,7 +67,7 @@ def test_an_order_reads_the_same_on_every_version(version):
         "ordered_at": "2026-12-30T01:30:00+07:00", "promised_at": None, "seller": "5"}]
     model, asked = fake.asked[0]
     assert asked["domain"] == [["date_order", ">=", "2026-12-29 17:00:00"], ["date_order", "<", "2026-12-31 17:00:00"], ["user_id", "in", [5]]]
-    assert asked["context"]["allowed_company_ids"] == [1, 3] and "x_khong_co" not in asked["fields"]
+    assert asked["context"]["allowed_company_ids"] == [1, 3] and asked["context"]["lang"] == "en_US" and "x_khong_co" not in asked["fields"]
 
 
 def test_nothing_matches_what_the_source_cannot_hold():

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { api, type Me } from "../api";
+import { api, type SignedIn } from "../api";
 
 /** Chỉ gọi máy chủ khi bấm nút: mở thử đường dẫn để xem trước thì không làm mất nó. */
-export function SetPassword({ token, onDone }: { token: string; onDone: (me: Me) => void }) {
+export function SetPassword({ token, onDone }: { token: string; onDone: (me: SignedIn) => void }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [error, setError] = useState<string | null>(null);

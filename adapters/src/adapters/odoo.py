@@ -111,10 +111,12 @@ class Odoo:
     def context(self) -> dict:
         """Mọi công ty tài khoản này được xem. Không gửi thì Odoo chỉ trả dòng của công ty mặc định."""
         if self._context is None:
-            me = self._call("res.users", "search_read", domain=[["login", "=", self.login.user]], fields=["company_ids"], limit=1)
+            me = self._call("res.users", "search_read", domain=[["login", "=", self.login.user]], fields=["company_ids", "lang"], limit=1)
             if not me:
                 raise SourceRefused("Không thấy tên đăng nhập này trong Odoo, hoặc khóa API là của người khác")
-            self._context = {"lang": "vi_VN", "allowed_company_ids": me[0]["company_ids"]}
+            self._context = {"allowed_company_ids": me[0]["company_ids"]}
+            if me[0].get("lang"):  # Odoo mới từ chối ngôn ngữ chưa cài, nên chỉ dùng ngôn ngữ của chính tài khoản
+                self._context["lang"] = me[0]["lang"]
         return self._context
 
     def fields(self, model: str) -> dict[str, dict]:
@@ -150,7 +152,7 @@ def _refusal(name: str, status: int = 0) -> Exception:
         return SourceRefused("Tài khoản Odoo này chưa được xem loại dữ liệu này")
     if status == 404 or kind in ("KeyError", "NotFound"):
         return SourceRefused("Odoo này chưa cài phân hệ có loại dữ liệu này")
-    return SourceRefused("Odoo từ chối câu hỏi này")
+    return SourceRefused(f"Odoo từ chối câu hỏi này ({kind})" if kind.isidentifier() else "Odoo từ chối câu hỏi này")
 
 
 class OdooAdapter:

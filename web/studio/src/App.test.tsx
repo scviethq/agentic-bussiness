@@ -116,3 +116,21 @@ test("đường dẫn hỏng thì nói phải làm gì", async () => {
   await user.click(screen.getByRole("button", { name: "Lưu và vào Studio" }));
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(detail));
 });
+
+test("Studio bật bước hai: quét mã, gõ sai rồi đúng thì vào", async () => {
+  const user = userEvent.setup();
+  const step = { method: "POST", path: "/api/second-step", status: 422, body: { detail: "Mã không đúng" } as unknown };
+  const { calls } = mockFetch([{ path: "/api/me", status: 401 }, { ...LOGIN, body: { ...LAN, next: "setup" } },
+    { method: "POST", path: "/api/second-step/setup", body: { secret: "ABCDEFGH", held: "giu-ho", qr: ["10", "01"] } }, step, { path: "/api/businesses", body: [] }]);
+  render(<App />);
+  await login(user);
+  expect(await screen.findByRole("img", { name: /Mã QR/ })).toBeInTheDocument();
+  expect(calls.some((c) => c.path === "/api/businesses")).toBe(false);
+  await user.type(screen.getByLabelText("Mã 6 số"), "123 456");
+  await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+  expect(await screen.findByText("Mã không đúng")).toBeInTheDocument();
+  Object.assign(step, { status: 200, body: { ...LAN, next: null } });
+  await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+  expect(await screen.findByRole("button", { name: "Đăng xuất" })).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === "/api/second-step").at(-1)!.body).toEqual({ code: "123456", held: "giu-ho" });
+});

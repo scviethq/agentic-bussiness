@@ -24,6 +24,8 @@ RIGHTS = {
     ("GET", "/api/health"): ("open", None),
     ("GET", "/api/me"): ("user", None),
     ("POST", "/api/logout"): ("user", None),
+    ("POST", "/api/second-step/setup"): ("user", None),  # chưa bật bước hai: 409
+    ("POST", "/api/second-step"): ("user", {"code": "000000"}),
     ("GET", "/api/catalog"): ("user", None),
     ("GET", "/api/servers"): ("user", None),
     ("GET", "/api/businesses"): ("user", None),
