@@ -6,7 +6,7 @@ Khi cài từ wheel, file nằm trong gói (`core/_schemas`). Khi phát triển 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -19,6 +19,7 @@ class Catalog:
     events: dict[str, dict]
     entities: dict[str, dict]
     adapters: dict[str, dict]
+    homes: dict[str, str] = field(default_factory=dict)  # loại dữ liệu → loại phân hệ định nghĩa nó
 
 
 def _folder(kind: str) -> Path:
@@ -37,12 +38,13 @@ def _read(folder: Path) -> list[dict]:
 
 @cache
 def load_catalog() -> Catalog:
-    tools, events, entities = {}, {}, {}
+    tools, events, entities, homes = {}, {}, {}, {}
     for m in _read(_folder("module") / "modules"):
         tools.update({f"{m['key']}.{k}": v for k, v in m.get("tools", {}).items()})
         events.update({f"{m['key']}.{k}": v for k, v in m.get("events", {}).items()})
         entities.update(m["entities"])
-    return Catalog(tools, events, entities, {a["key"]: a for a in _read(_folder("adapter") / "adapters")})
+        homes.update(dict.fromkeys(m["entities"], m["key"]))
+    return Catalog(tools, events, entities, {a["key"]: a for a in _read(_folder("adapter") / "adapters")}, homes)
 
 
 def file_feeds(doc: dict, catalog: Catalog) -> dict[tuple[str, str], dict]:

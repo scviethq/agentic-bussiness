@@ -93,6 +93,11 @@ def get_catalog(session: SessionDep) -> dict:
     return {"business_types": catalog.business_types(session), "module_types": catalog.module_types(session)}
 
 
+@router.get("/catalog/design")
+def get_design_catalog() -> dict:
+    return catalog.for_design()
+
+
 @router.get("/servers")
 def list_servers(session: SessionDep, request: Request) -> list[dict]:
     default = request.app.state.settings.default_server
