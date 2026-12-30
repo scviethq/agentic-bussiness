@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     bundle_version: str = "dev"
     deploy_id: str = ""  # mỗi lần triển khai một mã
     temporal_address: str = "localhost:7233"
+    secrets_dir: str = "/secrets"  # volume riêng giữ khóa mã hóa, không vào bản sao lưu
     release_public_keys: Annotated[list[str], NoDecode] = []
 
     @field_validator("release_public_keys", mode="before")

@@ -153,3 +153,27 @@ def test_schedule_comes_from_the_instance(client, running, starter, set_instance
     assert client.get(ONE + "/schedule").json() == {"available": True, "reason": None, "state": {"duties": [], "past": []}}
     set_instance(bundle_version="0.4.0")
     assert "Nâng cấp" in client.get(ONE + "/schedule").json()["reason"]
+
+
+INVITE = {"email": " Thu@example.vn ", "name": " Chị Thu "}
+
+
+def test_invite_the_business_admin(client, running, starter, set_instance, engine):
+    import hashlib
+
+    assert "Nâng cấp" in client.post(ONE + "/admin-link", json=INVITE).json()["detail"]
+    set_instance(url="https://duc-anh.example.vn", bundle_version="0.6.0")
+    starter.answers["admin.invite"] = {"hours": 72}
+    got = client.post(ONE + "/admin-link", json=INVITE).json()
+    page, token = got["link"].rsplit("/", 1)
+    assert page == "https://duc-anh.example.vn/#/dat-mat-khau" and got["hours"] == 72
+    assert starter.asked == [("admin.invite", {"by": "admin@example.vn", "email": "thu@example.vn", "name": "Chị Thu", "token_hash": hashlib.sha256(token.encode()).hexdigest()})]
+    with engine.connect() as c:
+        assert token not in c.execute(sa.text("SELECT data::text FROM audit.entry WHERE action = 'instance.admin_invited'")).scalar_one()
+
+
+def test_invite_needs_the_right(client, running, colleague, starter, set_instance):
+    set_instance(bundle_version="0.6.0")
+    assert colleague("lan@example.vn", can_operate=False).post(ONE + "/admin-link", json=INVITE).status_code == 403
+    assert client.post(ONE + "/admin-link", json=INVITE | {"name": "a\nb"}).status_code == 422
+    assert starter.asked == []

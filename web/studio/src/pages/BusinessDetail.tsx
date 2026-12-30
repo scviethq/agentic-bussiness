@@ -6,6 +6,7 @@ import { InstanceActions } from "./InstanceActions";
 import { Members } from "./Members";
 import { Numbers } from "./Numbers";
 import { StatusBadge } from "./StatusBadge";
+import { InviteAdmin } from "./InviteAdmin";
 import { Timetable } from "./Timetable";
 import { Trial } from "./Trial";
 
@@ -72,6 +73,7 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
               <Numbers business={b} me={me} />
               <Files business={b} />
               <Timetable business={b} />
+              <InviteAdmin business={b} />
             </>
           )}
           <Trial business={b} />

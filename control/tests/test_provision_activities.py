@@ -12,6 +12,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from control.drivers.base import BackupInfo, DriverError, RestoreRefused
+from control.models import Instance
 from control.provisioning.activities import ProvisionActivities
 from control.servers import make_driver
 
@@ -476,6 +477,17 @@ def test_refusal_reads_as_vietnamese(acts, published, remote):
     with pytest.raises(ApplicationError) as e:
         acts.push_release(published)
     assert e.value.message == "Bản chạy từ chối: Bản thiết kế có 5 lỗi (K16 lỗi 0; K16 lỗi 1; K16 lỗi 2; …)"
+
+
+def test_refusal_by_older_software_says_what_to_do(acts, published, remote, session_factory):
+    acts.reserve_endpoint(published)
+    with session_factory() as s:
+        s.get(Instance, published).bundle_version = "0.0.1"
+        s.commit()
+    acts.settings.bundle_version = "0.6.0"
+    remote.release_status = 422
+    with pytest.raises(ApplicationError, match="phiên bản 0.0.1, hãy bấm Nâng cấp"):
+        acts.push_release(published)
 
 
 def test_ask_sends_a_signed_command(acts, published, remote, settings):

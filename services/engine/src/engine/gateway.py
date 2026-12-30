@@ -41,6 +41,18 @@ class Caller:
 
 
 @dataclass(frozen=True)
+class Scope:
+    """Người xem được thấy dòng của ai. `owners` là None khi thấy cả doanh nghiệp."""
+
+    owners: frozenset[str] | None
+    codes: Mapping[str, frozenset[str]] = field(default_factory=dict)  # hệ thống → mã ở đó của các người trên
+    unknown: Mapping[str, int] = field(default_factory=dict)  # hệ thống → số người đang làm mà chưa biết mã ở đó
+
+    def at(self, system_id: str) -> list[str] | None:
+        return None if self.owners is None else sorted(self.codes.get(system_id, ()))
+
+
+@dataclass(frozen=True)
 class Call:
     tool: str
     module_instance_id: str
@@ -87,6 +99,36 @@ class Gateway:
         with self.engine.begin() as c:
             self._trace(c, call, "tool", tool=call.tool, args=args, result=result.data, by=call.caller.user_id, release=release.seq)
         return result
+
+    def look(self, call: Call, scope: Scope) -> tuple[dict | list[dict], list[tuple[str, str]], list[str]]:
+        """Đọc cho một màn hình, chỉ các dòng trong phạm vi người xem: (kết quả, các (hệ thống, loại dữ liệu) đã đọc,
+        vì sao có phần không đọc được)."""
+        program = current(self.engine).program
+        self._permit(program, call)
+        tool, seen, refused = TOOLS.get(call.tool), [], []
+        if tool is None or isinstance(tool, WriteTool):
+            raise ToolRefused("Phần số liệu này sẽ có ở bản sau")
+
+        def read(entity: str, **where) -> list[dict]:
+            try:
+                return scoped(entity, where)
+            except ToolRefused as e:  # tool có thể vẫn trả lời được phần còn lại
+                refused.append(str(e))
+                raise
+
+        def scoped(entity: str, where: dict) -> list[dict]:
+            system, source = self._holder(program, call.module_instance_id, entity)
+            owner = program.catalog.entities[entity].get("owner")
+            if owner and (codes := scope.at(system)) is not None:
+                if not codes:
+                    raise ToolRefused(f"Chưa biết mã nhân viên của bạn ở phần mềm “{program.doc['systems'][system]['name']}”. "
+                                      "Hãy nhờ quản trị của doanh nghiệp nối giúp ở trang Người dùng")
+                where[owner] = codes
+            if (system, entity) not in seen:
+                seen.append((system, entity))
+            return source.read(entity, **where)
+
+        return tool(read, {k: v for k, v in call.args.items() if v is not None}), seen, refused
 
     def allow_again(self, run_id: str, step: str, visit: int, undoing: bool = False) -> None:
         """Người bấm thử lại: bỏ kết quả của các lệnh chưa ghi gì để chúng được làm lại. Lệnh đã ghi giữ nguyên kết quả.
@@ -162,6 +204,9 @@ class Gateway:
     # ---- nơi giữ dữ liệu
 
     def _source(self, program: Program, module_instance_id: str, entity: str) -> Adapter:
+        return self._holder(program, module_instance_id, entity)[1]
+
+    def _holder(self, program: Program, module_instance_id: str, entity: str) -> tuple[str, Adapter]:
         """Phần mềm giữ loại dữ liệu này: theo bản khai của phân hệ, không có thì theo nơi giữ bản gốc."""
         modules = program.doc["module_instances"]
         own = modules[module_instance_id]
@@ -172,7 +217,7 @@ class Gateway:
         system = holder["data"][entity].get("system_id", holder["system_id"])
         if system not in self.adapters:
             raise ToolRefused(f"Chưa có kết nối tới {program.doc['systems'][system]['name']}")
-        return self.adapters[system]
+        return system, self.adapters[system]
 
     def _reader(self, program: Program, module_instance_id: str):
         return lambda entity, **where: self._source(program, module_instance_id, entity).read(entity, **where)

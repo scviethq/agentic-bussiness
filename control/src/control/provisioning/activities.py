@@ -281,7 +281,9 @@ class ProvisionActivities:
                 if not (dep.result or "").startswith("accepted"):
                     dep.result = f"rejected {r.status_code}: {r.text[:400]}"
                 s.commit()
-                raise ApplicationError(f"Bản chạy từ chối: {_said(r)}", non_retryable=True)
+                old = is_newer(self.settings.bundle_version, inst.bundle_version)  # Studio có thể dùng thứ mà bản chạy cũ chưa biết
+                hint = f". Bản chạy đang ở phiên bản {inst.bundle_version}, hãy bấm Nâng cấp rồi phát hành lại" if old else ""
+                raise ApplicationError(f"Bản chạy từ chối: {_said(r)}{hint}", non_retryable=True)
             r.raise_for_status()
             version = r.json()["version"]
             dep.result = f"accepted v{version}"

@@ -20,6 +20,7 @@
     },
     "visit": {
       "label": "Lịch thăm",
+      "owner": "owner",
       "fields": {
         "id": { "type": "string", "label": "Mã lịch thăm" },
         "customer_id": { "type": "string", "label": "Mã khách", "required": true },

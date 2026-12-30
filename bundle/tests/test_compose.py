@@ -1,4 +1,5 @@
 """Dựng cả gói bằng Docker Compose thật. Chạy riêng: uv run pytest bundle/tests -m docker -q"""
+import random
 import socket
 import subprocess
 import time
@@ -15,9 +16,12 @@ BUNDLE = Path(__file__).resolve().parents[1]
 
 
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """Ngoài khoảng hệ điều hành tự cấp, để tiến trình khác không vô tình lấy mất trước khi Docker kịp dùng."""
+    while True:
+        port = random.randint(30000, 39999)
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)):
+                return port
 
 
 @dataclass
@@ -143,7 +147,7 @@ def test_only_named_volumes(stack):
         mounted |= set(subprocess.run(
             ["docker", "inspect", "-f", '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', cid],
             capture_output=True, text=True, check=True).stdout.split())
-    assert mounted == {f"{stack.project}_{v}" for v in ("pgdata", "backups", "results")}
+    assert mounted == {f"{stack.project}_{v}" for v in ("pgdata", "backups", "results", "secrets")}
 
 
 def health(stack) -> dict:

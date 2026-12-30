@@ -150,7 +150,7 @@ def test_missing_or_unknown_arguments(gw, order_call, change, said):
 
 def test_declared_tool_without_code_says_so(gw, world):
     with pytest.raises(ToolRefused, match="chưa làm"):
-        gw.call(Call("sales.list_orders", "mi_ban1", {}, "x", Caller(None, "ou_trade_sales", world.new_run(), "s", 1)))
+        gw.call(Call("sales.revenue_summary", "mi_ban1", {}, "x", Caller(None, "ou_trade_sales", world.new_run(), "s", 1)))
 
 
 def test_allow_again_keeps_what_was_written(gw, world):

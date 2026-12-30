@@ -43,6 +43,7 @@ services:
       DEPLOY_ID: ${DEPLOY_ID:-}
       RELEASE_PUBLIC_KEYS: ${RELEASE_PUBLIC_KEYS:-}
       TEMPORAL_ADDRESS: temporal:7233
+    volumes: [secrets:/secrets]
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
@@ -162,3 +163,4 @@ volumes:
   pgdata:
   backups:
   results:
+  secrets:                             # khóa mã hóa của bản chạy, cố ý không nằm trong bản sao lưu

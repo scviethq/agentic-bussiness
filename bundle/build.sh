@@ -34,7 +34,7 @@ fi
 
 # $platform để trống thì phải biến mất hẳn, nên không đặt trong nháy kép.
 docker build $platform --build-arg BUNDLE_VERSION="$version" -t "$prefix/instance-api:$version" -f bundle/api/Dockerfile .
-docker build $platform -t "$prefix/instance-web:$version" bundle/web
+docker build $platform -t "$prefix/instance-web:$version" -f bundle/web/Dockerfile .
 docker build $platform -t "$prefix/instance-backup:$version" bundle/backup
 
 if [ -n "$push" ]; then

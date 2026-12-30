@@ -12,12 +12,14 @@ dependencies = [
     "pydantic-settings>=2.3",
     "agentic-engine",
     "blueprint",
+    "agentic-login",
     "release-signing",
 ]
 
 [tool.uv.sources]
 agentic-engine = { workspace = true }
 blueprint = { workspace = true }
+agentic-login = { workspace = true }
 release-signing = { workspace = true }
 
 [build-system]

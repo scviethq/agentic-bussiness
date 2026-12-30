@@ -88,6 +88,10 @@
           "type": "boolean",
           "description": "true: danh mục dùng chung cả doanh nghiệp, chỉ một nơi giữ bản gốc. Không ghi thì mỗi đơn vị có một nơi giữ (K23)."
         },
+        "owner": {
+          "$ref": "#/$defs/field",
+          "description": "Trường ghi mã nhân viên đứng tên dòng này ở phần mềm nguồn. Màn hình dùng nó để chỉ hiện dòng của những người trong phạm vi của người xem. Không khai thì ai mở được màn hình cũng thấy hết các dòng."
+        },
         "fields": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/field" },

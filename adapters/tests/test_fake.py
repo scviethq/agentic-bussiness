@@ -78,3 +78,13 @@ def test_faults_happen_as_many_times_as_asked(fake):
     with pytest.raises(SourceDown):
         fake.read("order")
     fake.read("order")
+
+
+def test_lists_and_day_ranges():
+    from adapters.base import narrow
+
+    rows = [{"n": 1, "at": "2026-12-31T23:30:00+07:00"}, {"n": 2, "at": "2026-12-31T18:00:00+00:00"}, {"n": 3, "at": "2027-01-01"}, {"n": 4, "at": None}, {"n": 5, "at": "hỏng"}]
+    pick = lambda **where: [r["n"] for r in narrow(rows, where)]
+    assert pick(at=("2026-12-31", "2026-12-31")) == [1]  # 18 giờ UTC đã là 1 giờ sáng hôm sau ở Việt Nam
+    assert pick(at=("2027-01-01", None)) == [2, 3]
+    assert (pick(n=[1, 4]), pick(n=[]), pick(n=None)) == ([1, 4], [], [1, 2, 3, 4, 5])
