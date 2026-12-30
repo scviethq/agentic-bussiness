@@ -20,7 +20,7 @@ from core.rules import ancestors
 from core.worktime import LOCAL
 from modules import ToolRefused
 
-from . import config, trace
+from . import actions, config, trace
 from .gateway import Call, Caller, Gateway, Scope
 from .releases import current
 
@@ -66,7 +66,7 @@ def _held(c: sa.Connection, program: Program, user_id: str) -> list[tuple[str, s
     return [(r, o) for r, o in rows if program.roles.get(r, {}).get("enabled", False) and o in program.doc["org_units"]]
 
 
-def menu(engine: sa.Engine, viewer: Viewer) -> dict:
+def menu(engine: sa.Engine, viewer: Viewer, adapters: Mapping[str, Adapter] | None = None) -> dict:
     """Menu, trang chủ và cách vẽ từng màn hình, gộp từ mọi vai trò của người này."""
     program = current(engine).program
     doc, items, home, roles = program.doc, {}, {}, []
@@ -81,17 +81,18 @@ def menu(engine: sa.Engine, viewer: Viewer) -> dict:
         for card in role.get("home", {}).values():
             if card["block"] in doc.get("views", {}).get(card["view_id"], {}).get("blocks", {}):
                 home.setdefault((card["view_id"], card["block"]), card)
-    views = {v: _shown(doc["views"][v]) for v in {*items, *(v for v, _ in home)}}
+    views = {v: _shown(doc["views"][v], actions.shown(program, adapters or {}, held, v, set(items))) for v in {*items, *(v for v, _ in home)}}
     asked = any(f["type"] == "org_unit" for v in views.values() for f in v["filters"])
     return {"org_units": {u: x["name"] for u, x in doc["org_units"].items()} if asked else {}, "roles": roles, "menu": sorted(items.values(), key=lambda i: i["order"]), "views": views,
             "home": [{"view_id": v, "block": b, "size": x.get("size", "half")} for (v, b), x in sorted(home.items(), key=lambda i: i[1]["order"])]}
 
 
-def _shown(view: dict) -> dict:
-    """Phần trang cần để vẽ. Không gửi tên tool hay nút chưa dùng được."""
-    blocks = [{"key": k, "kind": b["kind"], "title": b.get("title"), "size": b.get("size", "full"), "show": b["show"], "ready": b["kind"] in READY}
+def _shown(view: dict, methods: list[dict]) -> dict:
+    """Phần trang cần để vẽ. Không gửi tên tool, tên luồng hay nút chưa dùng được."""
+    starts = {m["key"] for m in methods if m["kind"] == "start"}
+    blocks = [{"key": k, "kind": b["kind"], "title": b.get("title"), "size": b.get("size", "full"), "show": b["show"], "ready": b["kind"] in READY or b["kind"] == "form" and b["show"].get("submit") in starts}
               for k, b in sorted(view["blocks"].items(), key=lambda i: i[1]["order"])]
-    return {"label": view["label"], "blocks": blocks,
+    return {"label": view["label"], "blocks": blocks, "methods": methods,
             "filters": [{"key": k, "label": f["label"], "type": f["type"], "options": f.get("options"), "value": _start(f)} for k, f in view.get("filters", {}).items()]}
 
 

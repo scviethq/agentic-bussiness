@@ -117,7 +117,7 @@ class _Say:
         return f"{self.who(d['by'])} đã làm xong việc được giao"
 
     def decision(self, d: dict) -> str:
-        own = " (tự duyệt hồ sơ của mình)" if d.get("own") else ""
+        own = " (tự duyệt hồ sơ của mình)" if d.get("own") else f" (thay {self.who(d['instead_of'])}, theo ủy quyền)" if d.get("instead_of") else ""
         return f"{self.who(d['by'])} {DECIDED[d['decision']]}{own}" + (f": {d['reason']}" if d.get("reason") else "")
 
     def resolved(self, d: dict) -> str:

@@ -78,6 +78,8 @@ def eligible(conn: sa.Connection, program: Program, level: list[dict], org_unit_
     """Ai duyệt được một cấp. Chỉ người cùng loại với người đang xin (`asking`). Họ luôn bị loại, trừ khi là chủ và bản thiết kế cho chủ tự duyệt."""
     world = world_of(conn, min(asking))
     found = {u for a in level for u in holders(conn, program, a["role_id"], a["at"], org_unit_id, world)}
+    # Người đang xin mà ủy quyền cho ai thì người đó cũng không duyệt thay được.
+    found |= {u for a in level for u in stand_ins(conn, a["role_id"], place(conn, program, a["at"], org_unit_id), world, asking)}
     self_ok = program.doc["business"].get("approval_policy", {}).get("owner_self_approve", False)
     return sorted(u for u in found if u not in asking or self_ok and is_owner(conn, program, u, org_unit_id))
 
@@ -153,3 +155,21 @@ def _may(conn: sa.Connection, program: Program, user_id: str, tool: str, module_
         return any(a["module_access"].get(module_instance_id) in levels for a in access)
 
     return any(unit in units and in_reach(unit) and allows(role) for role, unit in _roles(conn, user_id))
+
+
+# ---- ủy quyền duyệt
+
+TODAY = "(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date"
+LENT = f"d.ended_at IS NULL AND {TODAY} BETWEEN d.first_day AND d.last_day"
+#: Người ủy quyền phải còn giữ vai trò đó: mất vai trò là ủy quyền hết theo.
+STILL = ("JOIN registry.user_role r ON r.user_id = d.from_user AND r.role_id = d.role_id AND r.org_unit_id = d.org_unit_id "
+         "JOIN registry.app_user f ON f.id = d.from_user AND f.active JOIN registry.app_user u ON u.id = d.to_user AND u.active")
+
+
+def stand_ins(conn: sa.Connection, role_id: str, org_unit_id: str | None, world: str, asking: set[str]) -> list[str]:
+    return list(conn.execute(sa.text(f"SELECT DISTINCT d.to_user FROM registry.delegation d {STILL} WHERE {LENT} AND d.role_id = :r AND d.org_unit_id = :o "
+                                     f"AND {WORLD} = :w AND d.from_user <> ALL(:x)"), {"r": role_id, "o": org_unit_id, "w": world, "x": list(asking)}).scalars())
+
+
+def lent_to(conn: sa.Connection, user_id: str) -> list[sa.RowMapping]:
+    return list(conn.execute(sa.text(f"SELECT d.role_id, d.org_unit_id, d.from_user FROM registry.delegation d {STILL} WHERE {LENT} AND d.to_user = :u"), {"u": user_id}).mappings())
