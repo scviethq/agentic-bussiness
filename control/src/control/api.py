@@ -11,12 +11,12 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from login import Attempts, Box
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import accounts, assist, assist_api, audit, auth_api, catalog, config_api, design_api, lifecycle_api
+from control import accounts, assist, assist_api, audit, auth_api, catalog, config_api, design_api, lifecycle_api, template_api, templates
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -47,8 +47,10 @@ class BusinessIn(BaseModel):
     name: str
     slug: str
     admin_email: str | None = None
-    business_types: list[str] = Field(min_length=1)
-    modules: list[str] = Field(min_length=1)
+    #: Mẫu ngành. Có mẫu thì loại hình và phân hệ lấy theo mẫu, sửa sau ở trang thiết kế.
+    template: str | None = Field(None, max_length=60)
+    business_types: list[str] = []
+    modules: list[str] = []
     server: str | None = None
 
     @field_validator("name")
@@ -85,6 +87,14 @@ class BusinessIn(BaseModel):
             raise ValueError("Có mục bị chọn hai lần")
         return v
 
+    @model_validator(mode="after")
+    def _start(self):
+        if self.template is None and not (self.business_types and self.modules):
+            raise ValueError("Hãy chọn mẫu ngành, hoặc chọn ít nhất một loại hình kinh doanh và một phân hệ")
+        if self.template is not None and (self.business_types or self.modules):
+            raise ValueError("Đã chọn mẫu ngành thì không chọn riêng loại hình và phân hệ")
+        return self
+
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
 
@@ -120,7 +130,10 @@ def create_business(body: BusinessIn, session: SessionDep, user: CurrentUser, re
     if session.get(Server, server_key) is None:
         raise HTTPException(422, f"Không có server {server_key}")
 
-    doc = catalog.initial_draft(body.name, body.business_types, body.modules, prefixes)
+    template = templates.find(body.template)
+    if body.template is not None and template is None:
+        raise HTTPException(422, "Không có mẫu ngành này")
+    doc = template.fill(body.name) if template else catalog.initial_draft(body.name, body.business_types, body.modules, prefixes)
     if problems := blueprint.validate(doc):
         raise HTTPException(422, {"message": "Bản nháp không hợp lệ", "problems": [p.to_dict() for p in problems]})
 
@@ -133,14 +146,15 @@ def create_business(body: BusinessIn, session: SessionDep, user: CurrentUser, re
         if getattr(getattr(e.orig, "diag", None), "constraint_name", None) == "business_slug_key":
             raise HTTPException(409, "Tên miền con này đã được dùng") from e
         raise
-    session.add(Draft(business_id=business.id, doc=doc, schema_version=doc["schema_version"], revision=1, removed=[]))
+    session.add(Draft(business_id=business.id, doc=doc, schema_version=doc["schema_version"], revision=1, removed=[],
+                      **template_api.link(template)))
     session.add(Instance(business_id=business.id, environment="live", status="draft", server_key=server_key,
                          bundle_version=settings.bundle_version))
     session.add(BusinessMember(user_id=user.id, business_id=business.id, can_edit=True, can_publish=True,
                                can_operate=True))
     audit.record(session, user.email, "business.created", business.id,
                  {"slug": body.slug, "name": body.name, "business_types": body.business_types,
-                  "modules": body.modules, "server": server_key})
+                  "modules": body.modules, "server": server_key, **template_api.link(template)})
     session.commit()
     return business_out(session, business, request.app.state.settings, user)
 
@@ -276,6 +290,8 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
     app.include_router(design_api.router)
     app.include_router(config_api.router)
     app.include_router(assist_api.router)
+    app.include_router(template_api.listing)
+    app.include_router(template_api.router)
     return app
 
 

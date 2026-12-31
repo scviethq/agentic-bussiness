@@ -248,7 +248,9 @@ Các phần tử lưu theo khóa định danh, không theo thứ tự mảng. Nh
 - **Khác nhau giữa các chi nhánh không phải là một tầng.** Khai ngay trong doanh nghiệp bằng `org_unit_ids` của quy tắc và `per_org_unit` của tham số. Quy tắc nào thắng xem ở mục 6.
 - Studio luôn hiện mỗi giá trị đến từ tầng nào và đang khác mẫu ngành ở đâu.
 
-**Cách ghi trong CSDL quản lý:** bản nháp chỉ giữ *phần khác* so với mẫu, kèm khóa mẫu, phiên bản mẫu và danh sách phần đã bỏ. Biên dịch gộp lại thành bản đầy đủ rồi mới kiểm schema. Bản nháp không dùng mẫu thì phần khác chính là cả tài liệu, nên lát 0 không phải làm gì thêm ngoài mấy cột. Mẫu ra phiên bản mới thì gộp ba bên: chỗ khách chưa đụng thì cập nhật, chỗ khách đã sửa thì hỏi BA.
+**Cách ghi trong CSDL quản lý (sửa ngày 31/12/2026, lát 5):** bản nháp luôn là bản đầy đủ, kèm khóa mẫu và phiên bản mẫu. Phần khác mẫu được tính ra khi cần, nên cột "các phần đã bỏ" không dùng: phần tử có trong mẫu mà không có trong nháp là đã bỏ. Trước đó dự kiến chỉ lưu phần khác, nhưng mọi trang sửa, trợ lý và phát hành đều làm việc trên bản đầy đủ. Mẫu ra phiên bản mới thì gộp ba bên: chỗ khách chưa đụng thì cập nhật, chỗ khách đã sửa mà mẫu cũng đổi thì hỏi BA.
+
+**Mẫu là file có phiên bản** ở `templates/<khóa>/<số>.json`, đã ra thì không sửa. Mẫu không chứa kết nối, tên bảng của phần mềm nguồn, mã số thuế và khai báo dữ liệu cá nhân, vì những thứ đó mỗi khách một khác.
 
 **Hai BA cùng sửa:** so xung đột theo từng phần tử (một vai trò, một quy tắc), không theo cả tài liệu.
 
@@ -682,7 +684,7 @@ Có hai loại CSDL. **CSDL quản lý** nằm ở trung tâm quản lý:
 
 Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.html](so-do-du-lieu-studio.html):
 
-- Mỗi business có một dòng `design.draft`, giữ toàn bộ bản nháp dưới dạng một tài liệu JSON và số lần sửa. Khi có mẫu ngành, dòng này ghi thêm khóa mẫu, phiên bản mẫu và các phần đã bỏ (mục 5.2).
+- Mỗi business có một dòng `design.draft`, giữ toàn bộ bản nháp dưới dạng một tài liệu JSON và số lần sửa. Khi có mẫu ngành, dòng này ghi thêm khóa mẫu và phiên bản mẫu (mục 5.2).
 - Địa chỉ và tài khoản kết nối không lưu ở trung tâm quản lý. Quản trị kỹ thuật nhập tại bản chạy.
 - Tên miền con và email quản trị nằm ở `registry.business`, không nằm trong bản thiết kế.
 - Bản chạy giữ một danh sách khóa công khai, chọn theo `key_id`, nên đổi khóa ký mà không gián đoạn.

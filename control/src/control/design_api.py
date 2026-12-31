@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from control import audit, rehearsal, screens
+from control import audit, rehearsal, screens, templates
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -89,8 +89,17 @@ class ReleaseOut(BaseModel):
     reason: str | None  # lần gần nhất dùng lại bản này là vì sao
 
 
+class FollowedOut(BaseModel):
+    """Mẫu ngành mà bản nháp đang theo."""
+    key: str
+    name: str
+    version: int
+    latest: int
+
+
 class DesignOut(BaseModel):
     revision: int
+    template: FollowedOut | None
     findings: list[FindingOut]
     changes: list[ChangeOut]  # trống khi chưa có bản nào chạy
     releases: list[ReleaseOut]  # mới nhất trước
@@ -106,6 +115,19 @@ class FileIn(RevisionIn):
     doc: dict
 
 
+def followed(draft: Draft) -> FollowedOut | None:
+    template = templates.find(draft.template_key, draft.template_version)
+    return template and FollowedOut(key=template.key, name=template.name, version=template.version, latest=templates.find(template.key).version)
+
+
+def keep_locks(draft: Draft, doc: dict) -> None:
+    """Phần mẫu đã khóa thì nháp phải giữ nguyên như mẫu, dù sửa bằng đường nào."""
+    template = templates.find(draft.template_key, draft.template_version)
+    if template and (names := templates.broken_locks(template, doc)):
+        raise _refuse(f"Mẫu ngành {template.name} khóa {', '.join(f'“{n}”' for n in names)}, không sửa hay bỏ được. "
+                      "Cần khác đi thì bấm Thôi theo mẫu ở trang So với mẫu")
+
+
 def design_out(session: Session, business: Business) -> DesignOut:
     draft = session.get(Draft, business.id)
     inst = live_instance(session, business)
@@ -116,6 +138,7 @@ def design_out(session: Session, business: Business) -> DesignOut:
                                .where(Release.business_id == business.id, Deployment.reason.is_not(None)).order_by(Deployment.seq)).all())
     return DesignOut(
         revision=draft.revision,
+        template=followed(draft),
         findings=[FindingOut(**asdict(f)) for f in findings(draft.doc)],
         changes=[ChangeOut(**asdict(c)) for c in changes(running.doc, draft.doc)] if running else [],
         releases=[ReleaseOut(version=v, created_at=at, created_by=by, running=running is not None and v == running.version,
@@ -157,6 +180,7 @@ def _replace(session: Session, business: Business, user: User, revision: int, do
     draft = session.get(Draft, business.id, with_for_update=True, populate_existing=True)
     if draft.revision != revision:
         raise HTTPException(409, "Đã có người sửa bản thiết kế này. Hãy tải bản mới nhất xuống rồi sửa lại")
+    keep_locks(draft, doc)
     draft.doc, draft.schema_version, draft.revision = doc, doc["schema_version"], revision + 1
     audit.record(session, user.email, "design.replaced", business.id,
                  {"revision": draft.revision, "from": source, "content_hash": blueprint.content_hash(doc)})
@@ -389,6 +413,7 @@ def save_edits(session: Session, business: Business, user: User, edits: list[Edi
     if problems := blueprint.validate(doc):
         raise _refuse("Chưa lưu được, có chỗ điền chưa đúng", problems)
     if doc != draft.doc:
+        keep_locks(draft, doc)
         draft.doc, draft.revision = doc, draft.revision + 1
         audit.record(session, user.email, "design.edited", business.id,
                      {"revision": draft.revision, "items": [f"{e.section}/{e.key}" if e.key else e.section for e in edits],

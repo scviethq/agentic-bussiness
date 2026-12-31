@@ -81,7 +81,7 @@ export function business(instance: Partial<InstanceOut> & { status: string }): B
 }
 
 export function design(over: Partial<DesignOut> = {}): DesignOut {
-  return { revision: 3, findings: [], changes: [], releases: [], sources: "fake", unanswered: null, ...over };
+  return { revision: 3, template: null, findings: [], changes: [], releases: [], sources: "fake", unanswered: null, ...over };
 }
 
 export const OFFER: TrialOffer = {

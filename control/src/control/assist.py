@@ -23,7 +23,7 @@ from core.simulate import rehearse
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from control import catalog, rehearsal
+from control import catalog, rehearsal, templates
 from control.design_api import EditIn, edited, findings, scenarios
 
 HIDDEN = "[đã che]"  # chỗ trông như dữ liệu cá nhân trong bản nháp
@@ -166,6 +166,7 @@ def examine(old: dict, new: dict) -> dict:
 class Desk:
     """Bàn làm việc của trợ lý cho một câu hỏi: bản nháp lúc hỏi, và đề xuất gần nhất."""
     doc: dict
+    template: templates.Template | None = None  # mẫu ngành đang theo; phần nó khóa thì không đề xuất đổi
     proposal: dict | None = None
     #: tên → (khuôn đầu vào, việc, lời hiện trên trang khi đang làm)
     tools: dict[str, tuple[type[BaseModel], Callable[[Any], Any], str]] = field(init=False)
@@ -233,6 +234,8 @@ class Desk:
 
     def propose(self, a: Propose) -> dict:
         new, edits = apply(self.doc, a.edits)
+        if self.template and (names := templates.broken_locks(self.template, new)):
+            raise Refused(f"Mẫu ngành khóa {', '.join(names)}, không đổi được. Hãy nói với BA là phần này bị khóa")
         seen = examine(self.doc, new)
         if not any(e["before"] != e["value"] for e in edits):
             raise Refused("Không có gì khác với bản nháp đang có")
@@ -252,9 +255,9 @@ Ask = Callable[[str, list[dict], list[dict]], dict]
 
 
 def answer(ask: Ask, doc: dict, history: list[tuple[str, str]], question: str, max_steps: int, max_cost: float,
-           progress: Callable[[list[str], float, str | None], None]) -> Answer:
+           progress: Callable[[list[str], float, str | None], None], template: templates.Template | None = None) -> Answer:
     """Vòng hỏi model, chạy công cụ, hỏi tiếp, tới khi nó trả lời xong hoặc chạm trần."""
-    desk, spent, steps = Desk(doc), 0.0, []
+    desk, spent, steps = Desk(doc, template), 0.0, []
     messages: list[dict] = []
     for asked, said in history:
         messages += [{"role": "user", "content": asked}, {"role": "assistant", "content": said}]

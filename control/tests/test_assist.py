@@ -9,7 +9,7 @@ from ai_gateway import claude
 from ai_gateway import main as gateway
 from fastapi.testclient import TestClient
 
-from control import assist
+from control import assist, templates
 from control.models import Assist, AuditEntry, BusinessMember
 
 AT = "/api/businesses/duc-anh"
@@ -67,6 +67,13 @@ def test_proposal_lists_every_change_and_leaves_the_draft_alone(doc):
     assert p["changes"] == [{"section": "params", "name": "Mức chiết khấu tự duyệt", "kind": "changed", "details": ({"where": "Mặc định", "before": "5", "after": "4"},), "more": 0}]
     assert (p["clause"], p["findings"], p["edits"][0]["before"]) == ("4.2", [], doc["params"]["self_approve_max"])
     assert [t["name"] for t in p["tests"]] == ["Chiết khấu đúng 5%: vẫn tự duyệt"]  # hạ mức thì kịch bản này phải sửa theo
+
+
+def test_part_locked_by_the_template_cannot_be_proposed(doc):
+    held = templates.Template("x", 1, "Mẫu", "", "", (), (), frozenset({("params", "self_approve_max")}), copy.deepcopy(doc))
+    script = Script(uses("gui_de_xuat", edits=[number(doc, "self_approve_max", 4)], reason="x"), says("Phần này bị khóa"))
+    got = assist.answer(script, doc, [], "sửa giúp", 5, 1e9, lambda *_: None, held)
+    assert got.proposal is None and script.result["is_error"] and "khóa Mức chiết khấu tự duyệt" in script.result["content"]
 
 
 def test_wrong_shape_goes_back_to_the_model_not_to_the_ba(doc):

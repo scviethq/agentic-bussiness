@@ -191,6 +191,12 @@ def test_image_holds_nothing_extra(stack):
     assert not [f for f in files if "test" in f or "/.env" in f or "/.git" in f]
 
 
+def test_image_carries_the_industry_templates(stack):
+    out = docker("run", "--rm", "agentic/control-api:test", "python", "-c",
+                 "from control import templates; print(*(f'{t.key}/{t.version}' for t in templates.latest()))")
+    assert {"ban-le", "san-xuat-ban-buon"} <= {x.split("/")[0] for x in out.split()}
+
+
 def test_image_can_check_a_design_and_go_back_to_an_old_version(stack):
     """Mẫu, danh mục phân hệ và compose của bản cũ đều phải nằm trong image, không chỉ ở máy phát triển."""
     code = """

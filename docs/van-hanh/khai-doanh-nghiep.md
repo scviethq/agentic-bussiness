@@ -15,6 +15,25 @@ Mở doanh nghiệp, ở phần **Bản thiết kế** bấm **Sửa trên trang
 
 Bấm **Lưu** là lưu vào bản nháp. Bản đang chạy chỉ đổi khi bấm **Phát hành**.
 
+## Bắt đầu từ mẫu ngành
+
+Từ phiên bản 0.17.0, lúc tạo doanh nghiệp chọn được một mẫu ở **Bắt đầu từ**. Hiện có hai mẫu:
+
+| Mẫu | Hợp với | Có sẵn |
+|---|---|---|
+| Sản xuất và bán buôn | Nhóm công ty vừa sản xuất vừa bán qua đại lý | 15 vai trò, thẩm quyền chiết khấu, hạn mức nợ, giá sàn, luồng đơn bán buôn, 10 màn hình |
+| Bán lẻ, chuỗi cửa hàng nhỏ | Một công ty có vài cửa hàng | Vai trò chủ và thu ngân, luồng đề nghị chi, tra tồn kho, báo cáo sáng |
+
+Hai mẫu này rút từ bản ví dụ, chưa đối chiếu với khách thật, nên các mức tiền và cấp duyệt chỉ là gợi ý. Mẫu không có sẵn phần mềm nguồn, mã số thuế và khai báo dữ liệu cá nhân: những việc còn phải khai được liệt kê ở trang **So với mẫu**.
+
+Trang **So với mẫu** cho biết:
+
+- **Đã sửa khác mẫu**, **đã bỏ**, **tự thêm:** từng chỗ, giá trị ở mẫu và giá trị đang có. Bấm **Lấy lại theo mẫu** để quay về.
+- **Mẫu có bản mới:** chỗ nào doanh nghiệp chưa sửa thì theo mẫu. Chỗ nào cả hai cùng đổi thì trang hỏi: giữ của doanh nghiệp, lấy theo mẫu, hoặc gộp cả hai khi hai bên sửa hai ô khác nhau. Chọn hết rồi mới bấm **Lên bản** được. Việc này chỉ đổi bản nháp.
+- **Mẫu khóa:** phần này không sửa được ở trang nào. Cần khác đi thì bấm **Thôi theo mẫu**, nội dung vẫn giữ nguyên.
+
+Doanh nghiệp đã khai từ trước cũng mở trang này để **Gắn vào để so** với một mẫu, bản nháp không đổi.
+
 ## Quy tắc và con số
 
 Trang **Quy tắc** có ba phần.

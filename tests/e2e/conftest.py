@@ -1,6 +1,7 @@
 import json
 import os
 import secrets
+import shutil
 import uuid
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import sqlalchemy as sa
 from release_signing import generate_keypair
 from sqlalchemy.orm import Session
 
+from control import templates
 from control.accounts import hash_password
 from control.db import run_migrations
 from control.models import User
@@ -44,7 +46,8 @@ def env(tmp_path_factory):
             s.commit()
         engine.dispose()
         private, public = generate_keypair()
-        yield {**os.environ, "DATABASE_URL": url, "TEMPORAL_ADDRESS": address,
+        shutil.copytree(templates.folder(), tmp / "templates")  # bản riêng, để test cho mẫu ra bản mới
+        yield {**os.environ, "DATABASE_URL": url, "TEMPLATES_DIR": str(tmp / "templates"), "TEMPORAL_ADDRESS": address,
                "STUDIO_ORIGIN": ORIGIN,
                "SIGNING_PRIVATE_KEY": private, "SIGNING_PUBLIC_KEYS": public, "RUNTIME_DIR": str(tmp / "instances"),
                "PORT_RANGE": json.dumps(PORTS), "BUNDLE_VERSION": "test", "LOG_DIR": str(tmp), "TEST_PASSWORD": password}

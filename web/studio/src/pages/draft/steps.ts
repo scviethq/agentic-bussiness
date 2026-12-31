@@ -1,6 +1,6 @@
 import type { Doc, Finding } from "../../api";
 
-export const STEPS = [["to-chuc", "Tổ chức"], ["phan-mem", "Phần mềm"], ["ket-noi", "Kết nối"], ["du-lieu-ai", "Dữ liệu gửi AI"], ["vai-tro", "Vai trò"], ["quy-tac", "Quy tắc"], ["luong", "Luồng"], ["man-hinh", "Màn hình"]] as const;
+export const STEPS = [["to-chuc", "Tổ chức"], ["phan-mem", "Phần mềm"], ["ket-noi", "Kết nối"], ["du-lieu-ai", "Dữ liệu gửi AI"], ["vai-tro", "Vai trò"], ["quy-tac", "Quy tắc"], ["luong", "Luồng"], ["man-hinh", "Màn hình"], ["mau", "So với mẫu"]] as const;
 export type Step = (typeof STEPS)[number][0];
 
 const BY_CODE: Record<string, Step> = { K02: "luong", K03: "luong", K17: "luong", K12: "du-lieu-ai", K13: "du-lieu-ai", K16: "phan-mem", K20: "ket-noi", K21: "ket-noi", K23: "ket-noi", K19b: "vai-tro", K04: "quy-tac", K10: "quy-tac", K24: "quy-tac", K27: "quy-tac", K28: "quy-tac" };

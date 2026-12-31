@@ -5,6 +5,7 @@
 !schemas/blueprint/v1
 !schemas/module/v1
 !schemas/adapter/v1
+!templates
 !libs
 !core
 !modules
