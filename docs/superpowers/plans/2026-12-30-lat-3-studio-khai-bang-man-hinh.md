@@ -35,7 +35,7 @@
 - [x] **11. Xem khác biệt chi tiết** tới từng trường trước khi phát hành, hỏi lý do khi lùi bản.
 - [x] **12. Hai bộ màn hình còn lại** của Workspace.
 - [x] **13. Đi trọn:** tạo doanh nghiệp mới chỉ bằng màn hình, có test trên trình duyệt.
-- [ ] **14. Lên server 0.13.0.**
+- [x] **14. Lên server 0.13.0.**
 
 ## Phải đúng
 

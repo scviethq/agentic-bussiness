@@ -6,8 +6,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio | 0.12.0 | 30/12/2026 |
-| "Minh Phát tập", `dnx` | 0.10.1 | 30/12/2026 |
+| Studio | 0.13.0 | 31/12/2026 |
+| "Minh Phát tập", `dnx` | 0.13.0 | 31/12/2026 |
 
 ## Các lát
 
@@ -16,8 +16,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 0a, 0b, 0c, 1a, 1b, 1c | Xong, đang chạy trên server |
 | 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
 | 2b. Ghi, duyệt, chat với AI | Đang chạy trên server, AI trả lời bằng model giả. Còn thiếu: chạy với AI thật (chờ khóa), ghi vào Odoo của khách (chờ tài khoản), adapter NetSuite (chờ tài khoản). [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
-| 3. Studio khai bằng màn hình | **Đang làm.** 0.12.0 (tổ chức, phần mềm, kết nối, dữ liệu gửi AI, vai trò) đang chạy trên server. Tiếp theo là 0.13.0 (màn hình, xem khác biệt chi tiết, đi trọn từ đầu). [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
-| 4 đến 7 | Chưa bắt đầu |
+| 3. Studio khai bằng màn hình | Xong, đang chạy trên server. [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
+| 4 đến 7 | Chưa bắt đầu. Tiếp theo là lát 4 |
 
 ## Cần chủ dự án cung cấp
 
@@ -36,6 +36,12 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 - **Bật xác thực hai bước cho Studio.** Đã có trong 0.7.0 nhưng đang tắt trên server. Bật lên thì mọi tài khoản Studio phải cài ứng dụng xác thực ở lần đăng nhập kế tiếp. Cách bật ở [studio.md](van-hanh/studio.md#xác-thực-hai-bước-cho-studio). Nên bật trước khi nối Odoo của khách thật.
 
 ## Nhật ký
+
+- **31/12/2026, 0.13.0 lên server cho cả ba:** trang Màn hình trên Studio (mẫu, tự ghép khối, xem trước bằng số mẫu), khác biệt ghi rõ trước và sau, dùng lại bản cũ phải ghi lý do. Workspace có thêm so khớp tiền về, lịch máy, bảng lệnh sản xuất, báo cáo tài chính. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md). Minh Phát tập nâng trong 52 giây.
+  - Có test đi trọn trên trình duyệt thật: tạo doanh nghiệp mới chỉ bằng trang web, phát hành, thêm hai người, họ thấy đúng màn hình đã khai. Bài này chạy trên máy cá nhân. Chưa bấm thử trên Studio thật, vì cần tài khoản của BA.
+  - Giới hạn: màn hình so khớp và lịch máy chỉ để xem, chưa ghép, kéo thả hay nhờ AI đề xuất được; quy tắc và luồng vẫn sửa bằng file.
+  - Sự cố: các lần đóng gói image làm đầy ổ máy cá nhân, Docker trên máy đó tắt từ 23:13 đêm 30/12 tới 7:24 sáng 31/12, kéo theo container của các dự án khác. Đã xóa bộ đệm build, đọc thử toàn bộ các database PostgreSQL không thấy lỗi. Từ nay kiểm tra chỗ trống trước khi đóng gói.
+- **31/12/2026:** luồng 7:30 sáng của Minh Phát tập tự chạy đủ 7 đơn vị, đều xong. Đây là việc cuối còn chờ của lát 1c, trừ một lượt `test_coolify.py` sau 6/1/2027.
 
 - **30/12/2026, 0.12.0 lên server, chỉ Studio:** thêm ba trang Kết nối, Dữ liệu gửi AI, Vai trò; lỗi nào có trang sửa thì có đường dẫn tới trang đó. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md). Hai doanh nghiệp giữ 0.10.1.
   - Đã thử trên trình duyệt với bản thiết kế mẫu Minh Phát và bộ kiểm thật của máy chủ: mở từng mục rồi lưu, không mục nào bị đổi ngầm. Chưa bấm thử trên Studio thật, vì cần tài khoản của BA.
