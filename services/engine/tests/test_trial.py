@@ -112,7 +112,7 @@ async def test_trial_that_is_stuck_is_cancelled(live, publish, minh_phat):
     del minh_phat["module_instances"]["mi_kho1"]["data"]["product"]
     publish(minh_phat)
     r = await live.trial(discount=3)
-    assert r.status == "cancelled" and "Bản thiết kế chưa khai product lấy ở phần mềm nào" in said(r)
+    assert r.status == "cancelled" and "Bản thiết kế chưa khai “Mặt hàng” lấy ở phần mềm nào" in said(r)
     assert live.sql("SELECT status FROM runtime.workflow_run") == [("cancelled",)]
 
 
