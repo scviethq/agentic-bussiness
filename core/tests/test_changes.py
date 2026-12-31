@@ -32,3 +32,31 @@ def test_whole_section_new_and_single_blocks(minimal_doc, minh_phat):
 def test_item_without_a_name_uses_its_code(minimal_doc, patch):
     new = patch(minimal_doc(), [(("module_instances", "mi_ban1", "code"), "BAN-02")])
     assert changes(minimal_doc(), new) == [Change("module_instances", "BAN-02", "changed")]
+
+
+def details(old, new):
+    (one,) = changes(old, new)
+    return [(d.where, d.before, d.after) for d in one.details]
+
+
+def test_details_use_the_words_on_the_pages(minh_phat, patch):
+    assert details(minh_phat, patch(minh_phat, [(("params", "self_approve_max", "default"), 7.5)])) == [("Mặc định", "5", "7,5")]
+    role = ("roles", "role_sales_rep")
+    assert details(minh_phat, patch(minh_phat, [((*role, "scope"), "unit"), ((*role, "enabled"), False)])) == [
+        ("Phạm vi được xem", "hồ sơ của mình", "đơn vị"), ("Đang dùng", "có", "không")]
+
+
+def test_details_show_names_instead_of_ids(minh_phat, patch):
+    new = patch(minh_phat, [(("roles", "role_sales_rep", "menu", "view_my_kpi"), None), (("roles", "role_sales_rep", "menu", "view_receivables"), {"order": 9})])
+    said = details(minh_phat, new)
+    assert ("Menu › Công nợ đại lý", None, "Thứ tự: 9") in said and said[-1][0] == "Menu › KPI của tôi" and said[-1][2] is None
+    assert not any("view_" in str(x) for x in said)
+    new = patch(minh_phat, [(("rules", "rule_discount_approval", "rows", 1, "when", "order_value", "gt"), 5_000_000)])
+    assert details(minh_phat, new)[0][1:] == (minh_phat["params"]["big_order"]["label"], "5.000.000")
+
+
+def test_details_are_capped(minh_phat, patch):
+    steps = minh_phat["workflows"]["wf_wholesale_order"]["steps"]
+    blocks = {f"b{i}": {"label": f"Ô {i}"} for i in range(30)}
+    (one,) = changes(patch(minh_phat, [(("workflows", "wf_wholesale_order", "steps"), {**steps, **blocks})]), minh_phat)
+    assert len(one.details) == 20 and one.more == 10

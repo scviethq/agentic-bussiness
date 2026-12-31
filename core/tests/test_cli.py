@@ -60,7 +60,8 @@ def test_diff(tmp_path, minh_phat):
     assert r.exit_code == 0 and r.output.splitlines() == ["Sửa params: Mức chiết khấu tự duyệt", "Bỏ workflows: Nhắc nạp file công nợ"]
     assert runner.invoke(app, ["blueprint", "diff", str(old), str(old)]).output.strip() == "Không có gì khác"
     got = json.loads(runner.invoke(app, ["blueprint", "diff", str(old), str(new), "--json"]).stdout)
-    assert got[0] == {"section": "params", "name": "Mức chiết khấu tự duyệt", "kind": "changed"}
+    assert got[0] == {"section": "params", "name": "Mức chiết khấu tự duyệt", "kind": "changed",
+                      "details": [{"where": "Mặc định", "before": "5", "after": "7"}], "more": 0}
 
 
 def test_simulate(tmp_path, minh_phat):

@@ -35,6 +35,18 @@ function changeText(c: Change): string {
   return c.name ? `${what}: ${c.name}` : what;
 }
 
+/** Từng chỗ đổi, trước và sau. Nhiều quá thì gập lại. */
+function Details({ change: c }: { change: Change }) {
+  if (!c.details.length) return null;
+  const list = (
+    <ul className="bullets small-list">
+      {c.details.map((d, i) => <li key={i}>{d.where}{d.where && ": "}{d.before === null ? <>thêm {d.after}</> : d.after === null ? <>bỏ {d.before}</> : <>{d.before} → <b>{d.after}</b></>}</li>)}
+      {c.more > 0 && <li className="muted">và {c.more} chỗ nữa</li>}
+    </ul>
+  );
+  return c.details.length > 4 ? <details><summary>{c.details.length + c.more} chỗ đổi</summary>{list}</details> : list;
+}
+
 export function Design({ business: b, busy, act }: Props) {
   const title = useId();
   const [design, setDesign] = useState<DesignOut | null>(null);
@@ -43,7 +55,8 @@ export function Design({ business: b, busy, act }: Props) {
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState<"example" | number | null>(null);
   const { status, operation } = b.instance;
-  const close = () => setAsking(null);
+  const [reason, setReason] = useState("");
+  const close = () => { setAsking(null); setReason(""); };
   const fail = (e: Error) => setTrouble({ message: e.message, problems: e instanceof ApiError ? e.problems : [] });
 
   const load = useCallback(() => { api.design(b.slug).then(setDesign).catch(fail); }, [b.slug]);
@@ -137,7 +150,7 @@ export function Design({ business: b, busy, act }: Props) {
           {design.changes.length > 0 && (
             <div className="stack">
               <h3>Khác với bản {live} đang chạy</h3>
-              <ul className="bullets">{design.changes.map((c, i) => <li key={i}>{changeText(c)}</li>)}</ul>
+              <ul className="bullets">{design.changes.map((c, i) => <li key={i}>{changeText(c)}<Details change={c} /></li>)}</ul>
             </div>
           )}
           {held.length > 0 && (
@@ -162,7 +175,7 @@ export function Design({ business: b, busy, act }: Props) {
                 {design.releases.map((r) => (
                   <tr key={r.version}>
                     <td>{r.version}</td>
-                    <td>{when(r.created_at)}<br /><span className="muted small">{r.created_by}</span></td>
+                    <td>{when(r.created_at)}<br /><span className="muted small">{r.created_by}</span>{r.reason && <><br /><span className="small">Dùng lại vì: {r.reason}</span></>}</td>
                     <td><a href={api.releaseFile(b.slug, r.version)} download>Tải xuống</a></td>
                     <td>{r.running && <span className="badge badge-running">Đang chạy</span>}
                       {(!r.running || lost !== null) && <button disabled={off} onClick={() => setAsking(r.version)}>Dùng lại bản này</button>}</td>
@@ -174,10 +187,11 @@ export function Design({ business: b, busy, act }: Props) {
           {typeof asking === "number" && (
             <Panel title={`Dùng lại bản ${asking}?`} onCancel={close}>
               <p>Hồ sơ mới chạy theo bản {asking} ngay khi gửi xong. Hồ sơ đang dở đi tiếp theo bản cũ của nó. Bản nháp giữ nguyên.</p>
+              <label className="field"><span>Vì sao dùng lại</span><input value={reason} maxLength={500} autoFocus onChange={(e) => setReason(e.target.value)} /></label>
               <div className="row">
                 <button onClick={close}>Thôi</button>
-                <button className="primary" disabled={off}
-                  onClick={async () => { if (await act(() => api.publish(b.slug, { version: asking }))) close(); }}>Dùng lại</button>
+                <button className="primary" disabled={off || !reason.trim()}
+                  onClick={async () => { if (await act(() => api.publish(b.slug, { version: asking, reason: reason.trim() }))) close(); }}>Dùng lại</button>
               </div>
             </Panel>
           )}

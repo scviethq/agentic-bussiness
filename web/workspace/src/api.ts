@@ -12,6 +12,8 @@ export type Show = {
   columns?: Record<string, Column>; group_by?: string; search_first?: boolean;
   shape?: "column" | "stacked_column" | "bar" | "line"; x?: string; series?: Record<string, Column>; limit_line?: string;
   title?: string; start?: string; end?: string; person?: string; status?: string; submit?: string;
+  row?: string; due?: string; column?: string; column_order?: string[]; fields?: Record<string, Column>;
+  match?: Record<string, { left: string; right: string }>; values?: Record<string, { label: string; left: string; right: string }>; left_label?: string; right_label?: string;
 };
 export type BlockSpec = { key: string; kind: string; title: string | null; size: Size; show: Show; ready: boolean };
 export type Size = "small" | "half" | "full";

@@ -13,10 +13,10 @@ from core.changes import changes
 from core.checks import Finding, check
 from core.trial import trial_flows
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from control import audit
+from control import audit, screens
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -64,10 +64,18 @@ class FindingOut(BaseModel):
     blocking: bool
 
 
+class DetailOut(BaseModel):
+    where: str
+    before: str | None
+    after: str | None
+
+
 class ChangeOut(BaseModel):
     section: str
     name: str
     kind: Literal["added", "changed", "removed"]
+    details: list[DetailOut]
+    more: int
 
 
 class ReleaseOut(BaseModel):
@@ -75,6 +83,7 @@ class ReleaseOut(BaseModel):
     created_at: datetime
     created_by: str
     running: bool
+    reason: str | None  # lần gần nhất dùng lại bản này là vì sao
 
 
 class DesignOut(BaseModel):
@@ -100,11 +109,14 @@ def design_out(session: Session, business: Business) -> DesignOut:
     running = running_release(session, inst)
     releases = session.execute(sa.select(Release.version, Release.created_at, Release.created_by)
                                .where(Release.business_id == business.id).order_by(Release.version.desc()))
+    why = dict(session.execute(sa.select(Release.version, Deployment.reason).join(Deployment, Deployment.release_id == Release.id)
+                               .where(Release.business_id == business.id, Deployment.reason.is_not(None)).order_by(Deployment.seq)).all())
     return DesignOut(
         revision=draft.revision,
         findings=[FindingOut(**asdict(f)) for f in findings(draft.doc)],
         changes=[ChangeOut(**asdict(c)) for c in changes(running.doc, draft.doc)] if running else [],
-        releases=[ReleaseOut(version=v, created_at=at, created_by=by, running=running is not None and v == running.version)
+        releases=[ReleaseOut(version=v, created_at=at, created_by=by, running=running is not None and v == running.version,
+                             reason=why.get(v))
                   for v, at, by in releases],
         unanswered=unanswered(session, inst),
         sources="fake",
@@ -227,6 +239,15 @@ def get_doc(slug: str, session: SessionDep, user: CurrentUser) -> DocOut:
     return DocOut(revision=draft.revision, doc=draft.doc)
 
 
+@router.get("/design/preview/{view_id}")
+def preview_view(slug: str, view_id: str, session: SessionDep, user: CurrentUser) -> dict:
+    """Màn hình trong bản nháp, vẽ bằng số liệu mẫu. Không chạm vào phần mềm nào của doanh nghiệp."""
+    doc = session.get(Draft, load_business(session, slug, user).id).doc
+    if view_id not in doc.get("views", {}):
+        raise HTTPException(404, "Bản nháp không còn màn hình này")
+    return screens.preview(doc, view_id)
+
+
 @router.patch("/design/items")
 def edit_items(slug: str, body: EditsIn, session: SessionDep, user: CurrentUser,
                _: Annotated[None, Depends(check_size)]) -> DocOut:
@@ -264,6 +285,14 @@ def download_release(slug: str, version: int, session: SessionDep, user: Current
 class PublishIn(BaseModel):
     revision: int | None = None  # lần sửa của bản nháp mà người bấm đang nhìn
     version: int | None = None  # trống: phát hành bản nháp; có số: dùng lại bản đó
+    reason: str = Field("", max_length=500)
+
+    @model_validator(mode="after")
+    def _say_why(self):
+        self.reason = self.reason.strip()
+        if self.version is not None and not self.reason:
+            raise ValueError("Hãy ghi lý do dùng lại bản cũ")
+        return self
 
 
 #: Đang ở trạng thái này thì phát hành là thao tác nào.
@@ -307,7 +336,7 @@ def _old(session: Session, business: Business, running: Release | None, version:
     return release
 
 
-def _queue(session: Session, business: Business, inst: Instance, release: Release) -> Deployment:
+def _queue(session: Session, business: Business, inst: Instance, release: Release, reason: str | None = None) -> Deployment:
     """Thêm một lần gửi. Số thứ tự luôn tăng, kể cả khi dùng lại bản cũ, vì bản chạy chỉ nhận số lớn hơn."""
     before = sa.select(sa.exists().where(Deployment.instance_id == inst.id, Deployment.release_id == release.id,
                                          Deployment.result.startswith("accepted")))
@@ -317,7 +346,7 @@ def _queue(session: Session, business: Business, inst: Instance, release: Releas
                "slug": business.slug, "blueprint": release.doc}
     if session.scalar(before):
         payload["accepted_before"] = True
-    sending = Deployment(instance_id=inst.id, release_id=release.id, seq=seq, payload=payload, created_at=now)
+    sending = Deployment(instance_id=inst.id, release_id=release.id, seq=seq, payload=payload, created_at=now, reason=reason)
     session.add(sending)
     return sending
 
@@ -337,14 +366,15 @@ def publish(slug: str, session: SessionDep, user: CurrentUser, request: Request,
     lost = unanswered(session, inst) is not None
     release = (_from_draft(session, business, running, user, body.revision if body else None, lost) if version is None
                else _old(session, business, running, version, lost))
-    sending = _queue(session, business, inst, release)
+    reason = body.reason if version is not None else None
+    sending = _queue(session, business, inst, release, reason)
     begin_operation(session, inst, HOW[inst.status], allowed=set(HOW),
                     args={"version": release.version, "running": running and running.version})
     if inst.operation == "provision" and not has_run(session, inst):
         inst.bundle_version = settings.bundle_version  # chưa có dữ liệu gì: dùng phần mềm mới nhất
     audit.record(session, user.email, "business.published", business.id,
                  {"version": release.version, "seq": sending.seq, "content_hash": release.content_hash,
-                  "again": version is not None})
+                  "again": version is not None, **({"reason": reason} if reason else {})})
     session.commit()
     start_after_commit(request, inst)
     return business_out(session, business, settings, user)

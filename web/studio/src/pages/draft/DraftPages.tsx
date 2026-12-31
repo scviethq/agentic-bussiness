@@ -4,6 +4,7 @@ import { AiFields } from "./AiFields";
 import { Connections } from "./Connections";
 import { Organisation } from "./Organisation";
 import { Roles } from "./Roles";
+import { Screens } from "./Screens";
 import { Software } from "./Software";
 import { pageOf, readable, STEPS, type Step } from "./steps";
 import { useDraft } from "./useDraft";
@@ -27,7 +28,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
     <main className="design">
       <a href={`#/b/${slug}`}>← {draft?.doc.business.name ?? slug}</a>
       <nav className="tabs" aria-label="Các bước khai">
-        {STEPS.map(([key, label]) => <a key={key} href={`#/b/${slug}/${key}`} aria-current={key === step ? "page" : undefined}>{label}</a>)}
+        {STEPS.map(([key, label]) => <a key={key} href={`#/b/${slug}/${key}`} aria-current={key === step ? "page" : undefined} ref={key === step ? (a) => a?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined}>{label}</a>)}
       </nav>
       {(error ?? trouble) && <p className="error" role="alert">{error ?? trouble}</p>}
       {!draft && !error && <p className="muted">Đang đọc bản nháp…</p>}
@@ -42,6 +43,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
         "ket-noi": <Connections draft={draft} catalog={catalog} known={known} />,
         "du-lieu-ai": <AiFields draft={draft} known={known} />,
         "vai-tro": <Roles draft={draft} catalog={catalog} known={known} />,
+        "man-hinh": <Screens slug={slug} draft={draft} catalog={catalog} known={known} />,
       }[step]}
     </main>
   );

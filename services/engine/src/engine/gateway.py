@@ -239,7 +239,7 @@ class Gateway:
     def _holder(self, program: Program, module_instance_id: str, entity: str) -> tuple[str, Adapter]:
         holder = self._held_at(program, module_instance_id, entity)
         if holder is None:
-            raise ToolRefused(f"Bản thiết kế chưa khai {entity} lấy ở phần mềm nào")
+            raise ToolRefused(f"Bản thiết kế chưa khai “{program.catalog.entities[entity]['label']}” lấy ở phần mềm nào")
         system = self._system(program, holder, entity)
         if system not in self.adapters:
             raise ToolRefused(f"Chưa có kết nối tới {program.doc['systems'][system]['name']}")

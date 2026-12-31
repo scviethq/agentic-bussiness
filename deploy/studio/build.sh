@@ -34,7 +34,7 @@ fi
 
 # $platform để trống thì phải biến mất hẳn, nên không đặt trong nháy kép.
 docker build $platform --build-arg BUNDLE_VERSION="$version" -t "$prefix/control-api:$version" -f control/Dockerfile .
-docker build $platform -t "$prefix/control-web:$version" web/studio
+docker build $platform -t "$prefix/control-web:$version" -f web/studio/Dockerfile web
 
 if [ -n "$push" ]; then
     for name in web api; do docker push "$prefix/control-$name:$version"; done

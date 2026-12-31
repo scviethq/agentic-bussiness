@@ -1,13 +1,14 @@
 """Ai mở được màn hình nào và thấy dòng của ai."""
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import sqlalchemy as sa
+from core.periods import period
 
 from engine import views
 from engine.demo import hire, put_release
 from engine.sources import ViewSources
-from engine.views import Viewer, period, read_block
+from engine.views import Viewer, read_block
 
 ORDERS = [("DH-1", "17", 100), ("DH-2", "18", 200), ("DH-3", "99", 400), ("DH-4", None, 800)]
 CODES = {"u_sale": "17", "u_admin": "18"}
@@ -86,3 +87,35 @@ def test_real_people_get_no_sample(engine, minh_phat):
     ("this_year", "2026-01-01", "2026-12-31"), ("today", "2026-12-30", "2026-12-30")])
 def test_periods(name, first, last):
     assert period(name, date(2026, 12, 30)) == [first, last]
+
+
+@pytest.fixture
+def sample(engine, minh_phat):
+    """Tài khoản thử giữ vai trò kế toán trưởng và kế hoạch sản xuất."""
+    put_release(engine, minh_phat)
+    hire(engine)
+    with engine.begin() as c:
+        for role in ("role_chief_accountant", "role_planner"):
+            c.execute(sa.text("INSERT INTO registry.user_role VALUES ('u_sale', :r, 'ou_group')"), {"r": role})
+    return lambda view, block, **filters: read_block(engine, ViewSources(engine, trial=True), Viewer("u_sale", True), view, block, filters)
+
+
+def test_accountant_and_planner_screens_have_sample_figures(sample, engine):
+    shown, kinds = views.menu(engine, Viewer("u_sale", True))["views"], set()
+    for vid in ("view_finance", "view_bank_match", "view_receivables", "view_schedule", "view_job_board"):
+        for b in shown[vid]["blocks"]:
+            assert b["ready"], (vid, b["key"])
+            kinds.add(b["kind"])
+            assert sample(vid, b["key"]).rows, (vid, b["key"])
+    assert {"compare", "gantt", "board", "chart", "table", "metric"} <= kinds
+
+
+def test_matching_puts_what_is_wrong_first(sample):
+    today = date.today()
+    states = [r["state"] for r in sample("view_bank_match", "pairs", day=[f"{today - timedelta(days=60)}", f"{today}"]).rows]
+    assert "same" in states and "left_only" in states and states == sorted(states, key=lambda s: s == "same")
+
+
+def test_company_filter_is_not_silently_ignored(sample):
+    with pytest.raises(views.ToolRefused, match="Sổ cái chưa chia theo từng công ty"):
+        sample("view_finance", "trend", company="ou_trade")

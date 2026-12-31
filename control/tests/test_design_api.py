@@ -117,7 +117,8 @@ def test_changes_are_against_the_running_release(client, upload, minh_phat, set_
     set_status("running")
     minh_phat["params"]["self_approve_max"]["default"] = 7
     d = upload(minh_phat, revision=2).json()
-    assert d["changes"] == [{"section": "params", "name": "Mức chiết khấu tự duyệt", "kind": "changed"}]
+    assert d["changes"] == [{"section": "params", "name": "Mức chiết khấu tự duyệt", "kind": "changed",
+                             "details": [{"where": "Mặc định", "before": "5", "after": "7"}], "more": 0}]
     [release] = d["releases"]
     assert (release["version"], release["created_by"], release["running"]) == (1, "admin@example.vn", True)
     old = client.get("/api/businesses/duc-anh/releases/1/file")

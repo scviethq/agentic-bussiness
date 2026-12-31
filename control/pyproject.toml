@@ -14,6 +14,8 @@ dependencies = [
     "pyyaml>=6",
     "temporalio>=1.8",
     "agentic-core",
+    "agentic-adapters",
+    "agentic-modules",
     "blueprint",
     "agentic-login",
     "release-signing",
@@ -21,6 +23,8 @@ dependencies = [
 
 [tool.uv.sources]
 agentic-core = { workspace = true }
+agentic-adapters = { workspace = true }
+agentic-modules = { workspace = true }
 blueprint = { workspace = true }
 agentic-login = { workspace = true }
 release-signing = { workspace = true }

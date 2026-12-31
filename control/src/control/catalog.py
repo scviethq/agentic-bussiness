@@ -5,6 +5,7 @@ from core.catalog import load_catalog
 from sqlalchemy.orm import Session
 
 from control.role_templates import ROLE_TEMPLATES
+from control.screens import read_tools, view_templates
 
 #: Cách nối trong bản thiết kế, theo cách adapter làm việc.
 KIND = {"rest": "api", "mcp": "mcp", "database": "database", "file": "file"}
@@ -22,7 +23,7 @@ def for_design() -> dict:
             k: {"label": e["label"], "shared": bool(e.get("shared")), "module_type": known.homes[k],
                 "fields": {f: {"label": x.get("label", f), "personal": x.get("personal")} for f, x in e["fields"].items()}}
             for k, e in known.entities.items()},
-        "role_templates": ROLE_TEMPLATES,
+        "role_templates": ROLE_TEMPLATES, "view_templates": view_templates(), "read_tools": read_tools(),
     }
 
 

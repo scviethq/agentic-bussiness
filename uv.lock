@@ -349,8 +349,10 @@ name = "control"
 version = "0.1.0"
 source = { editable = "control" }
 dependencies = [
+    { name = "agentic-adapters" },
     { name = "agentic-core" },
     { name = "agentic-login" },
+    { name = "agentic-modules" },
     { name = "alembic" },
     { name = "blueprint" },
     { name = "fastapi" },
@@ -366,8 +368,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "agentic-adapters", editable = "adapters" },
     { name = "agentic-core", editable = "core" },
     { name = "agentic-login", editable = "libs/login" },
+    { name = "agentic-modules", editable = "modules" },
     { name = "alembic", specifier = ">=1.13" },
     { name = "blueprint", editable = "libs/blueprint" },
     { name = "fastapi", specifier = ">=0.115" },

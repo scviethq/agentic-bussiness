@@ -151,18 +151,21 @@ def test_old_version_again(client, running, change_draft, accept, starter, engin
     change_draft("Kho mới")
     client.post(PUBLISH)
     accept("accepted v2")
-    r = client.post(PUBLISH, json={"version": 1})
+    r = client.post(PUBLISH, json={"version": 1, "reason": "Bản mới tính sai"})
     assert r.status_code == 202 and r.json()["release_version"] == 2 and starter.started[-1][1] == "release"
     assert sent(engine)[-1] == (3, 1, "Phần mềm chính") and count(engine, "design.release") == 2
     accept("accepted v1")
     assert client.get("/api/businesses/duc-anh").json()["running_version"] == 1
-    assert client.get(DESIGN).json()["changes"] == [{"section": "systems", "name": "Kho mới", "kind": "changed"}]
+    got = client.get(DESIGN).json()
+    assert got["changes"] == [{"section": "systems", "name": "Kho mới", "kind": "changed", "more": 0,
+                               "details": [{"where": "Tên", "before": "Phần mềm chính", "after": "Kho mới"}]}]
+    assert [(r["version"], r["reason"]) for r in got["releases"]] == [(2, None), (1, "Bản mới tính sai")]
 
 
 def test_old_version_that_is_running_or_unknown(client, running):
-    r = client.post(PUBLISH, json={"version": 1})
+    r = client.post(PUBLISH, json={"version": 1, "reason": "Bản mới tính sai"})
     assert r.status_code == 409 and r.json()["detail"] == "Bản 1 đang chạy"
-    assert client.post(PUBLISH, json={"version": 9}).status_code == 404
+    assert client.post(PUBLISH, json={"version": 9, "reason": "Bản mới tính sai"}).status_code == 404
 
 
 def test_old_version_that_once_ran_is_not_checked_again(client, running, change_draft, accept, engine, monkeypatch):
@@ -172,7 +175,7 @@ def test_old_version_that_once_ran_is_not_checked_again(client, running, change_
     accept("accepted v2")
     monkeypatch.setattr(design_api, "check", lambda doc, catalog: [Finding("K99", "luật mới", True)])
     assert client.post(PUBLISH).status_code in (409, 422)
-    assert client.post(PUBLISH, json={"version": 1}).status_code == 202
+    assert client.post(PUBLISH, json={"version": 1, "reason": "Bản mới tính sai"}).status_code == 202
     with engine.connect() as c:
         flags = c.execute(sa.text("SELECT payload->'accepted_before' FROM design.deployment ORDER BY seq")).scalars().all()
     assert flags == [None, None, True]
@@ -313,14 +316,20 @@ def test_a_rejected_send_is_not_unanswered(client, lost, accept):
 
 
 def test_a_lost_send_can_be_called_off_with_the_running_version(client, lost, accept, engine):
-    assert client.post(PUBLISH, json={"version": 1}).status_code == 202
+    assert client.post(PUBLISH, json={"version": 1, "reason": "Bản mới tính sai"}).status_code == 202
     assert [x[:2] for x in sent(engine)] == [(1, 1), (2, 2), (3, 1)]
     accept("accepted v1")
     assert client.get(DESIGN).json()["unanswered"] is None
-    assert client.post(PUBLISH, json={"version": 1}).status_code == 409
+    assert client.post(PUBLISH, json={"version": 1, "reason": "Bản mới tính sai"}).status_code == 409
 
 
 def test_a_lost_send_can_be_called_off_with_the_old_draft(client, lost, change_draft, engine):
     change_draft("Phần mềm chính")
     assert client.post(PUBLISH).status_code == 202
     assert [x[:2] for x in sent(engine)] == [(1, 1), (2, 2), (3, 1)] and count(engine, "design.release") == 2
+
+
+def test_going_back_needs_a_reason(client, running):
+    for reason in ({}, {"reason": "  "}):
+        r = client.post(PUBLISH, json={"version": 1, **reason})
+        assert r.status_code == 422 and "Hãy ghi lý do" in r.text

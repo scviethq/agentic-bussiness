@@ -5,6 +5,7 @@ import pytest
 from adapters.base import equals, narrow
 
 from modules import TOOLS, ToolRefused, WriteTool
+from modules.pairs import pair_block
 
 MANIFESTS = Path(__file__).resolve().parents[2] / "schemas" / "module" / "v1" / "modules"
 DECLARED = {f"{m['key']}.{k}": t for m in (json.loads(p.read_text(encoding="utf-8")) for p in MANIFESTS.glob("*.json")) for k, t in m.get("tools", {}).items()}
@@ -163,3 +164,65 @@ def test_receivables(at_noon):
     listed = TOOLS["accounting.list_receivables"](read, {})
     assert [(r["customer_name"], r["amount"], r["overdue_days"]) for r in listed] == [("K2", 40, 363), ("Đại lý Một", 30, 30), ("K3", 80, None)]
     assert [r["customer_id"] for r in TOOLS["accounting.list_receivables"](read, {"overdue_only": True})] == ["K2", "K1"]
+
+
+# ---- sổ cái, tiền về, sản xuất
+
+
+def tool(name, rows, **args):
+    return TOOLS[name](lambda entity, **where: narrow([r for r in rows.get(entity, []) if all(r.get(k) == v for k, v in equals(where).items())], where), args)
+
+
+LEDGER = {"ledger": [{"account": a, "amount": n, "booked_at": d} for a, n, d in [
+    ("5111", -1000, "2026-11-05"), ("5211", 50, "2026-11-06"), ("632", 600, "2026-11-07"), ("6421", 100, "2026-11-08"), ("821", 40, "2026-11-30"), ("1121", 999, "2026-11-05"),
+    ("5111", -800, "2026-10-31"), ("632", 500, "2026-10-01")]]}
+
+
+def test_income_statement_reads_debit_minus_credit():
+    got = {r["line"]: (r["this_period"], r["last_period"]) for r in tool("accounting.income_statement", LEDGER, period=["2026-11-01", "2026-11-30"])}
+    assert got["Doanh thu bán hàng"] == (1000, 800) and got["Các khoản giảm trừ"] == (50, 0) and got["Giá vốn hàng bán"] == (600, 500)
+    assert got["Lợi nhuận gộp"] == (350, 300) and got["Lợi nhuận trước thuế"] == (250, 300) and got["Lợi nhuận sau thuế"] == (210, 300)
+
+
+def test_profit_by_month_agrees_with_the_statement():
+    got = tool("accounting.profit_by_month", LEDGER, period=["2026-10-01", "2026-11-30"])
+    assert [(r["month"], r["revenue"], r["cost"]) for r in got] == [("2026-10-01", 800, 500), ("2026-11-01", 950, 740)]
+
+
+def test_ledger_is_not_split_by_company():
+    with pytest.raises(ToolRefused, match="chưa chia"):
+        tool("accounting.profit_by_month", LEDGER, period=["2026-10-01", "2026-11-30"], org_unit_id="ou_a")
+
+
+BANK = {"bank_line": [{"id": i, "reference": r, "amount": a, "booked_at": d} for i, r, a, d in [
+            ("G1", "pt-1 ", 100, "2026-12-01"), ("G2", "PT-2", 90, "2026-12-01"), ("G3", None, 40, "2026-12-02"), ("G4", "Trả lương", -500, "2026-12-02")]],
+        "receipt": [{"id": i, "receipt_code": i, "amount": a, "booked_at": d} for i, a, d in [("PT-1", 100, "2026-12-03"), ("PT-2", 100, "2026-12-01"), ("PT-3", 7, "2026-12-03")]]}
+
+
+def test_unmatched_money_by_day():
+    span = {"period": ["2026-12-01", "2026-12-03"]}
+    assert [r["id"] for r in tool("accounting.list_bank_lines", BANK, **span)] == ["G1", "G2", "G3"]  # tiền ra không phải thứ cần so
+    assert [r["difference"] for r in tool("accounting.match_difference_by_day", BANK, **span)] == [10, 40, 7]
+
+
+def test_pairs_say_which_side_is_missing_and_what_differs():
+    show = {"match": {"ref": {"left": "reference", "right": "receipt_code"}}, "values": {"amount": {"left": "amount", "right": "amount", "tolerance": 0}}}
+    got = [((r["left"] or {}).get("id"), (r["right"] or {}).get("id"), r["state"], r["off"]) for r in pair_block(show, BANK["bank_line"][:3], BANK["receipt"])]
+    assert got == [("G2", "PT-2", "differs", ["amount"]), ("G3", None, "left_only", []), (None, "PT-3", "right_only", []), ("G1", "PT-1", "same", [])]
+
+
+def test_two_lines_with_one_code_take_one_receipt_each():
+    show = {"match": {"c": {"left": "c", "right": "c"}}, "values": {}}
+    assert [r["state"] for r in pair_block(show, [{"c": "A"}, {"c": "A"}], [{"c": "A"}])] == ["left_only", "same"]
+
+
+JOBS = {"work_order": [{"id": i, "machine_name": m, "planned_start": a, "planned_end": b, "status": s} for i, m, a, b, s in [
+    ("L1", "M1", "2026-12-01T20:00:00+07:00", "2026-12-02T04:00:00+07:00", "running"), ("L2", "M2", "2026-12-02T08:00:00+07:00", "2026-12-02T10:30:00+07:00", "waiting"),
+    ("L3", "M1", "2026-12-02T08:00:00+07:00", "2026-12-02T10:00:00+07:00", "cancelled"), ("L4", "M1", "2026-12-02T08:00:00+07:00", None, "waiting"), ("L5", "M1", "2026-12-09T08:00:00+07:00", None, "waiting")]]}
+
+
+def test_jobs_running_into_the_period_count_only_the_hours_inside_it():
+    span = {"period": ["2026-12-02", "2026-12-03"]}
+    assert [r["id"] for r in tool("manufacturing.list_jobs", JOBS, **span)] == ["L1", "L2", "L4"]
+    assert tool("manufacturing.machine_load", JOBS, **span) == [{"day": "2026-12-02", "hours": 6.5, "capacity_hours": None}, {"day": "2026-12-03", "hours": 0.0, "capacity_hours": None}]
+    assert [r["id"] for r in tool("manufacturing.list_jobs", JOBS)] == ["L1", "L2", "L4", "L5"]

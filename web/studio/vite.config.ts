@@ -3,7 +3,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
+  // Trang xem trước vẽ bằng chính các khối của Workspace, dùng chung một bản React.
+  resolve: { dedupe: ["react", "react-dom"] },
   server: {
+    fs: { allow: [".."] },
     port: 5173,
     proxy: { "/api": "http://127.0.0.1:8100" },
   },

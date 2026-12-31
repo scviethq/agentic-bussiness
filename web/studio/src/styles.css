@@ -46,6 +46,8 @@ input:not([type="checkbox"]), select {
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem 0.9rem 0.8rem; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
 legend { padding: 0 0.3rem; }
+.check input { flex: none; margin: 0; }
+.design .stack > .check { justify-self: start; }
 .check { display: inline-flex; gap: 0.4rem; align-items: center; cursor: pointer; }
 button, .button {
   font: inherit; font-weight: 600; cursor: pointer; text-decoration: none;
@@ -109,6 +111,11 @@ details.hint { background: var(--soft); border-radius: 8px; padding: 0.6rem 0.8r
 .design .stack > *, .design .grow { min-width: 0; }
 .design .mono { overflow-wrap: anywhere; }
 .field-row + .field-row { border-top: 1px solid var(--line); padding-top: 0.8rem; }
-.field-row input { flex: 1 1 10rem; min-width: 0; }
+.field-row input:not([type="checkbox"]) { flex: 1 1 10rem; min-width: 0; }
 .design select { max-width: 100%; }
 .design .field { grid-template-columns: minmax(0, 1fr); }
+.small-list { font-size: 0.9rem; color: var(--ink2); margin-top: 0.2rem; }
+.small-list b { color: var(--ink); }
+button.small { padding: 0.15rem 0.55rem; }
+.preview { width: min(72rem, 100vw - 2.5rem); margin-left: calc(50% - min(36rem, 50vw - 1.25rem)); display: grid; gap: 0.5rem; }
+.preview .small { max-width: none; }

@@ -85,7 +85,7 @@ def notices(ck: Checker) -> None:
     for t, m in sorted(called):
         for e in [*T[t].get("reads", []), *([T[t]["writes"]["entity"]] if "writes" in T[t] else [])]:
             if not feed_of(doc, m, e):
-                add("K21", f"{t} cần {EN.get(e, {}).get('label', e)} mà chưa phân hệ nào khai lấy ở đâu")
+                add("K21", f"“{T[t]['label']}” cần {EN.get(e, {}).get('label', e)} mà chưa phân hệ nào khai lấy ở đâu")
         loose = {}
         for f, o in T[t]["output"].items():
             _, ad, where = source_of(doc, adapters, m, o["entity"], o["field"]) if "entity" in o else (None, None, None)

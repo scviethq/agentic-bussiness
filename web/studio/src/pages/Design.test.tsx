@@ -7,7 +7,7 @@ import { BusinessDetail } from "./BusinessDetail";
 const URL_ = "/api/businesses/duc-anh";
 const RUNNING = business({ status: "running" });
 const PUBLISHING = { method: "POST", path: `${URL_}/publish`, status: 202, body: business({ status: "running", operation: "release" }) };
-const CHANGED = [{ section: "params", name: "Mức chiết khấu tự duyệt", kind: "changed" as const }];
+const CHANGED = [{ section: "params", name: "Mức chiết khấu tự duyệt", kind: "changed" as const, details: [{ where: "Mặc định", before: "5", after: "7" }], more: 0 }];
 
 async function open(over: Partial<DesignOut>, more: Route[] = [], b = RUNNING) {
   const mock = mockFetch([{ path: URL_, body: b }, { path: `${URL_}/design`, body: design(over) }, ...more]);
@@ -23,10 +23,10 @@ const json = (value: unknown) => new File([JSON.stringify(value)], "ban.json", {
 
 test("nói rõ khác gì với bản đang chạy, rồi phát hành", async () => {
   const { calls, section, user } = await open({ changes: [...CHANGED,
-    { section: "rules", name: "Duyệt chi", kind: "added" }, { section: "workflows", name: "Đơn cũ", kind: "removed" }] }, [PUBLISHING]);
+    { section: "rules", name: "Duyệt chi", kind: "added", details: [], more: 0 }, { section: "workflows", name: "Đơn cũ", kind: "removed", details: [], more: 0 }] }, [PUBLISHING]);
   expect(section.getByText(/Khác với bản 1 đang chạy/)).toBeInTheDocument();
   expect(section.getAllByRole("listitem").map((x) => x.textContent)).toEqual([
-    "Sửa tham số: Mức chiết khấu tự duyệt", "Thêm quy tắc: Duyệt chi", "Bỏ luồng: Đơn cũ"]);
+    "Sửa tham số: Mức chiết khấu tự duyệtMặc định: 5 → 7", "Mặc định: 5 → 7", "Thêm quy tắc: Duyệt chi", "Bỏ luồng: Đơn cũ"]);
   await user.click(section.getByRole("button", { name: "Phát hành" }));
   expect(sent(calls, "publish")).toEqual([{ revision: 3 }]);
   expect(await screen.findByText("Đang phát hành")).toBeInTheDocument();
@@ -96,8 +96,8 @@ test("dùng mẫu thì hỏi lại, vì bản nháp đang có sẽ mất", async
 });
 
 const RELEASES = [
-  { version: 2, created_at: "2026-12-29T03:00:00Z", created_by: "lan@example.vn", running: true },
-  { version: 1, created_at: "2026-12-28T03:00:00Z", created_by: "admin@example.vn", running: false },
+  { version: 2, created_at: "2026-12-29T03:00:00Z", created_by: "lan@example.vn", running: true, reason: null },
+  { version: 1, created_at: "2026-12-28T03:00:00Z", created_by: "admin@example.vn", running: false, reason: null },
 ];
 
 test("dùng lại bản cũ thì hỏi lại rồi gửi đúng số bản", async () => {
@@ -109,8 +109,10 @@ test("dùng lại bản cũ thì hỏi lại rồi gửi đúng số bản", asy
   await user.click(within(rows[1]).getByRole("button", { name: "Dùng lại bản này" }));
   const dialog = within(screen.getByRole("dialog", { name: "Dùng lại bản 1?" }));
   expect(dialog.getByText(/Bản nháp giữ nguyên/)).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Dùng lại" })).toBeDisabled();
+  await user.type(dialog.getByLabelText("Vì sao dùng lại"), " Tính sai chiết khấu ");
   await user.click(dialog.getByRole("button", { name: "Dùng lại" }));
-  expect(sent(calls, "publish")).toEqual([{ version: 1 }]);
+  expect(sent(calls, "publish")).toEqual([{ version: 1, reason: "Tính sai chiết khấu" }]);
   expect(await screen.findByText("Đang phát hành")).toBeInTheDocument();
 });
 
@@ -124,13 +126,14 @@ test("người khác vừa sửa bản nháp thì hiện bản của họ, chưa
 });
 
 test("lần gửi trước không rõ kết quả thì nói ra, và gửi lại được bản đang chạy để bỏ nó", async () => {
-  const releases = [{ ...RELEASES[0], running: false }, { ...RELEASES[1], running: true }];
+  const releases = [{ ...RELEASES[0], running: false, reason: null }, { ...RELEASES[1], running: true, reason: null }];
   const { calls, section, user } = await open({ releases, unanswered: 2 }, [PUBLISHING]);
   expect(section.getByText(/Chưa rõ bản chạy đã nhận bản 2 chưa/)).toBeInTheDocument();
   const row = within(section.getAllByRole("row")[2]);
   await user.click(row.getByRole("button", { name: "Dùng lại bản này" }));
+  await user.type(screen.getByLabelText("Vì sao dùng lại"), "Bỏ bản lỗi");
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Dùng lại" }));
-  expect(sent(calls, "publish")).toEqual([{ version: 1 }]);
+  expect(sent(calls, "publish")).toEqual([{ version: 1, reason: "Bỏ bản lỗi" }]);
 });
 
 test("đang gửi thì chưa nói là không rõ kết quả", async () => {
@@ -152,4 +155,11 @@ test("tải bản nháp xuống", async () => {
 test("sửa mặc định của con số doanh nghiệp đang tự đặt thì nói trước là chưa có tác dụng", async () => {
   const { section } = await open({ changes: CHANGED }, [{ path: `${URL_}/config`, body: config({}, { held: ["Mức chiết khấu tự duyệt"] }) }]);
   expect(await section.findByText(/đang tự đặt Mức chiết khấu tự duyệt/)).toHaveTextContent("chưa có tác dụng");
+});
+
+test("mỗi khác biệt nói rõ chỗ nào, trước và sau; nhiều chỗ thì gập lại", async () => {
+  const many = Array.from({ length: 5 }, (_, i) => ({ where: `Cột › ${i}`, before: null, after: "mới" }));
+  const { section } = await open({ changes: [...CHANGED, { section: "views", name: "Đơn của tôi", kind: "changed", details: [...many], more: 3 }] });
+  expect(await section.findByText(/Mặc định/)).toHaveTextContent("Mặc định: 5 → 7");
+  expect(section.getByText("8 chỗ đổi")).toBeInTheDocument();
 });

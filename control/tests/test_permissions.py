@@ -35,6 +35,7 @@ RIGHTS = {
     ("GET", ONE + "/design"): ("member", None),
     ("GET", ONE + "/design/file"): ("member", None),
     ("GET", ONE + "/design/doc"): ("member", None),
+    ("GET", ONE + "/design/preview/{view_id}"): ("member", None),
     ("PATCH", ONE + "/design/items"): ("member", {"edits": [{"section": "org_units", "key": "x"}]}),
     ("PUT", ONE + "/design/file"): ("member", {"revision": 1, "doc": {}}),
     ("POST", ONE + "/design/example"): ("member", {"revision": 1}),
@@ -107,7 +108,9 @@ def test_table_of_rights(route, raw_client, client, lan, minh, shop, session):
     who, body = RIGHTS[route]
     if "{version}" in path:
         assert client.post(shop + "/publish").status_code == 202
-    path = path.format(slug="thu-lan", user_id=user_id(session, MINH), version=1, no=1)
+    if "{view_id}" in path:
+        assert client.post(shop + "/design/example", json={"revision": 1}).status_code == 200
+    path = path.format(slug="thu-lan", view_id="view_my_kpi", user_id=user_id(session, MINH), version=1, no=1)
     for browser, refused in zip((raw_client, minh, lan, client), (*REFUSED[who], None), strict=True):
         r = browser.request(method, path, json=body)
         if refused:

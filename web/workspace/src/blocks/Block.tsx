@@ -2,10 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type BlockData, type BlockSpec, type Filters, type Row } from "../api";
 import { download } from "../sheet";
 import { when } from "../format";
-import { Calendar } from "./Calendar";
-import { Chart } from "./Chart";
-import { Metric } from "./Metric";
-import { DataTable } from "./DataTable";
+import { Body } from "./Body";
 
 type Props = { view: string; spec: BlockSpec; filters: Filters; waiting?: boolean; href?: string;
   actions?: (row: Row) => ReactNode; // nút trên từng dòng
@@ -53,11 +50,4 @@ export function Block({ view, spec, filters, waiting, href, actions, exportLabel
       )}
     </section>
   );
-}
-
-function Body({ spec, data, range, actions }: { spec: BlockSpec; data: BlockData; range?: [string, string]; actions?: (row: Row) => ReactNode }) {
-  if (spec.kind === "metric") return <Metric show={spec.show} row={data.rows[0] ?? {}} />;
-  if (spec.kind === "calendar") return <Calendar show={spec.show} rows={data.rows} range={range} actions={actions} />;
-  if (!data.rows.length) return <p className="muted">Không có dòng nào.</p>;
-  return spec.kind === "chart" ? <Chart show={spec.show} rows={data.rows} /> : <DataTable show={spec.show} rows={data.rows} more={data.more} actions={actions} />;
 }

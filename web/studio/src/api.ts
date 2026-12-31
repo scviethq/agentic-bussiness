@@ -1,3 +1,5 @@
+import type { Row, Show, Size } from "../../workspace/src/api";
+
 export type InstanceOut = {
   status: string;
   status_reason: string | null;
@@ -41,8 +43,8 @@ export type Server = { key: string; name: string; country: string; is_default: b
 export type Backup = { name: string; size: number; taken_at: string; label: string | null };
 
 export type Finding = { code: string; message: string; blocking: boolean };
-export type Change = { section: string; name: string; kind: "added" | "changed" | "removed" };
-export type ReleaseOut = { version: number; created_at: string; created_by: string; running: boolean };
+export type Change = { section: string; name: string; kind: "added" | "changed" | "removed"; details: { where: string; before: string | null; after: string | null }[]; more: number };
+export type ReleaseOut = { version: number; created_at: string; created_by: string; running: boolean; reason: string | null };
 export type DesignOut = {
   revision: number;
   findings: Finding[];
@@ -62,11 +64,22 @@ export type DataObject = { module_instance_id: string; table: string; label?: st
 export type SystemAccess = { external_role_ids: string[]; module_access: Record<string, "read" | "write">; tools?: Record<string, "allow" | "deny"> };
 export type Start = { manual?: object; assigned?: object; schedule?: { time: string; days?: string[]; month_day?: number | "last" }; event?: object };
 export type Duty = { name: string; module_instance_ids: string[]; writes: boolean; performed_by: "person" | "agent_draft" | "agent"; start?: Start; agent_id?: string; workflow_id?: string; view_id?: string; description?: string };
-export type Role = { label: string; scope: string; enabled: boolean; template?: string; source_module_type?: string; description?: string; system_access?: Record<string, SystemAccess>; duties?: Record<string, Duty>; [more: string]: unknown };
+export type Role = { label: string; scope: string; enabled: boolean; template?: string; source_module_type?: string; description?: string; system_access?: Record<string, SystemAccess>; duties?: Record<string, Duty>; menu?: Record<string, MenuItem>; home?: Record<string, HomeCard>; [more: string]: unknown };
+export type MenuItem = { group?: string; order: number; hide_methods?: string[] };
+export type HomeCard = { view_id: string; block: string; order: number; size?: Size };
+export type Source = { tool: string; module_instance_id?: string; with?: Record<string, unknown> };
+export type ViewBlock = { kind: string; title?: string; order: number; size?: Size; source?: Source; sources?: { left: Source; right: Source }; show: Show };
+export type ViewFilter = { label: string; type: string; default?: unknown; options?: string[] };
+export type ViewMethod = { label: string; on: { block?: string; event: string }; run: { tool?: string; workflow_id?: string; ask_agent?: string; open_view_id?: string; export?: string }; with?: Record<string, unknown>; [more: string]: unknown };
+export type ViewDoc = { label: string; module_instance_id: string; template?: string; filters?: Record<string, ViewFilter>; blocks: Record<string, ViewBlock>; methods?: Record<string, ViewMethod>; description?: string };
+export type ReadTool = { label: string; module_type: string; filters: string[]; fields: Record<string, { label: string; format: string }> };
+export type ViewTemplate = { id: string; module_type: string; view: Omit<ViewDoc, "module_instance_id">; workflow_ids: string[] };
+/** Màn hình vẽ bằng số liệu mẫu. */
+export type PreviewOut = { label: string; range: [string, string] | null; blocks: { key: string; kind: string; title: string | null; size: Size; show: Show; ready: boolean; rows: Row[]; more: boolean; reason: string | null; missing: string[] }[] };
 export type Platform = { key: string; name: string; version: string; kind: Connection["kind"]; personal: Record<string, Record<string, string>>; entities: Record<string, { read: "live" | "list" | "import" | "none"; fields: Record<string, Column> }> };
 export type RoleTemplate = { key: string; label: string; scope: string; source_module_type: string | null; access: Record<string, "read" | "write">; duties: [string, string, boolean][] };
 export type DesignCatalog = {
-  platforms: Platform[]; role_templates: RoleTemplate[];
+  platforms: Platform[]; role_templates: RoleTemplate[]; view_templates: ViewTemplate[]; read_tools: Record<string, ReadTool>;
   entities: Record<string, { label: string; shared: boolean; module_type: string; fields: Record<string, { label: string; personal: string | null }> }>;
 };
 export type ModuleInstance = { type: string; code: string; label?: string; system_id: string; description?: string; org_unit_ids?: string[]; data?: Record<string, DataFeed> };
@@ -77,7 +90,7 @@ export type Profile = {
 };
 /** Chỉ những phần các trang đang sửa được; phần còn lại vẫn nằm nguyên trong bản nháp. */
 export type Doc = { business: Profile; org_units: Record<string, OrgUnit>; systems: Record<string, SourceSystem>; module_instances: Record<string, ModuleInstance>;
-  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, { name: string }>; agents?: Record<string, { name?: string; label?: string }>; views?: Record<string, { label: string }> };
+  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, { name: string }>; agents?: Record<string, { name?: string; label?: string }>; views?: Record<string, ViewDoc> };
 export type DraftOut = { revision: number; doc: Doc };
 /** `before` là nội dung người sửa đã thấy, null là chưa có; `value` null là bỏ. */
 export type Edit = { section: keyof Doc; key?: string; before: unknown; value: unknown };
@@ -216,11 +229,12 @@ export const api = {
   createBusiness: (body: BusinessIn) => request<BusinessOut>("POST", "/api/businesses", body),
   /** Không ghi số bản thì phát hành bản nháp; có số thì dùng lại bản đó. */
   /** Gửi bản nháp (`revision`: lần sửa đang nhìn thấy), hoặc dùng lại một bản cũ. */
-  publish: (slug: string, what: { revision: number } | { version: number }) => request<BusinessOut>("POST", at(slug, "publish"), what),
+  publish: (slug: string, what: { revision: number } | { version: number; reason: string }) => request<BusinessOut>("POST", at(slug, "publish"), what),
   design: (slug: string) => request<DesignOut>("GET", at(slug, "design")),
   uploadDesign: (slug: string, revision: number, doc: unknown) =>
     request<DesignOut>("PUT", at(slug, "design/file"), { revision, doc }),
   draft: (slug: string) => request<DraftOut>("GET", at(slug, "design/doc")),
+  preview: (slug: string, view: string) => request<PreviewOut>("GET", at(slug, `design/preview/${encodeURIComponent(view)}`)),
   editDraft: (slug: string, edits: Edit[]) => request<DraftOut>("PATCH", at(slug, "design/items"), { edits }),
   useExample: (slug: string, revision: number) => request<DesignOut>("POST", at(slug, "design/example"), { revision }),
   draftFile: (slug: string) => at(slug, "design/file"),

@@ -31,10 +31,10 @@
 
 ## 0.13.0. Màn hình và phát hành
 
-- [ ] **10. Trang Màn hình:** chọn khối, cột, nút; menu và trang chủ của từng vai trò; xem trước với số mẫu.
-- [ ] **11. Xem khác biệt chi tiết** tới từng trường trước khi phát hành, hỏi lý do khi lùi bản.
-- [ ] **12. Hai bộ màn hình còn lại** của Workspace.
-- [ ] **13. Đi trọn:** tạo doanh nghiệp mới chỉ bằng màn hình, có test trên trình duyệt.
+- [x] **10. Trang Màn hình:** chọn khối, cột, nút; menu và trang chủ của từng vai trò; xem trước với số mẫu.
+- [x] **11. Xem khác biệt chi tiết** tới từng trường trước khi phát hành, hỏi lý do khi lùi bản.
+- [x] **12. Hai bộ màn hình còn lại** của Workspace.
+- [x] **13. Đi trọn:** tạo doanh nghiệp mới chỉ bằng màn hình, có test trên trình duyệt.
 - [ ] **14. Lên server 0.13.0.**
 
 ## Phải đúng
