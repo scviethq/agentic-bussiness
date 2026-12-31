@@ -151,10 +151,36 @@ def test_each_service_holds_only_its_own_secrets(stack):
         return {k for k in ("COOLIFY_TOKEN", "SIGNING_PRIVATE_KEY", "DATABASE_URL") if k in env}
 
     assert holds("studio-web") == set()
+    assert holds("studio-ai") == set()
     assert holds("studio-api") == {"DATABASE_URL"}
     assert holds("studio-worker") == {"DATABASE_URL", "SIGNING_PRIVATE_KEY", "COOLIFY_TOKEN"}
     labels = inspect(stack, "studio-api", ".Config.Labels")
     assert not [k for k in labels if k.startswith("traefik")]
+
+
+def test_assistant_answers_and_changes_nothing_until_accepted(stack):
+    """Cổng AI chưa có khóa thì trả lời bằng model giả, nên không gọi ra ngoài."""
+    at = "/api/businesses/thu-ai"
+    assert stack.admin.post("/api/businesses", json={"name": "Công ty Thử AI", "slug": "thu-ai", "business_types": ["wholesale"], "modules": ["sales"],
+                                                     "server": "local"}).status_code == 201
+    assert stack.admin.post(f"{at}/design/example", json={"revision": 1}).status_code == 200
+    assert stack.admin.get("/api/assistant").json()["down"] is None
+    assert stack.admin.post(f"{at}/assist", json={"question": "Đổi mức chiết khấu tự duyệt thành 6%"}).status_code == 202
+    wait_until(lambda: stack.admin.get(f"{at}/assist").json()[-1]["status"] != "running", timeout=20)
+    turn = stack.admin.get(f"{at}/assist").json()[-1]
+
+    def allowed():
+        return stack.admin.get(f"{at}/design/doc").json()["doc"]["params"]["self_approve_max"]["default"]
+
+    assert turn["fake"] and turn["proposal"]["changes"][0]["details"][0]["after"] == "6" and allowed() == 5
+    assert stack.admin.post(f"{at}/assist/{turn['id']}/accept").status_code == 200 and allowed() == 6
+
+
+def test_only_the_ai_part_can_reach_outside(stack):
+    networks = {s: set(inspect(stack, s, ".NetworkSettings.Networks")) for s in ("studio-ai", "studio-api", "studio-db")}
+    assert networks["studio-ai"] == {f"{stack.name}_inner", f"{stack.name}_ai-out"}
+    assert networks["studio-api"] == networks["studio-db"] == {f"{stack.name}_inner"}
+    stack.compose("exec", "-T", "studio-ai", "sh", "-c", "umask 077; echo x > /ai-secrets/thu && rm /ai-secrets/thu")  # người chạy ghi được khóa
 
 
 def test_image_holds_nothing_extra(stack):

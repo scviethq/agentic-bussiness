@@ -29,6 +29,13 @@ RIGHTS = {
     ("GET", "/api/catalog"): ("user", None),
     ("GET", "/api/catalog/design"): ("user", None),
     ("GET", "/api/servers"): ("user", None),
+    ("GET", "/api/assistant"): ("user", None),
+    ("PUT", "/api/assistant/key"): ("admin", {"key": "x"}),
+    ("DELETE", "/api/assistant/key"): ("admin", None),
+    ("GET", ONE + "/assist"): ("member", None),
+    ("POST", ONE + "/assist"): ("member", {"question": "đổi"}),
+    ("POST", ONE + "/assist/{turn_id}/accept"): ("member own", None),
+    ("POST", ONE + "/assist/{turn_id}/drop"): ("member own", None),
     ("GET", "/api/businesses"): ("user", None),
     ("POST", "/api/businesses"): ("user", BUSINESS | {"slug": "cai-khac"}),
     ("GET", ONE): ("member", None),
@@ -76,6 +83,7 @@ REFUSED = {  # (ai làm được) -> mã trả về cho người ngoài, BA khô
     "open": (None, None, None),
     "user": (401, None, None),
     "member": (401, 404, None),
+    "member own": (401, 404, None),  # vào được doanh nghiệp, nhưng chỉ thấy thứ của chính mình
     "member admin": (401, 404, 403),
     "admin": (401, 403, 403),
 }
@@ -114,12 +122,14 @@ def test_table_of_rights(route, raw_client, client, lan, minh, shop, session):
         assert client.post(shop + "/publish").status_code == 202
     if "{view_id}" in path:
         assert client.post(shop + "/design/example", json={"revision": 1}).status_code == 200
-    path = path.format(slug="thu-lan", view_id="view_my_kpi", user_id=user_id(session, MINH), version=1, no=1)
+    path = path.format(slug="thu-lan", view_id="view_my_kpi", user_id=user_id(session, MINH), version=1, no=1, turn_id=uuid.uuid4())
     for browser, refused in zip((raw_client, minh, lan, client), (*REFUSED[who], None), strict=True):
         r = browser.request(method, path, json=body)
         if refused:
             assert r.status_code == refused, r.text
             assert refused != 404 or r.json() == UNKNOWN
+        elif who == "member own":
+            assert r.status_code == 404 and r.json() != UNKNOWN
         elif who == "open":
             assert r.json().get("detail") != "Hãy đăng nhập"
         else:

@@ -18,6 +18,7 @@ dependencies = [
     "agentic-modules",
     "blueprint",
     "agentic-login",
+    "ai-gateway",
     "release-signing",
 ]
 
@@ -27,6 +28,7 @@ agentic-adapters = { workspace = true }
 agentic-modules = { workspace = true }
 blueprint = { workspace = true }
 agentic-login = { workspace = true }
+ai-gateway = { workspace = true }
 release-signing = { workspace = true }
 
 [build-system]

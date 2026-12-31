@@ -60,3 +60,11 @@ def test_details_are_capped(minh_phat, patch):
     blocks = {f"b{i}": {"label": f"Ô {i}"} for i in range(30)}
     (one,) = changes(patch(minh_phat, [(("workflows", "wf_wholesale_order", "steps"), {**steps, **blocks})]), minh_phat)
     assert len(one.details) == 20 and one.more == 10
+
+
+def test_full_tells_everything_about_a_new_item(minh_phat, patch):
+    rule = {**minh_phat["rules"]["rule_discount_approval"], "name": "Mới"}
+    (one,) = changes(minh_phat, patch(minh_phat, [(("rules", "rule_moi"), rule)]), full=True)
+    said = {d.where: d.after for d in one.details}
+    assert said["Dòng › thứ 1 › Kết quả › Các cấp duyệt › thứ 1 › thứ 1 › Vai trò"] == minh_phat["roles"]["role_company_director"]["label"]
+    assert all(d.before is None for d in one.details) and one.more == 0

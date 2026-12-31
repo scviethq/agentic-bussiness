@@ -65,6 +65,24 @@ Những điều nên biết trước:
 - Bảng quyết định có mức riêng của chi nhánh thì chạy thử chỉ hỏi bảng chung.
 - AI đang chạy bằng model giả cho tới khi có khóa của nhà cung cấp.
 
+## Nhờ trợ lý sửa
+
+Nút **Trợ lý** ở góc phải trên, có ở mọi trang khai. Viết điều cần đổi bằng lời, ví dụ "nhân viên được tự duyệt chiết khấu tới 6%", hoặc dán một đoạn quy chế. Trợ lý đọc bản nháp, thử trên một bản sao, rồi đưa ra đề xuất gồm:
+
+- từng chỗ đổi, trước và sau; phần mới thêm thì bấm **Xem nội dung** để đọc hết;
+- lý do, và điều khoản nếu bạn dán tài liệu;
+- lỗi mới sinh ra và kịch bản mẫu sẽ không đạt.
+
+Bấm **Nhận** thì các chỗ đổi mới vào bản nháp. Bấm **Bỏ** thì không có gì đổi. Trợ lý không tự lưu, không tự phát hành: bản đang chạy vẫn như cũ cho tới khi bạn phát hành.
+
+Những điều nên biết trước:
+
+- **Chưa có khóa AI thì AI giả trả lời.** Nó chỉ hiểu câu đổi một con số có sẵn ở trang Quy tắc, đủ để tập các bước.
+- Đừng ghi điện thoại, số căn cước hay email vào câu hỏi; trang sẽ từ chối gửi. Tên người thì trang không nhận ra được, nên tự bỏ đi trước khi dán tài liệu.
+- Ai sửa bản nháp sau khi trợ lý đọc, kể cả kéo khối trên hình, thì đề xuất đó hết dùng được. Bấm **Hỏi lại**.
+- Mỗi người chỉ thấy câu hỏi của mình.
+- Mỗi câu hỏi và mỗi tháng có mức tiền tối đa. Hết mức tháng thì trợ lý nghỉ, các trang khai vẫn dùng bình thường.
+
 ## Màn hình của từng vai trò
 
 1. Chọn **Vai trò**. Chỉ chọn được màn hình thuộc các phân hệ mà vai trò đã có quyền xem.
@@ -94,6 +112,7 @@ Trước khi phát hành, danh sách khác biệt ghi rõ từng chỗ: trước
 | Không thấy nút **Bỏ** ở một đơn vị | Còn đơn vị bên dưới, hoặc đó là đơn vị gốc |
 | Không thấy nút **Bỏ** ở một phần mềm | Còn phân hệ bên trong, đang cấp số liệu, hoặc là phần mềm duy nhất |
 | "… chỗ nên xem lại ở trang này" | Không chặn phát hành. Bấm vào để xem, ví dụ số liệu mà bộ nối chưa đọc được |
+| "Bản nháp đã đổi kể từ lúc trợ lý đọc" | Bấm **Hỏi lại** ở đề xuất đó để có đề xuất mới |
 | Lỗi ghi "(sửa bằng file)" | Lỗi ở phần chưa có trang sửa, như ruột của biểu mẫu nhập |
 | Kịch bản của luồng ghi **Chưa chạy** | Bản nháp còn lỗi phải sửa. Sửa hết lỗi thì kịch bản tự chạy |
 | Kịch bản mẫu ghi **Sai** | Quy tắc đã đổi nên trả lời khác trước. Đổi có chủ ý thì bấm **Mở**, thử lại rồi lưu lại kịch bản; không thì sửa lại quy tắc |

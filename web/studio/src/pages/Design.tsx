@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useId, useState, type ChangeEvent } from "react";
-import { ApiError, api, type BusinessOut, type Change, type DesignOut, type Problem } from "../api";
+import { ApiError, api, type BusinessOut, type DesignOut, type Problem } from "../api";
 import { when } from "../format";
+import { changeText, Details } from "./Changes";
 import { Panel } from "./Panel";
 
 const MAX_BYTES = 1_000_000;
-const KIND: Record<Change["kind"], string> = { added: "Thêm", changed: "Sửa", removed: "Bỏ" };
-const SECTION: Record<string, string> = {
-  business: "thông tin doanh nghiệp", org_units: "đơn vị", systems: "phần mềm nguồn", module_instances: "phân hệ",
-  roles: "vai trò", data_objects: "bảng dữ liệu", params: "tham số", param_checks: "điều kiện của tham số", rules: "quy tắc",
-  workflows: "luồng", agents: "agent", ai: "cấu hình AI", views: "màn hình", tests: "kịch bản mẫu",
-};
 const FIRST: Record<string, string> = { paused: "Hãy bấm Chạy lại trước.", removed: "Hãy bấm Dựng lại trước." };
 
 type Props = {
@@ -28,23 +23,6 @@ async function readDesign(file: File): Promise<object | string> {
     if (doc && typeof doc === "object" && !Array.isArray(doc)) return doc;
   } catch { /* báo ở dưới */ }
   return `“${file.name}” không phải file bản thiết kế`;
-}
-
-function changeText(c: Change): string {
-  const what = `${KIND[c.kind]} ${SECTION[c.section] ?? c.section}`;
-  return c.name ? `${what}: ${c.name}` : what;
-}
-
-/** Từng chỗ đổi, trước và sau. Nhiều quá thì gập lại. */
-function Details({ change: c }: { change: Change }) {
-  if (!c.details.length) return null;
-  const list = (
-    <ul className="bullets small-list">
-      {c.details.map((d, i) => <li key={i}>{d.where}{d.where && ": "}{d.before === null ? <>thêm {d.after}</> : d.after === null ? <>bỏ {d.before}</> : <>{d.before} → <b>{d.after}</b></>}</li>)}
-      {c.more > 0 && <li className="muted">và {c.more} chỗ nữa</li>}
-    </ul>
-  );
-  return c.details.length > 4 ? <details><summary>{c.details.length + c.more} chỗ đổi</summary>{list}</details> : list;
 }
 
 export function Design({ business: b, busy, act }: Props) {

@@ -21,3 +21,5 @@ def test_a_new_business_using_only_the_pages(control, worker, tmp_path):
              "origin": ORIGIN, "dist": str(tmp_path / "dist"), "slug": SLUG + "di-thu", "password": "mat-khau-thu-dai", "shots": str(tmp_path)}
     r = subprocess.run(["node", str(REPO / "tests/e2e/walk.mjs"), json.dumps(given)], capture_output=True, text=True, timeout=480)
     assert r.returncode == 0, f"{r.stdout}{r.stderr}ảnh ở {tmp_path}"
+    released = control.http.get(f"/businesses/{given['slug']}/releases/1/file").json()
+    assert [p["default"] for p in released["params"].values()] == [6]  # số trợ lý đề xuất, sau khi người bấm Nhận, đã đi vào bản phát hành

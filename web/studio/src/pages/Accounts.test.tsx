@@ -52,7 +52,7 @@ test("thêm người rồi chép đường dẫn để gửi", async () => {
   await user.click(screen.getByRole("button", { name: "Chép" }));
   expect(await navigator.clipboard.readText()).toBe(LINK);
   expect(screen.getByRole("button", { name: "Đã chép" })).toBeInTheDocument();
-  expect(calls.filter((c) => c.method === "GET").length).toBe(2);
+  expect(calls.filter((c) => c.method === "GET" && c.path === "/api/users").length).toBe(2);
 });
 
 test("email đã có tài khoản: giữ nguyên ô đã gõ", async () => {

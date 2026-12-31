@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Khung sửa một phần tử: lưu hỏng thì giữ nguyên những gì đã gõ. */
 export function Form({ title, onSave, onClose, onRemove, removeWarning, children }: {
@@ -12,10 +12,16 @@ export function Form({ title, onSave, onClose, onRemove, removeWarning, children
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   async function run(work: () => Promise<string | null>) {
     setBusy(true);
     setError(null);
     const wrong = await work();
+    if (!here.current) { // đã mở mục khác trong lúc lưu: đừng đóng khung của mục đó, mà lưu hỏng thì vẫn phải nói
+      if (wrong) window.alert(`Chưa lưu được “${title}”. ${wrong}`);
+      return;
+    }
     setBusy(false);
     if (wrong) setError(wrong); else onClose();
   }

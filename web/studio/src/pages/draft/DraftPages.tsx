@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Catalog, type DesignCatalog, type Finding } from "../../api";
 import { AiFields } from "./AiFields";
+import { Assistant } from "./Assistant";
 import { Connections } from "./Connections";
 import { Flows } from "./Flows";
 import { Organisation } from "./Organisation";
@@ -17,6 +18,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [known, setKnown] = useState<DesignCatalog | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const [helping, setHelping] = useState(false);
   useEffect(() => { Promise.all([api.catalog(), api.designCatalog()]).then(([a, b]) => { setCatalog(a); setKnown(b); }).catch((e: Error) => setTrouble(e.message)); }, []);
   const wrong = draft?.findings.filter((f) => f.blocking) ?? [];
   const notes = draft?.findings.filter((f) => !f.blocking && pageOf(f, draft.doc) === step) ?? [];
@@ -28,7 +30,9 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
   );
   return (
     <main className="design">
-      <a href={`#/b/${slug}`}>← {draft?.doc.business.name ?? slug}</a>
+      <div className="row"><a className="grow" href={`#/b/${slug}`}>← {draft?.doc.business.name ?? slug}</a>
+        {draft && !helping && <button onClick={() => setHelping(true)}>Trợ lý</button>}</div>
+      {draft && helping && <Assistant slug={slug} draft={draft} onClose={() => setHelping(false)} />}
       <nav className="tabs" aria-label="Các bước khai">
         {STEPS.map(([key, label]) => <a key={key} href={`#/b/${slug}/${key}`} aria-current={key === step ? "page" : undefined} ref={key === step ? (a) => a?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined}>{label}</a>)}
       </nav>

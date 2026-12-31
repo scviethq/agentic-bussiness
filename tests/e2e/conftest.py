@@ -59,10 +59,22 @@ def env(tmp_path_factory):
     assert [p for p in range(PORTS[0], PORTS[1] + 1) if accepts(p)] == []
 
 
-@pytest.fixture
-def control(env):
+@pytest.fixture(scope="session")
+def ai_url(env):
+    """Cổng AI của Studio, chưa có khóa nên model giả trả lời."""
     port = free_port()
-    p = Process(["uvicorn", "--factory", "control.api:build_app", "--port", str(port)], dict(env),
+    p = Process(["uvicorn", "--factory", "ai_gateway.main:app", "--port", str(port)], {**env, "AI_SECRETS_DIR": str(Path(env["LOG_DIR"], "ai"))}, Path(env["LOG_DIR"], "ai.log"))
+    try:
+        wait_until(lambda: accepts(port), timeout=30, every=0.2)
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        p.kill()
+
+
+@pytest.fixture
+def control(env, ai_url):
+    port = free_port()
+    p = Process(["uvicorn", "--factory", "control.api:build_app", "--port", str(port)], {**env, "AI_URL": ai_url},
                 Path(env["LOG_DIR"], "api.log"))
     p.http = httpx.Client(base_url=f"http://127.0.0.1:{port}/api", timeout=40,
                           headers={"Origin": ORIGIN})

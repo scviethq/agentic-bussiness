@@ -140,3 +140,23 @@ def test_the_fake_model_does_not_take_the_date_for_a_quantity():
     said = "Hôm nay là thứ Tư, 2026-12-30.\nLập đơn: 3 MAU-02 chiết khấu 2%"
     [use] = fake.ask("", [tool], [{"role": "user", "content": said}])["content"]
     assert use["input"]["items"] == [{"product_id": "MAU-02", "quantity": 3}]
+
+
+def _design(*messages):
+    from ai_gateway import fake
+    tools = [{"name": n, "description": "x", "input_schema": {"type": "object", "properties": {}}} for n in ("doc_ban_nhap", "gui_de_xuat")]
+    return fake.ask("", tools, list(messages))
+
+
+@pytest.mark.parametrize("question, value", [("đổi mức đơn giá trị lớn thành 300 triệu", 300_000_000), ("đơn giá trị lớn là 1.500.000 đồng", 1_500_000), ("đơn giá trị lớn từ 2 tỷ xuống 1,5 tỷ", 1_500_000_000)])
+def test_fake_designer_changes_one_number(question, value):
+    asked = {"role": "user", "content": question}
+    first = _design({"role": "user", "content": "cũ"}, {"role": "assistant", "content": "đáp"}, asked)
+    params = {"big_order": {"label": "Đơn giá trị lớn", "type": "money", "default": 1}, "x": {"label": "Chiết khấu", "type": "percent", "default": 1}}
+    result = {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": json.dumps(params)}]}
+    (use,) = _design(asked, {"role": "assistant", "content": first["content"]}, result)["content"]
+    assert use["name"] == "gui_de_xuat" and use["input"]["edits"] == [{"section": "params", "key": "big_order", "value": {**params["big_order"], "default": value}}]
+
+
+def test_fake_designer_says_what_it_understands():
+    assert _design({"role": "user", "content": "vẽ giúp tôi một luồng"})["content"][0]["text"].startswith("Tôi là AI giả")
