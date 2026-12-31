@@ -37,8 +37,8 @@ try {
   await page.getByText("Tạo doanh nghiệp").first().click();
   await page.getByLabel("Tên doanh nghiệp").fill("Công ty Đi Thử");
   await page.getByLabel("Tên miền con").fill(slug);
-  await page.getByLabel("Bán buôn").check();
-  await page.getByLabel("Bán hàng").check();
+  await page.getByLabel("Bán buôn", { exact: true }).check();
+  await page.getByLabel("Bán hàng", { exact: true }).check();
   await page.getByLabel("Kế toán", { exact: true }).check();
   await button("Tạo doanh nghiệp").click();
   await page.getByRole("link", { name: "Sửa trên trang" }).click();
