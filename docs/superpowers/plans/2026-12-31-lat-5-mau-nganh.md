@@ -17,9 +17,9 @@
 
 ## Việc
 
-- [ ] `control/templates.py`: đọc mẫu, đặt tên doanh nghiệp vào mẫu, so, gộp ba bên, khóa, rút mẫu từ bản thiết kế. Kèm test.
-- [ ] Hai file mẫu; test mọi mẫu: đúng schema, không lỗi chặn, kịch bản đạt, không có kết nối hay mã số thuế, bản đã ra không bị sửa.
-- [ ] API: danh sách mẫu, tạo doanh nghiệp từ mẫu, xem khác mẫu, lấy lại theo mẫu, lên bản mới, gắn hoặc thôi theo mẫu; khóa ở mọi đường lưu; quyền; nhật ký.
-- [ ] Studio: chọn mẫu ở trang tạo; trang “So với mẫu”; báo có bản mẫu mới ở trang doanh nghiệp.
-- [ ] Docker: doanh nghiệp bán lẻ tạo từ mẫu, phát hành, chạy thử, đổi con số; đi thử bằng trình duyệt cả lúc mẫu ra bản mới.
-- [ ] Tài liệu, 0.17.0, đưa Studio lên tino2.
+- [x] `control/templates.py`: đọc mẫu, đặt tên doanh nghiệp vào mẫu, so, gộp ba bên, khóa, rút mẫu từ bản thiết kế. Kèm test.
+- [x] Hai file mẫu; test mọi mẫu: đúng schema, không lỗi chặn, kịch bản đạt, không có kết nối hay mã số thuế, bản đã ra không bị sửa.
+- [x] API: danh sách mẫu, tạo doanh nghiệp từ mẫu, xem khác mẫu, lấy lại theo mẫu, lên bản mới, gắn hoặc thôi theo mẫu; khóa ở mọi đường lưu; quyền; nhật ký.
+- [x] Studio: chọn mẫu ở trang tạo; trang “So với mẫu”; báo có bản mẫu mới ở trang doanh nghiệp.
+- [x] Docker: doanh nghiệp bán lẻ tạo từ mẫu, phát hành, chạy thử, đổi con số; đi thử bằng trình duyệt cả lúc mẫu ra bản mới.
+- [x] Tài liệu, 0.17.0, đưa Studio lên tino2.

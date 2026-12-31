@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio | 0.16.0 | 31/12/2026 |
+| Studio | 0.17.0 | 31/12/2026 |
 | "Minh Phát tập", `dnx` | 0.13.0 | 31/12/2026 |
 
 ## Các lát
@@ -18,7 +18,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 2b. Ghi, duyệt, chat với AI | Đang chạy trên server, AI trả lời bằng model giả. Còn thiếu: chạy với AI thật (chờ khóa), ghi vào Odoo của khách (chờ tài khoản), adapter NetSuite (chờ tài khoản). [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
 | 3. Studio khai bằng màn hình | Xong, đang chạy trên server. [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
 | 4. Quy tắc, luồng, trợ lý thiết kế | Xong, đang chạy trên server, trợ lý trả lời bằng AI giả. Còn thiếu: chạy với AI thật (chờ khóa). [Kế hoạch](superpowers/plans/2026-12-31-lat-4-quy-tac-luong-tro-ly.md) |
-| 5 đến 7 | Chưa bắt đầu. Tiếp theo là lát 5 |
+| 5. Mẫu ngành, mô hình thứ hai | Xong, đang chạy trên server. Hai mẫu rút từ bản ví dụ; còn thiếu: đối chiếu với hai khách thật. [Kế hoạch](superpowers/plans/2026-12-31-lat-5-mau-nganh.md) |
+| 6, 7 | Chưa bắt đầu. Tiếp theo là lát 6 |
 
 ## Cần chủ dự án cung cấp
 
@@ -38,6 +39,12 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **31/12/2026, 0.17.0 lên server, chỉ Studio:** tạo doanh nghiệp từ mẫu ngành, trang So với mẫu, lên bản mẫu mới mà giữ phần đã sửa. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md#bắt-đầu-từ-mẫu-ngành), [cách rút mẫu](../templates/README.md). Hai doanh nghiệp giữ 0.13.0.
+  - Mô hình thứ hai là cửa hàng bán lẻ: tạo từ mẫu, phát hành, chạy thử đề nghị chi, mẫu ra bản mới, phát hành lại. Không phải thêm gì vào lõi, phân hệ hay schema cho ngành này.
+  - Quyết định: bản nháp vẫn lưu đầy đủ, phần khác mẫu được tính ra khi cần. Mẫu không chứa phần mềm nguồn, mã số thuế, khai báo dữ liệu cá nhân. Kịch bản trong mẫu ghi rõ con số nó giả định, nên doanh nghiệp đổi mức tiền thì kịch bản không hỏng theo.
+  - Chưa khóa phần nào của mẫu. Đội BA quyết phần nào doanh nghiệp không được sửa.
+  - Lỗi có từ trước, đã sửa: danh sách khác biệt bị hỏng khi khai trường tên khách trong phần mềm nguồn.
+  - Giới hạn: hai mẫu chưa đối chiếu với khách thật; bán lẻ chạy bằng số liệu mẫu vì chưa có bộ nối KiotViet; chưa bấm thử trên Studio thật vì cần tài khoản của BA.
 - **31/12/2026, 0.14.0, 0.15.0, 0.16.0 lên server, chỉ Studio:** trang Quy tắc, trang Luồng (vẽ, chạy thử tình huống, agent, bản đồ doanh nghiệp), và trợ lý thiết kế. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md). Hai doanh nghiệp giữ 0.13.0 vì ba bản này không đổi gì ở phần của họ.
   - Quyết định: trợ lý không có đường lưu hay phát hành. Nó đưa danh sách sửa, người bấm Nhận thì lưu bằng quyền của người đó. Bản nháp đổi sau khi trợ lý đọc thì phải hỏi lại.
   - Quyết định: Studio có dịch vụ `studio-ai` riêng, nơi duy nhất giữ khóa AI và được gọi ra ngoài. Trần 20.000 đồng một câu, 1.000.000 đồng một tháng. [Cách nhập khóa](van-hanh/studio.md#trợ-lý-thiết-kế-và-khóa-ai).
