@@ -61,3 +61,23 @@ def test_results_of_the_sample_scenarios(client, business):
     client.patch(f"{AT}/items", json={"edits": [{"section": "workflows", "key": "wf_quick_order", "before": flow, "value": loop}]})
     left = client.get(f"{AT}/tests").json()["results"]
     assert "test_quick_order_40" not in left and "test_discount_edge" in left
+
+
+def test_flow_check_and_trial_over_http(client, business, doc):
+    client.post(f"{AT}/example", json={"revision": client.get(AT).json()["revision"]})
+    flow = doc["workflows"]["wf_quick_order"]
+    got = client.post(f"{AT}/flow-check", json={"workflow_id": "wf_quick_order", "workflow": flow}).json()
+    assert got["findings"] == [] and got["have"]["decide"] == ["quote"]
+
+    steps = {**flow["steps"], "order": {**flow["steps"]["order"], "next": "quote"}}
+    got = client.post(f"{AT}/flow-check", json={"workflow_id": "wf_quick_order", "workflow": {**flow, "steps": steps}}).json()
+    assert got["have"] == {} and "K02" in {f["code"] for f in got["findings"]}
+    assert client.post(f"{AT}/flow-check", json={"workflow_id": "wf_quick_order", "workflow": {**flow, "ends": {}}}).json()["findings"]
+
+    test = doc["tests"]["test_quick_order_40"]
+    got = client.post(f"{AT}/flow-trial", json={"workflow": flow, "input": test["input"]}).json()
+    assert got["asks"] == "quote"
+    got = client.post(f"{AT}/flow-trial", json={"workflow": flow, "input": test["input"], "answers": test["answers"]}).json()
+    assert got["end"] == "stopped" and got["path"][-1]["to"] == "stopped"
+    assert client.post(f"{AT}/flow-trial", json={"workflow": {}}).status_code == 422
+    assert client.get(f"{AT}/doc").json()["doc"]["workflows"]["wf_quick_order"] == flow  # chỉ tính, không lưu

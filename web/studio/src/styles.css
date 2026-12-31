@@ -133,3 +133,31 @@ button.small { padding: 0.15rem 0.55rem; }
 .tests .bad { color: var(--red); font-weight: 600; }
 .try { background: var(--soft); border-radius: 10px; padding: 0.9rem 1rem; }
 .design fieldset .link { margin: 0; }
+.editor { width: min(84rem, 100vw - 2.5rem); margin-left: calc(50% - min(42rem, 50vw - 1.25rem)); margin-top: 1rem; }
+.editor h2 { margin: 0; }
+.editor-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.editor .panel { margin: 0; }
+.canvas { height: 26rem; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+@media (min-width: 64rem) {
+  .editor-body { grid-template-columns: minmax(0, 1fr) 26rem; }
+  .editor .canvas { height: calc(100vh - 8rem); min-height: 30rem; position: sticky; top: 1rem; }
+}
+.block { box-sizing: border-box; width: 100%; min-height: 76px; display: grid; align-content: center; gap: 0.15rem; padding: 0.5rem 0.75rem; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; font-size: 0.98rem; line-height: 1.2; }
+.block.soft { background: var(--soft); }
+.block.end { border-radius: 38px; text-align: center; border-style: dashed; }
+.block.on { outline: 2px solid var(--ink); }
+.block.wrong { border-color: var(--red); }
+.block.asks { outline: 2px dashed var(--ink); }
+.block.skipped, .react-flow__edge.skipped { opacity: 0.35; }
+.block .small { max-width: none; }
+.block .react-flow__handle { width: 11px; height: 11px; }
+.canvas .react-flow { --xy-edge-stroke: var(--ink2); --xy-edge-label-background-color: var(--bg); --xy-edge-label-color: var(--ink); }
+.react-flow__edge.dead path { stroke-dasharray: 4 4; }
+.react-flow__edge.been path { stroke: var(--red); }
+.canvas .react-flow__controls-button { padding: 5px; width: 28px; height: 28px; border-radius: 0; background: var(--bg); }
+.lane { box-sizing: border-box; border-left: 1px solid var(--line); padding: 0 0.75rem; color: var(--ink2); font-size: 0.85rem; }
+.step-list { margin: 0; padding-left: 1.4rem; display: grid; gap: 0.35rem; }
+.editor .step-list .link, .editor .plain .link, .editor .row .link { margin: 0; }
+.story-steps { margin: 0; padding-left: 1.4rem; display: grid; gap: 0.5rem; }
+.story-steps .link { margin: 0; }
+.design textarea { width: 100%; box-sizing: border-box; font: inherit; }

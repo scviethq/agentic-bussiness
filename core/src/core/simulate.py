@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from .flow import FlowResult, Outcome, StepFailed, Visit, run_flow
+from .flow import FlowResult, Outcome, StepFailed, Visit, _Run, needed_fields, run_flow
 from .refs import MissingValue
 from .rules import NoRule, decide, triggered
 from .worktime import LOCAL
@@ -120,6 +120,86 @@ class _Sample(Scripted):
                 data = {k.removeprefix("all_"): x for k, x in data.items() if k != "items"}
             answers[name] = Outcome(a.get("outcome", "ok"), data)
         super().__init__(answers, rules=doc.get("rules", {}), params=params, facts=test.get("facts", {}))
+
+
+class _Asks(Exception):
+    """Diễn tập tới một bước chưa có câu trả lời."""
+
+    def __init__(self, step: str, missing: str | None = None):
+        self.step, self.missing = step, missing
+
+
+class _TooLong(Exception):
+    pass
+
+
+class _Rehearsal(_Sample):
+    """Như kịch bản mẫu, nhưng thiếu câu trả lời thì dừng lại hỏi thay vì tính là hỏng."""
+
+    def __init__(self, doc: dict, flow: dict, test: dict, params: dict):
+        super().__init__({**doc, "workflows": {**doc.get("workflows", {}), test["workflow_id"]: flow}}, test, params)
+        self.flow, self.turns = flow, 0
+
+    def cancelled(self) -> bool:
+        self.turns += 1
+        if self.turns > 500:  # bản đang vẽ có thể còn vòng
+            raise _TooLong
+        return super().cancelled()
+
+    def answer(self, step: str, default: str | None = None) -> Outcome:
+        if step not in self.answers and (default is None or needed_fields(self.flow, step)):
+            raise _Asks(step)
+        return super().answer(step, default)
+
+    async def subflow(self, v: Visit, step: dict, given: dict) -> FlowResult:
+        if "end" not in self.answer(v.step).data:
+            raise _Asks(v.step)
+        return await super().subflow(v, step, given)
+
+    async def rule(self, v: Visit, step: dict, given: dict) -> dict:
+        try:
+            return await super().rule(v, step, given)
+        except MissingValue as e:
+            name = e.path.removeprefix("$").split(".", 1)[-1]
+            if name in self.rules[step["rule_id"]].get("facts", {}):
+                raise _Asks(v.step, name) from e
+            raise
+
+
+class _Traced(_Run):
+    """Ghi lại đã đi những đường nào, để vẽ lên hình."""
+
+    def __init__(self, *args: Any):
+        super().__init__(*args)
+        self.path: list[dict] = []
+
+    async def visit(self, name: str) -> str:
+        to = await super().visit(name)
+        self.path.append({"step": name, "to": to, "data": self.scope.get(name) or {}})
+        return to
+
+
+def rehearse(doc: dict, flow: dict, given: dict, answers: dict, facts: dict, params: dict) -> dict:
+    """Đi thử một luồng, có thể là bản đang vẽ chưa lưu. `asks` là bước đang chờ câu trả lời; trống là đã chạy xong."""
+    out: dict[str, Any] = {"path": [], "asks": None, "missing": None, "end": None, "result": None, "reason": None, "error": None}
+    params = {k: p["default"] for k, p in doc.get("params", {}).items()} | params
+    try:
+        fx = _Rehearsal(doc, flow, {"workflow_id": "wf_thu", "answers": answers, "facts": facts}, params)
+        run = _Traced(flow, given, params, doc["business"].get("working_time"), fx)
+    except (TypeError, ValueError, LookupError, AttributeError):
+        return out | {"error": "Luồng còn chỗ khai chưa đủ để chạy thử"}
+    try:
+        r = _run(run.go())
+        out |= {"end": r.end or None, "result": r.result, "reason": fx.stuck_reasons[0] if fx.stuck_reasons else None}
+    except _Asks as e:
+        out |= {"asks": e.step, "missing": e.missing}
+    except _TooLong:
+        out["error"] = "Luồng chạy vòng mãi không tới điểm kết thúc"
+    except KeyError as e:
+        out["error"] = f"Luồng dừng vì không có “{e.args[0]}”. Xem lại chỗ nối giữa các bước"
+    except (TypeError, ValueError, ArithmeticError, LookupError, AttributeError):
+        out["error"] = "Không chạy tiếp được, có số liệu điền sai kiểu, ví dụ chữ nằm ở chỗ cần con số"
+    return out | {"path": run.path}
 
 
 def run_tests(doc: dict) -> list[str]:

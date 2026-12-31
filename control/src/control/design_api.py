@@ -2,6 +2,7 @@
 import copy
 import json
 import logging
+import re
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -11,7 +12,8 @@ import sqlalchemy as sa
 from core.catalog import file_feeds, load_catalog
 from core.changes import changes
 from core.checks import Finding, check
-from core.simulate import test_results
+from core.checks.flows import available
+from core.simulate import rehearse, test_results
 from core.trial import trial_flows
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
@@ -285,6 +287,75 @@ def try_rule(slug: str, body: RuleTrialIn, session: SessionDep, user: CurrentUse
     if problems := blueprint.validate({**doc, "rules": {"rule_thu": body.rule}}):
         raise _refuse("Quy tắc còn chỗ điền chưa đúng", problems)
     return RuleTrialOut(**rehearsal.try_rule(doc, body.rule, body.input, body.facts, body.params))
+
+
+class FlowIn(BaseModel):
+    workflow: dict  # luồng đang vẽ, có thể chưa lưu
+
+
+class FlowCheckIn(FlowIn):
+    workflow_id: str = Field(pattern=r"^wf_[a-z0-9][a-z0-9_]{0,39}$")
+
+
+class FlowCheckOut(BaseModel):
+    have: dict[str, list[str]]  # tới mỗi bước thì những bước nào chắc chắn đã xong
+    findings: list[FindingOut]
+
+
+def _with_flow(session: Session, slug: str, user: User, key: str, flow: dict) -> tuple[dict, list[blueprint.Problem]]:
+    doc = session.get(Draft, load_business(session, slug, user).id).doc
+    doc = {**doc, "workflows": {**doc.get("workflows", {}), key: flow}}
+    return doc, blueprint.validate(doc)
+
+
+@router.post("/design/flow-check")
+def check_flow(slug: str, body: FlowCheckIn, session: SessionDep, user: CurrentUser, _: Annotated[None, Depends(check_size)]) -> FlowCheckOut:
+    """Xét luồng đang vẽ: chỗ nào hỏng, và bước nào dùng được dữ liệu của bước nào. Không lưu gì."""
+    doc, problems = _with_flow(session, slug, user, body.workflow_id, body.workflow)
+    if problems:
+        at = f"workflows.{body.workflow_id}"
+        return FlowCheckOut(have={}, findings=[FindingOut(code="K00", message=p.message, blocking=True) for p in problems[:20] if p.path.startswith(at)])
+    mine = re.compile(rf"^{body.workflow_id}(?![a-z0-9_])")
+    return FlowCheckOut(have={k: sorted(v) for k, v in available(body.workflow).items()},
+                        findings=[FindingOut(**asdict(f)) for f in findings(doc) if f.blocking and mine.match(f.message)])
+
+
+class AnswerIn(BaseModel):
+    outcome: str | None = None
+    data: dict[str, Any] = Field(default_factory=dict, max_length=100)
+
+
+class FlowTrialIn(FlowIn):
+    input: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    answers: dict[str, AnswerIn] = Field(default_factory=dict, max_length=200)
+    facts: dict[str, dict[str, Any]] = Field(default_factory=dict, max_length=50)
+    params: dict[str, Any] = Field(default_factory=dict, max_length=200)
+
+
+class WalkedOut(BaseModel):
+    step: str
+    to: str
+    data: dict[str, Any]
+
+
+class FlowTrialOut(BaseModel):
+    path: list[WalkedOut]
+    asks: str | None
+    missing: str | None
+    end: str | None
+    result: str | None
+    reason: str | None
+    error: str | None
+
+
+@router.post("/design/flow-trial")
+def try_flow(slug: str, body: FlowTrialIn, session: SessionDep, user: CurrentUser, _: Annotated[None, Depends(check_size)]) -> FlowTrialOut:
+    """Đi thử một tình huống bằng câu trả lời giả. Chỉ tính, không chạm phần mềm nào, không lưu gì."""
+    doc, problems = _with_flow(session, slug, user, "wf_thu", body.workflow)
+    if problems:
+        raise _refuse("Luồng còn chỗ điền chưa đúng", problems)
+    answers = {k: a.model_dump(exclude_none=True) for k, a in body.answers.items()}
+    return FlowTrialOut(**rehearse(doc, body.workflow, body.input, answers, body.facts, body.params))
 
 
 @router.patch("/design/items")

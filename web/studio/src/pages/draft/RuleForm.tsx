@@ -10,7 +10,7 @@ const ACTIONS: [string, string][] = [["auto", "Tự cho qua, không cần duyệ
 const CALCS: [keyof Calc, string][] = [["add", "Cộng"], ["subtract", "Trừ"], ["multiply", "Nhân"]];
 const SIGN = { add: "+", subtract: "−", multiply: "×" };
 const list = (x?: string | string[]) => (x === undefined ? [] : Array.isArray(x) ? x : [x]);
-const without = <T,>(all: Record<string, T> = {}, key: string): Record<string, T> => { const { [key]: _, ...left } = all; return left; };
+export const without = <T,>(all: Record<string, T> = {}, key: string): Record<string, T> => { const { [key]: _, ...left } = all; return left; };
 
 export function RuleForm({ slug, draft, known, id, start, onClose }: { slug: string; draft: Draft; known: DesignCatalog; id?: string; start: Rule; onClose: () => void }) {
   const { doc } = draft, { rules = {}, tests = {}, module_instances: modules, org_units: units } = doc;
@@ -98,18 +98,20 @@ export function RuleForm({ slug, draft, known, id, start, onClose }: { slug: str
   );
 }
 
-function Inputs({ value, known, locked, onChange }: { value: Record<string, InputField>; known: DesignCatalog; locked: boolean; onChange: (v: Record<string, InputField>) => void }) {
+/** Danh sách ô dữ liệu có tên và loại. `optional`: cho chọn ô nào được để trống. */
+export function Inputs({ legend = "Luồng đưa vào", value, known, locked, optional, onChange }: { legend?: string; value: Record<string, InputField>; known: DesignCatalog; locked?: boolean; optional?: boolean; onChange: (v: Record<string, InputField>) => void }) {
   const [name, setName] = useState(""), [type, setType] = useState<FieldType>("money");
   const add = () => { onChange({ ...value, [partKey(name, value)]: { type, label: name.trim(), required: true } }); setName(""); };
   return (
     <fieldset className="stack tight">
-      <legend>Luồng đưa vào</legend>
+      <legend>{legend}</legend>
       {Object.entries(value).map(([k, f]) => {
         const label = inputName(k, f, known);
         return (
           <div key={k} className="row condition">
             <input aria-label={`Tên của ${label}`} value={f.label ?? label} required maxLength={80} onChange={(e) => onChange({ ...value, [k]: { ...f, label: e.target.value } })} />
             <select aria-label={`Loại của ${label}`} value={f.type} disabled={locked} onChange={(e) => onChange({ ...value, [k]: { ...f, type: e.target.value as FieldType } })}>{TYPES.map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select>
+            {optional && <label className="check"><input type="checkbox" aria-label={`${label} bắt buộc`} checked={!!f.required} onChange={(e) => { const { required: _, ...rest } = f; onChange({ ...value, [k]: e.target.checked ? { ...rest, required: true } : rest }); }} />bắt buộc</label>}
             {!locked && <button type="button" className="link" aria-label={`Bỏ ${label}`} onClick={() => onChange(without(value, k))}>Bỏ</button>}
           </div>
         );

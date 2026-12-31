@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Catalog, type DesignCatalog, type Finding } from "../../api";
 import { AiFields } from "./AiFields";
 import { Connections } from "./Connections";
+import { Flows } from "./Flows";
 import { Organisation } from "./Organisation";
 import { Roles } from "./Roles";
 import { Rules } from "./Rules";
@@ -45,6 +46,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
         "du-lieu-ai": <AiFields draft={draft} known={known} />,
         "vai-tro": <Roles draft={draft} catalog={catalog} known={known} />,
         "quy-tac": <Rules slug={slug} draft={draft} catalog={catalog} known={known} />,
+        "luong": <Flows slug={slug} draft={draft} known={known} />,
         "man-hinh": <Screens slug={slug} draft={draft} catalog={catalog} known={known} />,
       }[step]}
     </main>
