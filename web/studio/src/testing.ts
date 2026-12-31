@@ -49,6 +49,13 @@ export const KNOWN: DesignCatalog = {
   },
   view_templates: [{ id: "view_my_orders", module_type: "sales", workflow_ids: [], view: { label: "Đơn của tôi", template: "sales.my_orders", filters: { period: { label: "Ngày đặt", type: "date_range", default: "this_month" } },
     blocks: { list: { kind: "table", order: 0, size: "full", source: { tool: "sales.list_orders", with: { period: "$filters.period" } }, show: { columns: { order_code: { label: "Số đơn", order: 0 } } } } } } }],
+  tools: {
+    "sales.quote_order": { label: "Tính giá trị một đơn", module_type: "sales", risk: "read", inputs: { customer_id: { label: "Khách", type: "string", required: true } }, outputs: { total: { label: "Giá trị đơn", type: "money", required: false }, below_floor: { label: "Có dòng dưới giá sàn", type: "boolean", required: false } } },
+    "sales.create_order": { label: "Tạo đơn bán", module_type: "sales", risk: "confirm", inputs: { customer_id: { label: "Khách", type: "string", required: true }, discount: { label: "Chiết khấu", type: "percent", required: false } }, outputs: { order_id: { label: "Mã đơn", type: "string", required: false } }, undo: "sales.cancel_order" },
+    "sales.cancel_order": { label: "Hủy đơn bán", module_type: "sales", risk: "confirm_strong", inputs: { order_id: { label: "Đơn", type: "string", required: true } }, outputs: {} },
+    "inventory.reserve": { label: "Giữ hàng", module_type: "inventory", risk: "workflow_only", inputs: { order_value: { label: "Giá trị đơn", type: "money", required: true } }, outputs: { reserved: { label: "Đã giữ đủ hàng", type: "boolean", required: false } } },
+  },
+  events: {},
   read_tools: {
     "sales.list_orders": { label: "Các đơn bán", module_type: "sales", filters: ["period"], fields: { order_id: { label: "Mã đơn", format: "text" }, order_code: { label: "Số đơn", format: "text" }, ordered_at: { label: "Ngày đặt", format: "datetime" }, amount: { label: "Giá trị", format: "money" }, status: { label: "Trạng thái", format: "status" } } },
     "crm.find": { label: "Tìm khách", module_type: "crm", filters: ["q"], fields: { customer_name: { label: "Tên khách", format: "person" } } },

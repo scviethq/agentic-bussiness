@@ -4,6 +4,7 @@ import { AiFields } from "./AiFields";
 import { Connections } from "./Connections";
 import { Organisation } from "./Organisation";
 import { Roles } from "./Roles";
+import { Rules } from "./Rules";
 import { Screens } from "./Screens";
 import { Software } from "./Software";
 import { pageOf, readable, STEPS, type Step } from "./steps";
@@ -17,10 +18,10 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
   const [trouble, setTrouble] = useState<string | null>(null);
   useEffect(() => { Promise.all([api.catalog(), api.designCatalog()]).then(([a, b]) => { setCatalog(a); setKnown(b); }).catch((e: Error) => setTrouble(e.message)); }, []);
   const wrong = draft?.findings.filter((f) => f.blocking) ?? [];
-  const notes = draft?.findings.filter((f) => !f.blocking && pageOf(f) === step) ?? [];
+  const notes = draft?.findings.filter((f) => !f.blocking && pageOf(f, draft.doc) === step) ?? [];
   const list = (all: Finding[]) => (
     <ul className="bullets">{all.map((f, i) => {
-      const page = STEPS.find(([key]) => key === pageOf(f));
+      const page = STEPS.find(([key]) => key === pageOf(f, draft!.doc));
       return <li key={i} title={f.code}>{readable(f.message, draft!.doc)}{page && page[0] !== step && <> <a href={`#/b/${slug}/${page[0]}`}>Mở trang {page[1]}</a></>}{!page && <span className="muted"> (sửa bằng file)</span>}</li>;
     })}</ul>
   );
@@ -43,6 +44,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
         "ket-noi": <Connections draft={draft} catalog={catalog} known={known} />,
         "du-lieu-ai": <AiFields draft={draft} known={known} />,
         "vai-tro": <Roles draft={draft} catalog={catalog} known={known} />,
+        "quy-tac": <Rules slug={slug} draft={draft} catalog={catalog} known={known} />,
         "man-hinh": <Screens slug={slug} draft={draft} catalog={catalog} known={known} />,
       }[step]}
     </main>

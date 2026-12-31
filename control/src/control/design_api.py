@@ -11,12 +11,13 @@ import sqlalchemy as sa
 from core.catalog import file_feeds, load_catalog
 from core.changes import changes
 from core.checks import Finding, check
+from core.simulate import test_results
 from core.trial import trial_flows
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from control import audit, screens
+from control import audit, rehearsal, screens
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -246,6 +247,44 @@ def preview_view(slug: str, view_id: str, session: SessionDep, user: CurrentUser
     if view_id not in doc.get("views", {}):
         raise HTTPException(404, "Bản nháp không còn màn hình này")
     return screens.preview(doc, view_id)
+
+
+class TestsOut(BaseModel):
+    results: dict[str, list[str]]  # kịch bản nào ra khác mong đợi ở đâu; rỗng là đạt. Kịch bản chưa chạy được thì không có mặt
+
+
+@router.get("/design/tests")
+def run_scenarios(slug: str, session: SessionDep, user: CurrentUser) -> TestsOut:
+    doc = session.get(Draft, load_business(session, slug, user).id).doc
+    # Luồng còn sai (thiếu nhánh, vòng lặp) thì chạy thử có thể không dừng.
+    broken = any(f.blocking and f.code != "K25" for f in findings(doc))
+    return TestsOut(results=test_results(doc, flows=not broken))
+
+
+class RuleTrialIn(BaseModel):
+    rule: dict  # quy tắc đang gõ, có thể chưa lưu
+    input: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    facts: dict[str, Any] = Field(default_factory=dict, max_length=50)
+    params: dict[str, Any] = Field(default_factory=dict, max_length=200)
+
+
+class RuleTrialOut(BaseModel):
+    action: str | None
+    levels: list[list[str]]
+    row: int | None
+    values: dict[str, Any]
+    triggered: bool | None
+    missing: str | None
+    error: str | None
+
+
+@router.post("/design/rule-trial")
+def try_rule(slug: str, body: RuleTrialIn, session: SessionDep, user: CurrentUser, _: Annotated[None, Depends(check_size)]) -> RuleTrialOut:
+    """Hỏi thử một quy tắc. Chỉ tính, không lưu gì, nên người chỉ được xem cũng dùng được."""
+    doc = session.get(Draft, load_business(session, slug, user).id).doc
+    if problems := blueprint.validate({**doc, "rules": {"rule_thu": body.rule}}):
+        raise _refuse("Quy tắc còn chỗ điền chưa đúng", problems)
+    return RuleTrialOut(**rehearsal.try_rule(doc, body.rule, body.input, body.facts, body.params))
 
 
 @router.patch("/design/items")

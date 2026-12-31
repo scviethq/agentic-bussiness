@@ -124,19 +124,24 @@ class _Sample(Scripted):
 
 def run_tests(doc: dict) -> list[str]:
     """K25: chạy mọi kịch bản mẫu, trả lời báo cho kịch bản ra khác mong đợi."""
-    out = []
+    return [f"Kịch bản “{doc['tests'][k]['name']}”: {'; '.join(wrong)}" for k, wrong in test_results(doc).items() if wrong]
+
+
+def test_results(doc: dict, flows: bool = True) -> dict[str, list[str]]:
+    """Mỗi kịch bản mẫu ra khác mong đợi ở đâu; danh sách rỗng là đạt. Luồng còn sai thì bỏ qua kịch bản của luồng (`flows`)."""
+    out = {}
     defaults = {k: p["default"] for k, p in doc.get("params", {}).items()}
-    for test in doc.get("tests", {}).values():
+    for key, test in doc.get("tests", {}).items():
+        if "workflow_id" in test and not flows:
+            continue
         params = {**defaults, **test.get("params", {})}
         try:
-            wrong = _rule_wrong(doc, test, params) if "rule_id" in test else _flow_wrong(doc, test, params)
+            out[key] = _rule_wrong(doc, test, params) if "rule_id" in test else _flow_wrong(doc, test, params)
         except (MissingValue, NoRule) as e:
-            wrong = [f"không chạy được, {e}"]
+            out[key] = [f"không chạy được, {e}"]
         except (TypeError, ValueError, ArithmeticError, LookupError, AttributeError):
             # Schema không biết kiểu của từng ô trong kịch bản. Hay gặp nhất: con số nằm trong dấu ngoặc kép.
-            wrong = ["không chạy được, có số liệu viết sai kiểu, ví dụ con số nằm trong dấu ngoặc kép"]
-        if wrong:
-            out.append(f"Kịch bản “{test['name']}”: {'; '.join(wrong)}")
+            out[key] = ["không chạy được, có số liệu viết sai kiểu, ví dụ con số nằm trong dấu ngoặc kép"]
     return out
 
 

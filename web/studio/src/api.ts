@@ -78,8 +78,41 @@ export type ViewTemplate = { id: string; module_type: string; view: Omit<ViewDoc
 export type PreviewOut = { label: string; range: [string, string] | null; blocks: { key: string; kind: string; title: string | null; size: Size; show: Show; ready: boolean; rows: Row[]; more: boolean; reason: string | null; missing: string[] }[] };
 export type Platform = { key: string; name: string; version: string; kind: Connection["kind"]; personal: Record<string, Record<string, string>>; entities: Record<string, { read: "live" | "list" | "import" | "none"; fields: Record<string, Column> }> };
 export type RoleTemplate = { key: string; label: string; scope: string; source_module_type: string | null; access: Record<string, "read" | "write">; duties: [string, string, boolean][] };
+export type FieldType = "string" | "number" | "boolean" | "date" | "money" | "percent" | "list" | "object";
+export type ToolField = { label: string; type: string; required: boolean };
+export type Tool = { label: string; module_type: string; risk: string; inputs: Record<string, ToolField>; outputs: Record<string, ToolField>; undo?: string };
+export type SourceEvent = { label: string; module_type: string; match: string[]; outputs: Record<string, ToolField> };
+
+export type Scalar = string | number | boolean | null;
+export type Op = "gt" | "gte" | "lt" | "lte" | "eq" | "ne" | "in";
+export type Conditions = Record<string, Partial<Record<Op, Scalar | Scalar[]>>>;
+export type Approver = { role_id: string; at: "unit" | "branch" | "company" | "group" };
+export type InputField = { type: FieldType; label?: string; required?: boolean };
+export type Param = {
+  label: string; type: "number" | "percent" | "money" | "duration" | "boolean" | "choice" | "time"; unit?: string; default: string | number | boolean; min?: number; max?: number;
+  options?: (string | number | boolean)[]; apply: "on_start" | "immediately"; second_approval?: boolean; per_org_unit?: boolean; description?: string;
+};
+export type ParamCheck = { left: string; op: "lt" | "lte" | "gt" | "gte" | "ne"; right: string; message: string };
+export type Fact = { tool: string; module_instance_id: string; with?: Record<string, Scalar | Scalar[]>; field: string; on_missing: "block" | "exception"; max_age?: string };
+export type Calc = Partial<Record<"add" | "subtract" | "multiply", (string | number)[]>>;
+export type RuleRow = { when: Conditions; then: { action: string; levels?: Approver[][]; values?: Record<string, Scalar | Scalar[]> } };
+export type Rule = {
+  name: string; kind: "dynamic" | "hard"; apply: "on_start" | "immediately"; module_instance_ids?: string[]; org_unit_ids?: string[]; effective_from?: string; effective_to?: string;
+  source?: { document: string; clause?: string }; input?: Record<string, InputField>; facts?: Record<string, Fact>; calc?: Record<string, Calc>; description?: string;
+  rows?: RuleRow[]; replaces?: string;
+  on_tool?: string | string[]; when?: Conditions; effect?: "block" | "require_approval"; levels?: Approver[][]; expires_after?: string; message?: string;
+  waiver?: { approvers: Approver[]; uses: 1; expires_after: string };
+};
+export type RuleTest = {
+  name: string; rule_id: string; input: Record<string, unknown>; facts?: Record<string, unknown>; params?: Record<string, unknown>; description?: string;
+  expect: { action?: string; levels?: string[][]; triggered?: boolean; values?: Record<string, unknown> };
+};
+export type FlowTest = { name: string; workflow_id: string; input: Record<string, unknown>; answers: Record<string, { outcome?: string; data?: Record<string, unknown> }>; params?: Record<string, unknown>; facts?: Record<string, unknown>; expect: { end: string; visits?: string[]; skips?: string[] }; description?: string };
+export type RuleTrial = { action: string | null; levels: string[][]; row: number | null; values: Record<string, unknown>; triggered: boolean | null; missing: string | null; error: string | null };
+
 export type DesignCatalog = {
   platforms: Platform[]; role_templates: RoleTemplate[]; view_templates: ViewTemplate[]; read_tools: Record<string, ReadTool>;
+  tools: Record<string, Tool>; events: Record<string, SourceEvent>;
   entities: Record<string, { label: string; shared: boolean; module_type: string; fields: Record<string, { label: string; personal: string | null }> }>;
 };
 export type ModuleInstance = { type: string; code: string; label?: string; system_id: string; description?: string; org_unit_ids?: string[]; data?: Record<string, DataFeed> };
@@ -90,7 +123,8 @@ export type Profile = {
 };
 /** Chỉ những phần các trang đang sửa được; phần còn lại vẫn nằm nguyên trong bản nháp. */
 export type Doc = { business: Profile; org_units: Record<string, OrgUnit>; systems: Record<string, SourceSystem>; module_instances: Record<string, ModuleInstance>;
-  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, { name: string }>; agents?: Record<string, { name?: string; label?: string }>; views?: Record<string, ViewDoc> };
+  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, { name: string }>; agents?: Record<string, { name?: string; label?: string }>; views?: Record<string, ViewDoc>;
+  params?: Record<string, Param>; param_checks?: Record<string, ParamCheck>; rules?: Record<string, Rule>; tests?: Record<string, RuleTest | FlowTest> };
 export type DraftOut = { revision: number; doc: Doc };
 /** `before` là nội dung người sửa đã thấy, null là chưa có; `value` null là bỏ. */
 export type Edit = { section: keyof Doc; key?: string; before: unknown; value: unknown };
@@ -235,6 +269,9 @@ export const api = {
     request<DesignOut>("PUT", at(slug, "design/file"), { revision, doc }),
   draft: (slug: string) => request<DraftOut>("GET", at(slug, "design/doc")),
   preview: (slug: string, view: string) => request<PreviewOut>("GET", at(slug, `design/preview/${encodeURIComponent(view)}`)),
+  tests: (slug: string) => request<{ results: Record<string, string[]> }>("GET", at(slug, "design/tests")),
+  tryRule: (slug: string, body: { rule: Rule; input: Record<string, unknown>; facts: Record<string, unknown>; params: Record<string, unknown> }) =>
+    request<RuleTrial>("POST", at(slug, "design/rule-trial"), body),
   editDraft: (slug: string, edits: Edit[]) => request<DraftOut>("PATCH", at(slug, "design/items"), { edits }),
   useExample: (slug: string, revision: number) => request<DesignOut>("POST", at(slug, "design/example"), { revision }),
   draftFile: (slug: string) => at(slug, "design/file"),
