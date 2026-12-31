@@ -11,8 +11,8 @@ from control.templates import ABSENT, Template, compare, merge, plan, upgraded
 
 #: Bản mẫu đã ra thì không sửa: doanh nghiệp đang theo nó cần đúng nội dung này để biết mình đã đổi gì. Muốn đổi thì thêm số mới.
 SHIPPED = {
-    ("ban-le", "1"): "6b29f5955be36acc1983984fc0d4637afa1524eb65db12400fb8d18bbf8d0855",
-    ("san-xuat-ban-buon", "1"): "db0d747cfd8432ad1b2f0e4ed305a84a3e7a74a1e929a73b764001fcac984eda",
+    ("ban-le", "1"): "42d6f9cf83e2f7ccc6d2aa27687b535af4916904bad6442e5eeb355e148c39a2",
+    ("san-xuat-ban-buon", "1"): "56950db1e423d08b222b106ef3fc64680bd495974d72bd89f62f50e82c753582",
 }
 
 

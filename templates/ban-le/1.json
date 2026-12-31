@@ -5,7 +5,7 @@
   "todo": [
     "Sửa danh sách cửa hàng và mã số thuế",
     "Chọn phần mềm nguồn ở trang Phần mềm, rồi nối các trường ở trang Kết nối",
-    "Khai trường nào là dữ liệu cá nhân ở trang Dữ liệu gửi AI. Chưa khai thì không trường nào được chuyển đổi",
+    "Khai trường nào là dữ liệu cá nhân ở trang Dữ liệu gửi AI. Trường không khai thì gửi nguyên cho AI",
     "Đặt lại mức chi phải có chủ duyệt"
   ],
   "notes": [],

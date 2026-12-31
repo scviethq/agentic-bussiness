@@ -163,3 +163,8 @@ test("mỗi khác biệt nói rõ chỗ nào, trước và sau; nhiều chỗ th
   expect(await section.findByText(/Mặc định/)).toHaveTextContent("Mặc định: 5 → 7");
   expect(section.getByText("8 chỗ đổi")).toBeInTheDocument();
 });
+
+test("mẫu ngành có bản mới thì nhắc ngay ở trang doanh nghiệp", async () => {
+  const { section } = await open({ template: { key: "ban-le", name: "Bán lẻ", version: 1, latest: 2 } });
+  expect(section.getByRole("link", { name: "Mẫu đã có bản 2, xem khác gì" })).toHaveAttribute("href", "#/b/duc-anh/mau");
+});

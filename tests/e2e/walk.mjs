@@ -1,13 +1,10 @@
 // Đi trọn đường của BA chỉ bằng trang web: tạo doanh nghiệp, khai vai trò, màn hình, phát hành, rồi vào Workspace xem.
 // node walk.mjs <json: api, cookie, origin, dist, slug, password, shots>. test_walk.py gọi file này.
 import { createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { extname, join } from "node:path";
+import { join } from "node:path";
+import { chromium, serveStudio } from "./studio.mjs";
 
-const { chromium } = createRequire(new URL("../../web/studio/package.json", import.meta.url))("playwright-core");
-const { api, cookie, origin, dist, slug, password, shots } = JSON.parse(process.argv[2]);
-const TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const { origin, slug, password, shots } = JSON.parse(process.argv[2]);
 
 function code(secret, at = Date.now()) {
   const bits = [...secret.replace(/[\s=]/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
@@ -35,15 +32,7 @@ const step = (x) => console.log(x);
 try {
   // ---- Studio: trang đã build, còn API là trung tâm thật
   await open();
-  await page.route(`${origin}/**`, async (route) => {
-    const q = route.request(), path = new URL(q.url()).pathname;
-    if (!path.startsWith("/api/")) {
-      const file = path === "/" ? "/index.html" : path;
-      return route.fulfill({ body: readFileSync(join(dist, file)), contentType: TYPE[extname(file)] });
-    }
-    const r = await fetch(api + path, { method: q.method(), body: q.postData() ?? undefined, headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie } });
-    return route.fulfill({ status: r.status, body: await r.text(), contentType: "application/json" });
-  });
+  await serveStudio(page, JSON.parse(process.argv[2]));
   await page.goto(origin);
   await page.getByText("Tạo doanh nghiệp").first().click();
   await page.getByLabel("Tên doanh nghiệp").fill("Công ty Đi Thử");

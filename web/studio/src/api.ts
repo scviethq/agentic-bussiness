@@ -34,9 +34,21 @@ export type BusinessIn = {
   name: string;
   slug: string;
   admin_email?: string;
-  business_types: string[];
-  modules: string[];
+  /** Có mẫu ngành thì không gửi loại hình và phân hệ. */
+  template?: string;
+  business_types?: string[];
+  modules?: string[];
   server?: string;
+};
+
+export type Template = { key: string; version: number; name: string; description: string; origin: string; todo: string[] };
+export type Followed = { key: string; name: string; version: number; latest: number };
+export type TemplatePart = { section: string; key: string; name: string; state: "same" | "changed" | "added" | "removed"; locked: boolean; change: Change | null };
+export type TemplateStep = { section: string; key: string; name: string; kind: "take" | "ask" | "lock"; theirs: Change | null; mine: Change | null; both: boolean };
+export type Choice = "mine" | "theirs" | "both";
+export type Comparison = {
+  revision: number; following: Followed | null; todo: string[]; parts: TemplatePart[];
+  update: { version: number; notes: string[]; steps: TemplateStep[] } | null;
 };
 
 export type Server = { key: string; name: string; country: string; is_default: boolean };
@@ -47,6 +59,8 @@ export type Change = { section: string; name: string; kind: "added" | "changed" 
 export type ReleaseOut = { version: number; created_at: string; created_by: string; running: boolean; reason: string | null };
 export type DesignOut = {
   revision: number;
+  /** Mẫu ngành bản nháp đang theo. */
+  template: Followed | null;
   findings: Finding[];
   changes: Change[];
   releases: ReleaseOut[];
@@ -290,6 +304,12 @@ export const api = {
     request<Member[]>("PATCH", at(slug, "members"), change),
   catalog: () => request<Catalog>("GET", "/api/catalog"),
   designCatalog: () => request<DesignCatalog>("GET", "/api/catalog/design"),
+  templates: () => request<Template[]>("GET", "/api/templates"),
+  comparison: (slug: string) => request<Comparison>("GET", at(slug, "template")),
+  follow: (slug: string, body: { revision: number; key: string | null; replace?: boolean }) => request<Comparison>("PUT", at(slug, "template"), body),
+  resetParts: (slug: string, revision: number, parts: { section: string; key: string }[]) => request<Comparison>("POST", at(slug, "template/reset"), { revision, parts }),
+  upgradeTemplate: (slug: string, body: { revision: number; version: number; choices: { section: string; key: string; choice: Choice }[] }) =>
+    request<Comparison>("POST", at(slug, "template/upgrade"), body),
   listBusinesses: () => request<BusinessOut[]>("GET", "/api/businesses"),
   getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),
   createBusiness: (body: BusinessIn) => request<BusinessOut>("POST", "/api/businesses", body),

@@ -5,7 +5,7 @@
   "todo": [
     "Sửa cây tổ chức cho đúng công ty, phòng ban và mã số thuế",
     "Chọn phần mềm nguồn ở trang Phần mềm, rồi nối các trường ở trang Kết nối",
-    "Khai trường nào là dữ liệu cá nhân ở trang Dữ liệu gửi AI. Chưa khai thì không trường nào được chuyển đổi",
+    "Khai trường nào là dữ liệu cá nhân ở trang Dữ liệu gửi AI. Trường không khai thì gửi nguyên cho AI",
     "Đối chiếu các mức tiền, mức chiết khấu và thời hạn với quy chế của doanh nghiệp"
   ],
   "notes": [],

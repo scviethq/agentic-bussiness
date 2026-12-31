@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Catalog, type Server } from "../api";
+import { api, type Catalog, type Server, type Template } from "../api";
 import { slugify } from "../slugify";
 
 function toggle(list: string[], key: string): string[] {
@@ -16,11 +16,14 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
   const [modules, setModules] = useState<string[]>([]);
   const [servers, setServers] = useState<Server[]>([]);
   const [server, setServer] = useState("");
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [template, setTemplate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.catalog().then(setCatalog).catch((e: Error) => setError(e.message));
+    api.templates().then(setTemplates).catch(() => {}); // không có mẫu thì vẫn tự khai được
     // Không đọc được thì thôi: máy chủ tự dùng server mặc định.
     api.servers().then((all) => {
       setServers(all);
@@ -37,8 +40,7 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
         name,
         slug,
         ...(email.trim() ? { admin_email: email.trim() } : {}),
-        business_types: types,
-        modules,
+        ...(template ? { template } : { business_types: types, modules }),
         ...(servers.length > 1 && server ? { server } : {}),
       });
       onCreated(created.slug);
@@ -49,6 +51,7 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
     }
   }
 
+  const picked = templates.find((t) => t.key === template);
   return (
     <main className="narrow">
       <h1>Tạo doanh nghiệp</h1>
@@ -95,7 +98,17 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
             </select>
           </label>
         )}
-        <fieldset>
+        {templates.length > 0 && (
+          <fieldset className="stack tight">
+            <legend>Bắt đầu từ</legend>
+            <label className="check"><input type="radio" name="template" checked={!template} onChange={() => setTemplate("")} />Tự khai từ đầu</label>
+            {templates.map((t) => (
+              <label key={t.key} className="check"><input type="radio" name="template" checked={template === t.key} onChange={() => setTemplate(t.key)} />Mẫu {t.name}</label>
+            ))}
+            {picked && <><p className="small">{picked.description}</p><p className="muted small">{picked.origin}.</p></>}
+          </fieldset>
+        )}
+        {!template && <><fieldset>
           <legend>Loại hình kinh doanh</legend>
           {catalog?.business_types.map((t) => (
             <label key={t.key} className="check">
@@ -112,11 +125,11 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
               {m.label}
             </label>
           ))}
-        </fieldset>
+        </fieldset></>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="row">
           {onCancel && <button type="button" onClick={onCancel}>Huỷ</button>}
-          <button type="submit" className="primary" disabled={busy || !types.length || !modules.length}>
+          <button type="submit" className="primary" disabled={busy || (!template && (!types.length || !modules.length))}>
             Tạo doanh nghiệp
           </button>
         </div>

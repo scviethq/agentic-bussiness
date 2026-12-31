@@ -92,6 +92,12 @@ export function Design({ business: b, busy, act }: Props) {
         </label>
         <button disabled={!design || saving} onClick={() => setAsking("example")}>Dùng mẫu Minh Phát</button>
       </div>
+      {design?.template && (
+        <p className="muted">
+          Theo mẫu {design.template.name}, bản {design.template.version}.{" "}
+          <a href={`#/b/${b.slug}/mau`}>{design.template.latest > design.template.version ? `Mẫu đã có bản ${design.template.latest}, xem khác gì` : "Xem khác mẫu ở đâu"}</a>
+        </p>
+      )}
       {asking === "example" && design && (
         <Panel title="Dùng mẫu Minh Phát?" onCancel={close}>
           <p>Bản nháp hiện tại sẽ bị thay bằng ví dụ đầy đủ: vai trò, quy tắc, luồng bán buôn. Cần giữ bản nháp thì tải file xuống trước. Bản đang chạy không đổi.</p>

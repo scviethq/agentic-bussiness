@@ -79,3 +79,19 @@ test("nhiều server: chọn sẵn mặc định, server ngoài Việt Nam khôn
   await user.click(screen.getByRole("button", { name: "Tạo doanh nghiệp" }));
   expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ server: "hn-1" });
 });
+
+test("chọn mẫu ngành thì không phải chọn loại hình và phân hệ", async () => {
+  const { calls } = mockFetch([
+    { path: "/api/catalog", body: CATALOG },
+    { path: "/api/templates", body: [{ key: "ban-le", version: 1, name: "Bán lẻ", description: "Vài cửa hàng", origin: "Rút từ bản ví dụ", todo: [] }] },
+    { method: "POST", path: "/api/businesses", status: 201, body: business({ status: "draft" }) },
+  ]);
+  render(<CreateBusiness onCreated={() => {}} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Tên doanh nghiệp"), "Tạp hóa Lan");
+  await user.click(await screen.findByLabelText("Mẫu Bán lẻ"));
+  expect(screen.getByText("Vài cửa hàng")).toBeInTheDocument();
+  expect(screen.queryByText("Phân hệ")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Tạo doanh nghiệp" }));
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Tạp hóa Lan", slug: "tap-hoa-lan", template: "ban-le" });
+});

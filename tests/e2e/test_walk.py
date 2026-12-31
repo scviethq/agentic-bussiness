@@ -11,8 +11,9 @@ from .harness import REPO, SLUG
 
 STUDIO = REPO / "web/studio"
 CHROME = Path("/Applications/Google Chrome.app").exists() or shutil.which("google-chrome")
-pytestmark = [pytest.mark.e2e, pytest.mark.skipif(not (CHROME and shutil.which("node") and (STUDIO / "node_modules/playwright-core").exists()),
-                                                  reason="máy này không có Chrome, Node hoặc playwright-core")]
+needs_browser = pytest.mark.skipif(not (CHROME and shutil.which("node") and (STUDIO / "node_modules/playwright-core").exists()),
+                                   reason="máy này không có Chrome, Node hoặc playwright-core")
+pytestmark = [pytest.mark.e2e, needs_browser]
 
 
 def test_a_new_business_using_only_the_pages(control, worker, tmp_path):

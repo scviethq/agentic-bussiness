@@ -10,6 +10,7 @@ import { Rules } from "./Rules";
 import { Screens } from "./Screens";
 import { Software } from "./Software";
 import { pageOf, readable, STEPS, type Step } from "./steps";
+import { TemplatePage } from "./TemplatePage";
 import { useDraft } from "./useDraft";
 
 /** Các trang cùng sửa một bản nháp. Lưu tới đâu có tới đó, chưa phát hành thì bản đang chạy không đổi. */
@@ -52,6 +53,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
         "quy-tac": <Rules slug={slug} draft={draft} catalog={catalog} known={known} />,
         "luong": <Flows slug={slug} draft={draft} known={known} />,
         "man-hinh": <Screens slug={slug} draft={draft} catalog={catalog} known={known} />,
+        "mau": <TemplatePage slug={slug} draft={draft} />,
       }[step]}
     </main>
   );

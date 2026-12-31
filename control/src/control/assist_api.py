@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from control import assist, audit
+from control import assist, audit, templates
 from control.api_common import Admin, CurrentUser, SessionDep, load_business, require_user
 from control.design_api import ChangeOut, DocOut, EditIn, FindingOut, save_edits, storable
 from control.models import Assist, Business, Draft, User
@@ -148,7 +148,8 @@ def ask(slug: str, body: QuestionIn, session: SessionDep, user: CurrentUser, req
         session.commit()
     except IntegrityError as e:
         raise HTTPException(409, "Trợ lý đang trả lời câu trước của bạn, hãy đợi xong") from e
-    request.app.state.assist_pool.submit(_work, request.app.state.session_factory, request.app.state.ai, settings, turn.id, draft.doc, history, question)
+    request.app.state.assist_pool.submit(_work, request.app.state.session_factory, request.app.state.ai, settings, turn.id, draft.doc, history, question,
+                                         templates.find(draft.template_key, draft.template_version))
     return _turn(turn, draft.revision)
 
 
@@ -160,14 +161,15 @@ def _remembered(t: Assist) -> str:
     return assist.hide(f"{t.said}\n\n[Đã đề xuất: {json.dumps(sent, ensure_ascii=False)[:4000]}. {fate}.]")
 
 
-def _work(sessions: sessionmaker, ai: assist.Gateway, settings: Settings, turn_id: uuid.UUID, doc: dict, history: list, question: str) -> None:
+def _work(sessions: sessionmaker, ai: assist.Gateway, settings: Settings, turn_id: uuid.UUID, doc: dict, history: list, question: str,
+          template: templates.Template | None) -> None:
     def save(**values: Any) -> None:
         with sessions.begin() as s:
             s.execute(sa.update(Assist).where(Assist.id == turn_id).values(**values))
 
     try:
         got = assist.answer(ai.ask, doc, history, question, settings.assist_max_steps, settings.assist_max_cost_vnd,
-                            lambda steps, spent, model: save(steps=steps, cost_vnd=spent, model=model))
+                            lambda steps, spent, model: save(steps=steps, cost_vnd=spent, model=model), template)
         save(status="failed" if got.failed else "done", said=got.said, proposal=got.proposal)
     except Exception:
         logging.exception("Trợ lý thiết kế bị hỏng")
