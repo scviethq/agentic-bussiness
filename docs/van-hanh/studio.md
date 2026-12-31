@@ -92,9 +92,20 @@ docker compose exec studio-api python -m control.users invite <email> --name "<t
 
 Từ 0.4.0, mỗi bản chạy cần khoảng 370 MB thay vì 120 MB. Xem RAM còn trống của server trước khi bấm Nâng cấp tất cả.
 
+Lên 0.16.0 phải tải lại `compose.yaml`: có thêm dịch vụ `studio-ai`, tốn tối đa 192 MB RAM.
+
 Trước khi lên 0.5.0, xem [lat-1c.md](lat-1c.md#trước-khi-nâng-lên-050): Docker trên server phải từ bản 25.
 
 **Lùi lại:** ghi số cũ vào `STUDIO_VERSION` rồi chạy lại bước 3. Database giữ nguyên ở bản mới, và bản liền trước vẫn chạy được trên đó.
+
+## Trợ lý thiết kế và khóa AI
+
+`studio-ai` là dịch vụ duy nhất của Studio gọi ra nhà cung cấp AI và là nơi duy nhất giữ khóa. Chưa có khóa thì AI giả trả lời, không gọi ra ngoài.
+
+- **Nhập, đổi, bỏ khóa:** đăng nhập bằng tài khoản quản trị, vào **Tài khoản**, phần **Trợ lý thiết kế**. Khóa được thử ngay khi lưu và không xem lại được. Khóa không nằm trong bản sao lưu, dựng lại server thì nhập lại.
+- **Mức tiền:** 20.000 đồng một câu, 1.000.000 đồng một tháng cho cả Studio. Đổi bằng biến `ASSIST_MAX_COST_VND` và `ASSIST_MONTH_VND` trong `.env`. Tiền là số ước lượng, một câu có thể vượt mức một lượt hỏi.
+- **Khóa này khác khóa của từng doanh nghiệp.** Khóa của doanh nghiệp nhập ở Workspace của họ.
+- Có khóa thì câu hỏi của BA và nội dung bản thiết kế được gửi ra nước ngoài. Điện thoại, số căn cước, email được che; tên người thì không.
 
 ## Sao lưu và khôi phục
 

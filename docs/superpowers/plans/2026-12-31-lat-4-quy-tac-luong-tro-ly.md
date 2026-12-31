@@ -25,22 +25,22 @@
 - [x] **4. Bảng quyết định:** dữ liệu vào, số liệu cần tra, phép tính, dòng, cấp duyệt, quy tắc riêng cho đơn vị.
 - [x] **5. Quy tắc chặn:** công cụ bị canh, điều kiện, chặn hay xin duyệt, cho qua một lần.
 - [x] **6. Thử ngay và lưu thành kịch bản mẫu.**
-- [ ] **7. Lên server 0.14.0.**
+- [x] **7. Lên server 0.14.0.**
 
 ## 0.15.0. Luồng
 
-- [ ] **8. Canvas một luồng:** đủ mười loại khối, chia làn theo phần mềm, vị trí lưu ở `layout`.
-- [ ] **9. Bảng thuộc tính từng loại khối,** cách bắt đầu và điểm kết thúc, chỉ cho chọn dữ liệu đã có trên mọi đường đi tới bước đó.
-- [ ] **10. Chạy thử tình huống:** nhập câu trả lời giả từng bước, đường đi hiện trên canvas, lưu thành kịch bản mẫu.
-- [ ] **11. Agent trong luồng** và việc của vai trò gắn với luồng.
-- [ ] **12. Bản đồ doanh nghiệp:** phần mềm, phân hệ, luồng đi qua đâu.
+- [x] **8. Canvas một luồng:** đủ mười loại khối, chia làn theo phần mềm, vị trí lưu ở `layout`.
+- [x] **9. Bảng thuộc tính từng loại khối,** cách bắt đầu và điểm kết thúc, chỉ cho chọn dữ liệu đã có trên mọi đường đi tới bước đó.
+- [x] **10. Chạy thử tình huống:** nhập câu trả lời giả từng bước, đường đi hiện trên canvas, lưu thành kịch bản mẫu.
+- [x] **11. Agent trong luồng** và việc của vai trò gắn với luồng.
+- [x] **12. Bản đồ doanh nghiệp:** phần mềm, phân hệ, luồng đi qua đâu.
 - [ ] **13. Lên server 0.15.0.**
 
 ## 0.16.0. Trợ lý thiết kế
 
-- [ ] **14. Đề xuất:** danh sách sửa, lý do, điều khoản gốc; làm lại khi bản nháp đã đổi.
-- [ ] **15. Vòng gọi tool của trợ lý** với model giả và adapter Claude, có trần số bước và chi phí.
-- [ ] **16. Khung trợ lý trên Studio:** hỏi, xem khác biệt và lỗi, Nhận hoặc Bỏ.
+- [x] **14. Đề xuất:** danh sách sửa, lý do, điều khoản gốc; làm lại khi bản nháp đã đổi.
+- [x] **15. Vòng gọi tool của trợ lý** với model giả và adapter Claude, có trần số bước và chi phí.
+- [x] **16. Khung trợ lý trên Studio:** hỏi, xem khác biệt và lỗi, Nhận hoặc Bỏ.
 - [ ] **17. Đi trọn:** đổi thẩm quyền bằng một câu nói, xem khác biệt, phát hành; test trên trình duyệt.
 - [ ] **18. Lên server 0.16.0.**
 

@@ -51,6 +51,8 @@ services:
       <<: *control-env
       STUDIO_SECRET_KEY: ${STUDIO_SECRET_KEY:-}   # có khóa này thì mọi tài khoản phải qua xác thực hai bước
       AI_URL: http://studio-ai:8000
+      ASSIST_MAX_COST_VND: ${ASSIST_MAX_COST_VND:-20000}   # trợ lý thiết kế: đồng, cho một câu
+      ASSIST_MONTH_VND: ${ASSIST_MONTH_VND:-1000000}       # đồng, cho cả Studio trong một tháng
     depends_on:
       studio-migrate: {condition: service_completed_successfully}
       studio-temporal-namespace: {condition: service_completed_successfully}
