@@ -1,6 +1,6 @@
 # Khai doanh nghiệp trên Studio
 
-Từ phiên bản 0.13.0, BA khai tổ chức, phần mềm, kết nối, dữ liệu gửi AI, vai trò và màn hình ngay trên trang, không phải sửa file JSON. Quy tắc và luồng vẫn sửa bằng file cho tới các bản sau.
+Từ phiên bản 0.14.0, BA khai tổ chức, phần mềm, kết nối, dữ liệu gửi AI, vai trò, quy tắc và màn hình ngay trên trang, không phải sửa file JSON. Luồng vẫn sửa bằng file cho tới bản sau.
 
 Mở doanh nghiệp, ở phần **Bản thiết kế** bấm **Sửa trên trang**. Nên đi lần lượt từ trái sang phải, vì trang sau dùng những gì khai ở trang trước.
 
@@ -9,10 +9,36 @@ Mở doanh nghiệp, ở phần **Bản thiết kế** bấm **Sửa trên trang
 - **Kết nối:** mỗi khối là phần mềm nào, có những vai trò nào bên trong, và từng loại số liệu (đơn bán, công nợ, tồn kho…) lấy từ đâu, hỏi trực tiếp hay giữ bản sao. Công ty dùng trường tự thêm thì điền ở **Trường riêng của công ty**. Không nhập địa chỉ hay tài khoản ở đây: quản trị của doanh nghiệp nhập trên trang của họ.
 - **Dữ liệu gửi AI:** trường nào là dữ liệu cá nhân thì đổi thành mã hoặc giấu đi trước khi gửi cho AI. Trang tự gợi ý những trường có vẻ là dữ liệu cá nhân mà chưa khai; bấm **Xem và khai**, xem lại rồi lưu. **Trường không khai thì gửi nguyên**, nên hãy xử lý hết các gợi ý.
 - **Vai trò:** thêm từ mẫu hoặc để trống, rồi chọn quyền ở từng phân hệ và khai các việc của vai trò đó. Có quyền ở một phần mềm thì phải chọn vai trò này tương ứng với vai trò nào trong phần mềm ấy.
-
+- **Quy tắc:** ai duyệt đến mức nào, việc nào bị chặn, con số nào doanh nghiệp tự đổi được. Xem phần dưới.
 - **Màn hình:** mỗi vai trò thấy gì khi đăng nhập. Xem phần dưới.
 
 Bấm **Lưu** là lưu vào bản nháp. Bản đang chạy chỉ đổi khi bấm **Phát hành**.
+
+## Quy tắc và con số
+
+Trang **Quy tắc** có ba phần.
+
+**Con số doanh nghiệp tự đổi** là những mức mà người có quyền ở doanh nghiệp sửa được mà không cần BA phát hành lại. Nên khai **Không được dưới** và **Không được trên** để không ai đặt nhầm. Hai con số phụ thuộc nhau, ví dụ mức của trưởng phòng phải thấp hơn mức của giám đốc, thì khai ở **Hai con số phải hợp nhau**.
+
+**Bảng quyết định** trả lời câu hỏi của một luồng, ví dụ phiếu chi này ai duyệt. Bảng xét từ trên xuống và dừng ở dòng đúng đầu tiên. Dòng cuối là "Còn lại", dùng khi không dòng nào ở trên đúng.
+
+**Quy tắc chặn** canh một thao tác, ví dụ giữ hàng khi khách nợ quá hạn mức. Thao tác bị chặn hẳn, hoặc phải có người duyệt mới làm được. Có thể khai thêm ai được cho qua từng hồ sơ.
+
+Cách khai một bảng quyết định hoặc quy tắc chặn:
+
+1. Ghi tên và **Theo văn bản nào**, để sau này biết quy tắc lấy từ quy chế nào.
+2. Thêm dữ liệu vào, tức những gì luồng đưa cho quy tắc. Cần số nằm trong phần mềm, như công nợ, thì chọn thêm ở phần số liệu cần tra.
+3. Khai các dòng của bảng, hoặc điều kiện chặn. Ở ô giá trị có thể gõ số, hoặc chọn một con số doanh nghiệp tự đổi.
+4. Bấm **Lưu**, rồi bấm **Thử**: nhập vài số và xem quy tắc trả lời gì.
+5. Kết quả đúng ý thì bấm **Lưu thành kịch bản mẫu**. Mỗi lần có người sửa bản nháp, Studio chạy lại kịch bản và ghi **Đạt** hoặc **Sai** ngay dưới quy tắc.
+
+Một chi nhánh có mức khác công ty thì bấm **Thêm mức riêng cho chi nhánh**, không sửa bảng chung.
+
+Những điều nên biết trước:
+
+- Thử ở đây chỉ tính trên số vừa nhập, không đọc số của doanh nghiệp và không ghi gì.
+- Tên phép tính tự thêm và tên con số trả ra đang hiện không dấu sau khi lưu.
+- Bảng quyết định chỉ có tác dụng khi có luồng hỏi nó. Dưới tên bảng có ghi luồng nào đang hỏi.
 
 ## Màn hình của từng vai trò
 
@@ -43,6 +69,7 @@ Trước khi phát hành, danh sách khác biệt ghi rõ từng chỗ: trước
 | Không thấy nút **Bỏ** ở một đơn vị | Còn đơn vị bên dưới, hoặc đó là đơn vị gốc |
 | Không thấy nút **Bỏ** ở một phần mềm | Còn phân hệ bên trong, đang cấp số liệu, hoặc là phần mềm duy nhất |
 | "… chỗ nên xem lại ở trang này" | Không chặn phát hành. Bấm vào để xem, ví dụ số liệu mà bộ nối chưa đọc được |
-| Lỗi ghi "(sửa bằng file)" | Lỗi ở quy tắc hoặc luồng, chưa có trang sửa |
+| Lỗi ghi "(sửa bằng file)" | Lỗi ở luồng, chưa có trang sửa |
+| Kịch bản mẫu ghi **Sai** | Quy tắc đã đổi nên trả lời khác trước. Đổi có chủ ý thì bấm **Mở**, thử lại rồi lưu lại kịch bản; không thì sửa lại quy tắc |
 | Chọn mẫu vai trò mà không thấy một phân hệ | Doanh nghiệp chưa khai phân hệ đó ở trang **Phần mềm** |
 | Không thấy màn hình cần thêm vào menu | Vai trò chưa có quyền xem phân hệ của màn hình đó, cấp ở trang **Vai trò** |

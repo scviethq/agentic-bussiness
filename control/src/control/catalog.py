@@ -4,6 +4,7 @@ import sqlalchemy as sa
 from core.catalog import load_catalog
 from sqlalchemy.orm import Session
 
+from control import rehearsal
 from control.role_templates import ROLE_TEMPLATES
 from control.screens import read_tools, view_templates
 
@@ -24,6 +25,7 @@ def for_design() -> dict:
                 "fields": {f: {"label": x.get("label", f), "personal": x.get("personal")} for f, x in e["fields"].items()}}
             for k, e in known.entities.items()},
         "role_templates": ROLE_TEMPLATES, "view_templates": view_templates(), "read_tools": read_tools(),
+        "tools": rehearsal.tools(), "events": rehearsal.events(),
     }
 
 
