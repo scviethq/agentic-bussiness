@@ -7,6 +7,47 @@ import re
 from .common import Checker, DEAD_EDGES, edges, strings, workflow_writes
 
 
+def _reach(steps, n, stop, acc):
+    if n in steps and n != stop and n not in acc:
+        acc.add(n)
+        for _, t in edges(steps[n]):
+            _reach(steps, t, stop, acc)
+    return acc
+
+
+def _available(steps: dict, first: str, order: list[str]) -> dict[str, set[str]]:
+    """Tới mỗi bước thì những bước nào chắc chắn đã xong và có dữ liệu. `order`: các bước theo thứ tự đi."""
+    have, joins = {first: set()}, {s["join"]: s["branches"] for s in steps.values() if s["type"] == "parallel"}
+    for n in order:
+        incoming = {p: have[p] | ({p} if not {e for e, t in edges(steps[p]) if t == n} & DEAD_EDGES else set())
+                    for p in order if p in have and any(t == n for _, t in edges(steps[p]))}
+        if n in joins:  # điểm gộp: mọi nhánh đều đã xong
+            groups = [[v for p, v in incoming.items() if p in _reach(steps, b, n, set())] for b in joins[n]]
+            have[n] = set().union(*(set.intersection(*g) for g in groups if g))
+        elif incoming:
+            have[n] = set.intersection(*incoming.values())
+    return have
+
+
+def available(flow: dict) -> dict[str, set[str]]:
+    """Như trên, cho trang vẽ luồng. Sơ đồ có vòng hoặc nối vào chỗ trống thì chưa trả lời được: trả rỗng."""
+    steps, state, order = flow["steps"], {}, []
+
+    def walk(n: str) -> bool:
+        if n in flow["ends"] or state.get(n) == 2:
+            return True
+        if n not in steps or state.get(n) == 1:
+            return False
+        state[n] = 1
+        if not all([walk(t) for _, t in edges(steps[n])] + ([walk(steps[n]["join"])] if "join" in steps[n] else [])):
+            return False
+        state[n] = 2
+        order.insert(0, n)
+        return True
+
+    return _available(steps, flow["first"], order) if walk(flow["first"]) else {}
+
+
 def flows(ck: Checker) -> None:
     """K01, K02, K03, K17, K19."""
     doc = ck.doc
@@ -65,24 +106,7 @@ def flows(ck: Checker) -> None:
         if any(m.startswith((f"{wid}: quay vòng", f"{wid}: không có bước")) for _, m in ck.found):
             continue  # sơ đồ hỏng thì chưa xét được dữ liệu
 
-        # Dữ liệu chắc chắn đã có khi tới mỗi bước
-        have, joins = {first: set()}, {s["join"]: s["branches"] for s in steps.values() if s["type"] == "parallel"}
-
-        def reach(n, stop, acc):
-            if n in steps and n != stop and n not in acc:
-                acc.add(n)
-                for _, t in edges(steps[n]):
-                    reach(t, stop, acc)
-            return acc
-
-        for n in order:
-            incoming = {p: have[p] | ({p} if not {e for e, t in edges(steps[p]) if t == n} & DEAD_EDGES else set())
-                        for p in order if p in have and any(t == n for _, t in edges(steps[p]))}
-            if n in joins:  # điểm gộp: mọi nhánh đều đã xong
-                groups = [[v for p, v in incoming.items() if p in reach(b, n, set())] for b in joins[n]]
-                have[n] = set().union(*(set.intersection(*g) for g in groups if g))
-            elif incoming:
-                have[n] = set.intersection(*incoming.values())
+        have = _available(steps, first, order)
         start = wf["start"]
         start_fields = start.get("manual", {}).get("input", {})
         if "event" in start:

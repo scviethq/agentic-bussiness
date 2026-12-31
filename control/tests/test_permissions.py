@@ -38,6 +38,8 @@ RIGHTS = {
     ("GET", ONE + "/design/preview/{view_id}"): ("member", None),
     ("GET", ONE + "/design/tests"): ("member", None),
     ("POST", ONE + "/design/rule-trial"): ("member", {"rule": {}, "input": {}, "facts": {}}),
+    ("POST", ONE + "/design/flow-check"): ("member", {"workflow_id": "wf_thu", "workflow": {}}),
+    ("POST", ONE + "/design/flow-trial"): ("member", {"workflow": {}}),
     ("PATCH", ONE + "/design/items"): ("member", {"edits": [{"section": "org_units", "key": "x"}]}),
     ("PUT", ONE + "/design/file"): ("member", {"revision": 1, "doc": {}}),
     ("POST", ONE + "/design/example"): ("member", {"revision": 1}),

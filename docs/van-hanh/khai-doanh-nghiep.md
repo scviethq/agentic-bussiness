@@ -1,6 +1,6 @@
 # Khai doanh nghiệp trên Studio
 
-Từ phiên bản 0.14.0, BA khai tổ chức, phần mềm, kết nối, dữ liệu gửi AI, vai trò, quy tắc và màn hình ngay trên trang, không phải sửa file JSON. Luồng vẫn sửa bằng file cho tới bản sau.
+Từ phiên bản 0.15.0, BA khai toàn bộ doanh nghiệp ngay trên trang, từ tổ chức tới quy tắc, luồng và màn hình, không phải sửa file JSON.
 
 Mở doanh nghiệp, ở phần **Bản thiết kế** bấm **Sửa trên trang**. Nên đi lần lượt từ trái sang phải, vì trang sau dùng những gì khai ở trang trước.
 
@@ -10,6 +10,7 @@ Mở doanh nghiệp, ở phần **Bản thiết kế** bấm **Sửa trên trang
 - **Dữ liệu gửi AI:** trường nào là dữ liệu cá nhân thì đổi thành mã hoặc giấu đi trước khi gửi cho AI. Trang tự gợi ý những trường có vẻ là dữ liệu cá nhân mà chưa khai; bấm **Xem và khai**, xem lại rồi lưu. **Trường không khai thì gửi nguyên**, nên hãy xử lý hết các gợi ý.
 - **Vai trò:** thêm từ mẫu hoặc để trống, rồi chọn quyền ở từng phân hệ và khai các việc của vai trò đó. Có quyền ở một phần mềm thì phải chọn vai trò này tương ứng với vai trò nào trong phần mềm ấy.
 - **Quy tắc:** ai duyệt đến mức nào, việc nào bị chặn, con số nào doanh nghiệp tự đổi được. Xem phần dưới.
+- **Luồng:** một việc đi qua những ai, những phần mềm nào, tới đâu thì xong. Agent cũng khai ở đây. Xem phần dưới.
 - **Màn hình:** mỗi vai trò thấy gì khi đăng nhập. Xem phần dưới.
 
 Bấm **Lưu** là lưu vào bản nháp. Bản đang chạy chỉ đổi khi bấm **Phát hành**.
@@ -40,6 +41,30 @@ Những điều nên biết trước:
 - Tên phép tính tự thêm và tên con số trả ra đang hiện không dấu sau khi lưu.
 - Bảng quyết định chỉ có tác dụng khi có luồng hỏi nó. Dưới tên bảng có ghi luồng nào đang hỏi.
 
+## Luồng nghiệp vụ
+
+Bấm **Sửa** ở một luồng, hoặc **Thêm luồng**. Bên trái là hình, bên phải là phần khai. Trên hình, mỗi cột là một phần mềm; cột đầu là các điểm dừng giữa chừng, đường tới đó vẽ nét đứt.
+
+- **Xem cả luồng:** tên, bắt đầu khi nào, ai hủy được, danh sách các bước theo thứ tự.
+- **Sửa một bước:** bấm vào khối trên hình, hoặc vào tên bước trong danh sách.
+- **Thêm bước:** mở bước đứng trước, xuống **Thêm bước ở phía sau**, chọn chèn vào đường nào và loại bước. Bước mới được nối sẵn vào giữa.
+- **Đổi đường đi:** sửa ở **Sau bước này**, hoặc kéo dây từ chấm dưới của khối này sang chấm trên của khối kia. Không nối được thành vòng.
+- **Xếp lại hình:** kéo khối. Việc này không tính là thay đổi cần phát hành.
+
+Ở các ô chọn dữ liệu, trang chỉ mời những dữ liệu chắc chắn đã có khi tới bước đó. Dữ liệu ghi "có đường không qua bước này" nghĩa là có trường hợp nó bị trống, nên phải chọn cái khác hoặc sửa lại đường đi.
+
+**Chạy thử:** nhập dữ liệu lúc bắt đầu rồi bấm **Chạy thử**. Tới bước nào cần người hoặc phần mềm trả lời thì trang hỏi bước đó, còn bảng quyết định tự trả lời. Đường đã đi tô đỏ trên hình. Bấm **Đổi** để thử một câu trả lời khác. Đi tới cuối thì lưu được thành kịch bản mẫu, và Studio chạy lại nó mỗi lần có người sửa bản nháp. Đang sửa dở thì phải lưu luồng trước rồi mới lưu được kịch bản.
+
+**Agent** ở cuối trang: mỗi agent có hướng dẫn, những thứ được đọc, số lần gọi và số tiền tối đa. Agent không ghi được vào phần mềm. Kết quả của agent phải qua một bước **Giao việc cho người**, chọn ở **Kiểm lại kết quả của AI**, rồi bước ghi mới được dùng.
+
+**Việc của vai trò** gắn với luồng ở trang **Vai trò**: mở việc, chọn **Chạy luồng**. Người giữ vai trò đó bắt đầu được luồng.
+
+Những điều nên biết trước:
+
+- Chạy thử không đọc và không ghi vào phần mềm nào, nên không cho biết phần mềm thật có trả lời như vậy hay không.
+- Bảng quyết định có mức riêng của chi nhánh thì chạy thử chỉ hỏi bảng chung.
+- AI đang chạy bằng model giả cho tới khi có khóa của nhà cung cấp.
+
 ## Màn hình của từng vai trò
 
 1. Chọn **Vai trò**. Chỉ chọn được màn hình thuộc các phân hệ mà vai trò đã có quyền xem.
@@ -69,7 +94,8 @@ Trước khi phát hành, danh sách khác biệt ghi rõ từng chỗ: trước
 | Không thấy nút **Bỏ** ở một đơn vị | Còn đơn vị bên dưới, hoặc đó là đơn vị gốc |
 | Không thấy nút **Bỏ** ở một phần mềm | Còn phân hệ bên trong, đang cấp số liệu, hoặc là phần mềm duy nhất |
 | "… chỗ nên xem lại ở trang này" | Không chặn phát hành. Bấm vào để xem, ví dụ số liệu mà bộ nối chưa đọc được |
-| Lỗi ghi "(sửa bằng file)" | Lỗi ở luồng, chưa có trang sửa |
+| Lỗi ghi "(sửa bằng file)" | Lỗi ở phần chưa có trang sửa, như ruột của biểu mẫu nhập |
+| Kịch bản của luồng ghi **Chưa chạy** | Bản nháp còn lỗi phải sửa. Sửa hết lỗi thì kịch bản tự chạy |
 | Kịch bản mẫu ghi **Sai** | Quy tắc đã đổi nên trả lời khác trước. Đổi có chủ ý thì bấm **Mở**, thử lại rồi lưu lại kịch bản; không thì sửa lại quy tắc |
 | Chọn mẫu vai trò mà không thấy một phân hệ | Doanh nghiệp chưa khai phân hệ đó ở trang **Phần mềm** |
 | Không thấy màn hình cần thêm vào menu | Vai trò chưa có quyền xem phân hệ của màn hình đó, cấp ở trang **Vai trò** |

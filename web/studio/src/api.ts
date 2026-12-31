@@ -62,7 +62,8 @@ export type DataFeed = { mode: "live" | "synced"; every?: string; master?: boole
 export type AiField = { ai: "token" | "scan" | "hide"; person?: string; part?: string; description?: string };
 export type DataObject = { module_instance_id: string; table: string; label?: string; description?: string; people?: Record<string, { kind: "employee" | "customer" | "contact"; key: string }>; fields: Record<string, AiField> };
 export type SystemAccess = { external_role_ids: string[]; module_access: Record<string, "read" | "write">; tools?: Record<string, "allow" | "deny"> };
-export type Start = { manual?: object; assigned?: object; schedule?: { time: string; days?: string[]; month_day?: number | "last" }; event?: object };
+export type Schedule = { time: string; days?: string[]; month_day?: number | "last" };
+export type Start = { manual?: { input?: Record<string, InputField> }; assigned?: object; schedule?: Schedule; event?: { name: string; module_instance_id: string; when?: Conditions } };
 export type Duty = { name: string; module_instance_ids: string[]; writes: boolean; performed_by: "person" | "agent_draft" | "agent"; start?: Start; agent_id?: string; workflow_id?: string; view_id?: string; description?: string };
 export type Role = { label: string; scope: string; enabled: boolean; template?: string; source_module_type?: string; description?: string; system_access?: Record<string, SystemAccess>; duties?: Record<string, Duty>; menu?: Record<string, MenuItem>; home?: Record<string, HomeCard>; [more: string]: unknown };
 export type MenuItem = { group?: string; order: number; hide_methods?: string[] };
@@ -107,6 +108,24 @@ export type RuleTest = {
   name: string; rule_id: string; input: Record<string, unknown>; facts?: Record<string, unknown>; params?: Record<string, unknown>; description?: string;
   expect: { action?: string; levels?: string[][]; triggered?: boolean; values?: Record<string, unknown> };
 };
+export type StepType = "tool" | "rule" | "approval" | "human_task" | "wait_event" | "timer" | "parallel" | "agent" | "notify" | "subflow";
+export type Next = string | { field: string; cases: Record<string, string>; default: string };
+export type Bindings = Record<string, Scalar | Scalar[]>;
+/** Một bước của luồng. Loại nào có ô nào do schema quy định; ở đây gộp chung cho dễ sửa. */
+export type Step = {
+  type: StepType; name?: string; description?: string; next?: Next; on?: Record<string, string>; on_blocked?: string; branches?: string[]; join?: string; with?: Bindings;
+  tool?: string; module_instance_id?: string; as?: string; for_each?: string; undo?: string | { role_id: string; instruction: string };
+  rule_id?: string; levels?: string | Approver[][]; remind_every?: string; expires_after?: string; return_to?: { step: string; max_rounds: number };
+  role_id?: string; at?: Approver["at"]; duty_id?: string; view_id?: string; review_of?: string; remind_after?: string; output?: Record<string, InputField>;
+  agent_id?: string; event?: string; match?: Bindings; wait?: string; to?: string | { role_id: string; at: Approver["at"] } | { customer_id: string }; text?: string; workflow_id?: string;
+};
+export type FlowEnd = { result: "success" | "stopped" | "exception"; undo?: boolean; message?: string };
+export type Flow = { name: string; start: Start; first: string; cancel_by?: string[]; steps: Record<string, Step>; ends: Record<string, FlowEnd>; description?: string };
+export type Agent = { label: string; kind: "workflow_step" | "background"; instructions: string; skills?: string[]; tools: string[]; module_instance_ids: string[]; limits: { max_steps: number; max_cost_vnd?: number }; model_profile?: "fast" | "default" | "strong" };
+/** `have`: tới mỗi bước thì những bước nào chắc chắn đã xong. */
+export type FlowCheck = { have: Record<string, string[]>; findings: Finding[] };
+/** `asks`: bước đang chờ câu trả lời giả; trống là đã chạy tới cuối. */
+export type FlowTrial = { path: { step: string; to: string; data: Record<string, unknown> }[]; asks: string | null; missing: string | null; end: string | null; result: string | null; reason: string | null; error: string | null };
 export type FlowTest = { name: string; workflow_id: string; input: Record<string, unknown>; answers: Record<string, { outcome?: string; data?: Record<string, unknown> }>; params?: Record<string, unknown>; facts?: Record<string, unknown>; expect: { end: string; visits?: string[]; skips?: string[] }; description?: string };
 export type RuleTrial = { action: string | null; levels: string[][]; row: number | null; values: Record<string, unknown>; triggered: boolean | null; missing: string | null; error: string | null };
 
@@ -123,7 +142,7 @@ export type Profile = {
 };
 /** Chỉ những phần các trang đang sửa được; phần còn lại vẫn nằm nguyên trong bản nháp. */
 export type Doc = { business: Profile; org_units: Record<string, OrgUnit>; systems: Record<string, SourceSystem>; module_instances: Record<string, ModuleInstance>;
-  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, { name: string }>; agents?: Record<string, { name?: string; label?: string }>; views?: Record<string, ViewDoc>;
+  roles: Record<string, Role>; data_objects?: Record<string, DataObject>; workflows?: Record<string, Flow>; agents?: Record<string, Agent>; layout?: Record<string, { x: number; y: number }>; views?: Record<string, ViewDoc>;
   params?: Record<string, Param>; param_checks?: Record<string, ParamCheck>; rules?: Record<string, Rule>; tests?: Record<string, RuleTest | FlowTest> };
 export type DraftOut = { revision: number; doc: Doc };
 /** `before` là nội dung người sửa đã thấy, null là chưa có; `value` null là bỏ. */
@@ -272,6 +291,8 @@ export const api = {
   tests: (slug: string) => request<{ results: Record<string, string[]> }>("GET", at(slug, "design/tests")),
   tryRule: (slug: string, body: { rule: Rule; input: Record<string, unknown>; facts: Record<string, unknown>; params: Record<string, unknown> }) =>
     request<RuleTrial>("POST", at(slug, "design/rule-trial"), body),
+  checkFlow: (slug: string, body: { workflow_id: string; workflow: Flow }) => request<FlowCheck>("POST", at(slug, "design/flow-check"), body),
+  tryFlow: (slug: string, body: { workflow: Flow } & Pick<FlowTest, "input" | "answers"> & Required<Pick<FlowTest, "facts" | "params">>) => request<FlowTrial>("POST", at(slug, "design/flow-trial"), body),
   editDraft: (slug: string, edits: Edit[]) => request<DraftOut>("PATCH", at(slug, "design/items"), { edits }),
   useExample: (slug: string, revision: number) => request<DesignOut>("POST", at(slug, "design/example"), { revision }),
   draftFile: (slug: string) => at(slug, "design/file"),

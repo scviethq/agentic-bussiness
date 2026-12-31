@@ -190,7 +190,7 @@ test("câu báo lỗi dùng tên thay định danh và dẫn tới trang sửa �
   await screen.findByText("2 lỗi phải sửa trước khi phát hành");
   expect(screen.getByText(/“BAN-01”: chưa có bản gốc/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Mở trang Kết nối", hidden: true })).toHaveAttribute("href", "#/b/duc-anh/ket-noi");
-  expect(screen.getByText(/bước cuối không tới được/)).toHaveTextContent("(sửa bằng file)");
+  expect(screen.getByRole("link", { name: "Mở trang Luồng", hidden: true })).toHaveAttribute("href", "#/b/duc-anh/luong");
 });
 
 test("bộ nối chưa đọc được thì báo, và lưu không đổi ngầm cách lấy", async () => {

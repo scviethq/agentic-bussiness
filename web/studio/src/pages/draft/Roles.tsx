@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Catalog, DesignCatalog, Duty, Edit, Profile, Role, SourceSystem, Start } from "../../api";
+import type { Catalog, DesignCatalog, Duty, Edit, Profile, Role, Schedule, SourceSystem, Start } from "../../api";
 import { Checks, Form, Pick, Text } from "./Form";
 import { DAYS } from "./Organisation";
 import { filled, newKey, type Draft } from "./useDraft";
@@ -87,7 +87,7 @@ function summary(r: Role, modules: Draft["doc"]["module_instances"]) {
   return [of("write") && `Ghi: ${of("write")}`, of("read") && `Xem: ${of("read")}`].filter(Boolean).join(". ");
 }
 
-function when(s?: Start): string {
+export function when(s?: Start): string {
   if (!s) return "chưa khai lúc nào làm";
   if (s.schedule) {
     const { time, days, month_day } = s.schedule;
@@ -181,6 +181,18 @@ function RoleForm({ draft, catalog, id, start, onClose }: { draft: Draft; catalo
   );
 }
 
+/** Chạy lúc nào. */
+export function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (v: Schedule) => void }) {
+  return (
+    <>
+      {value.time.startsWith("$") ? <p className="muted">Giờ do doanh nghiệp tự đặt ở Con số của doanh nghiệp.</p> : <Text label="Lúc" type="time" required value={value.time} onChange={(time) => onChange({ ...value, time })} />}
+      <Pick label="Ngày" value={value.month_day ? String(value.month_day) : ""} options={[["", "Theo thứ trong tuần"], ...Array.from({ length: 28 }, (_, i): [string, string] => [String(i + 1), `Ngày ${i + 1} hằng tháng`]), ["last", "Ngày cuối tháng"]]}
+        onChange={(x) => { const { days: _, month_day: __, ...rest } = value; onChange(x ? { ...rest, month_day: x === "last" ? "last" : Number(x) } : rest); }} />
+      {!value.month_day && <Checks legend="Thứ" value={value.days ?? []} options={DAYS} hint="Không chọn gì là mọi ngày." onChange={(days) => { const { days: _, ...rest } = value; onChange(days.length ? { ...rest, days: DAYS.map(([x]) => x).filter((x) => days.includes(x)) } : rest); }} />}
+    </>
+  );
+}
+
 function DutyForm({ draft, role, id, onClose }: { draft: Draft; role: string; id?: string; onClose: () => void }) {
   const { roles, module_instances: modules, workflows } = draft.doc;
   const [before] = useState<Role>(roles[role]);
@@ -199,6 +211,7 @@ function DutyForm({ draft, role, id, onClose }: { draft: Draft; role: string; id
     const taken = Object.assign({}, ...Object.values(roles).map((r) => r.duties ?? {}));
     return keep({ ...before.duties, [id ?? newKey("duty_", d.name, taken)]: filled({ ...d, name: d.name.trim() }) });
   }
+  const background = Object.entries(draft.doc.agents ?? {}).filter(([k, a]) => d.performed_by === "agent_draft" || a.kind === "background" || k === d.agent_id).map(([k, a]): [string, string] => [k, a.label]);
   const options = [...new Set([...mine, ...d.module_instance_ids])];
   return (
     <Form title={was ? `Sửa việc ${was.name}` : `Thêm việc cho ${before.label}`} onSave={save} onClose={onClose}
@@ -208,15 +221,10 @@ function DutyForm({ draft, role, id, onClose }: { draft: Draft; role: string; id
         : <p className="note">Vai trò này chưa có quyền ở phân hệ nào. Hãy cấp quyền trước.</p>}
       {d.performed_by !== "agent" && <label className="check"><input type="checkbox" checked={d.writes} onChange={(e) => set({ writes: e.target.checked })} />Có ghi dữ liệu</label>}
       <Pick label="Bắt đầu" value={kind} options={starts} onChange={pick} />
-      {plan && (
-        <>
-          {plan.time.startsWith("$") ? <p className="muted">Giờ do doanh nghiệp tự đặt ở Con số của doanh nghiệp.</p> : <Text label="Lúc" type="time" required value={plan.time} onChange={(time) => set({ start: { schedule: { ...plan, time } } })} />}
-          <Pick label="Ngày" value={plan.month_day ? String(plan.month_day) : ""} options={[["", "Theo thứ trong tuần"], ...Array.from({ length: 28 }, (_, i): [string, string] => [String(i + 1), `Ngày ${i + 1} hằng tháng`]), ["last", "Ngày cuối tháng"]]}
-            onChange={(x) => { const { days: _, month_day: __, ...rest } = plan; set({ start: { schedule: x ? { ...rest, month_day: x === "last" ? "last" : Number(x) } : rest } }); }} />
-          {!plan.month_day && <Checks legend="Thứ" value={plan.days ?? []} options={DAYS} hint="Không chọn gì là mọi ngày." onChange={(days) => { const { days: _, ...rest } = plan; set({ start: { schedule: days.length ? { ...rest, days: DAYS.map(([x]) => x).filter((x) => days.includes(x)) } : rest } }); }} />}
-        </>
-      )}
-      {(d.workflow_id || d.agent_id || d.performed_by !== "person") && <p className="muted small">Việc này do {BY[d.performed_by]}{d.workflow_id && `, chạy luồng “${workflows?.[d.workflow_id]?.name ?? d.workflow_id}”`}. Phần này đổi trong file cho tới khi có trang vẽ luồng.</p>}
+      {plan && <ScheduleFields value={plan} onChange={(schedule) => set({ start: { schedule } })} />}
+      <Pick label="Ai làm" value={d.performed_by} options={Object.entries(BY)} onChange={(x) => { const { agent_id: _, ...rest } = d; setD({ ...rest, performed_by: x as Duty["performed_by"], ...(x === "person" ? {} : { agent_id: d.agent_id ?? background[0]?.[0] }), ...(x === "agent" ? { writes: false } : {}) }); }} />
+      {d.performed_by !== "person" && (background.length ? <Pick label="Agent nào" value={d.agent_id ?? ""} options={background} onChange={(agent_id) => set({ agent_id })} /> : <p className="note">Chưa có agent nào. Hãy thêm ở trang Luồng trước.</p>)}
+      <Pick label="Chạy luồng" value={d.workflow_id ?? ""} options={[["", "Không, làm trên màn hình"], ...Object.entries(workflows ?? {}).map(([k, w]): [string, string] => [k, w.name])]} onChange={(workflow_id) => set({ workflow_id })} hint={d.workflow_id ? "Người giữ vai trò này bắt đầu được luồng." : undefined} />
     </Form>
   );
 }
