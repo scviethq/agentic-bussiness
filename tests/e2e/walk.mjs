@@ -142,10 +142,10 @@ try {
   await enter(lan);
   await page.getByRole("heading", { name: "Theo tuần" }).waitFor(); // khối tự khai nằm ở trang chủ
   await page.screenshot({ path: join(shots, "trang-chu.png"), fullPage: true });
-  await page.getByRole("link", { name: "Đơn của tôi" }).click();
+  await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Đơn của tôi" }).click();
   await page.getByRole("cell").first().waitFor();
   await enter(ketoan);
-  await page.getByRole("link", { name: "So khớp tiền về" }).click();
+  await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "So khớp tiền về" }).click();
   await page.getByText(/dòng cần xem|dòng đều khớp/).waitFor();
   await page.screenshot({ path: join(shots, "so-khop.png"), fullPage: true });
   step("hai người thấy đúng màn hình đã khai");

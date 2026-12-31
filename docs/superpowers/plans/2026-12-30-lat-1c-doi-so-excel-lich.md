@@ -311,9 +311,9 @@ def test_trial_people_never_approve_real_runs(engine): ...
 Mỗi bước đánh dấu ★ cần bạn đồng ý trước.
 
 - [x] ★ **Bước 1: Gộp vào main, đẩy tag `v0.5.0`,** sao lưu rồi nâng Studio.
-- [ ] ★ **Bước 2: Nâng "Minh Phát tập",** đổi mức qua hai tài khoản, nạp một file công nợ bịa, chạy thử một đơn vượt hạn mức, xem luồng 7:30 sáng hôm sau có chạy.
+- [x] ★ **Bước 2: Nâng "Minh Phát tập",** đổi mức qua hai tài khoản, nạp một file công nợ bịa, chạy thử một đơn vượt hạn mức, xem luồng 7:30 sáng hôm sau có chạy.
 - [x] **Bước 3: Đo lại RAM và CPU,** so với 383 MB và 20% một nhân của 0.4.0, ghi vào `docs/van-hanh/coolify.md`.
-- [ ] ★ **Bước 4: Nâng `dnx`.**
+- [x] ★ **Bước 4: Nâng `dnx`.**
 - [ ] **Bước 5:** Sau 6/1/2027, chạy `test_coolify.py` một lượt.
 
 ---
