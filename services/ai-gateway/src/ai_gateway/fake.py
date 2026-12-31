@@ -12,6 +12,8 @@ import unicodedata
 import uuid
 from datetime import date
 
+from . import fake_design
+
 CODE = re.compile(r"\b(?:emp|cus|con|per)_\w+")
 SKIP = {"cua", "va", "cho", "toi", "la", "co", "cac", "mot", "theo", "trong", "ngay", "nay", "voi", "duoc", "khong", "nao", "bao", "nhieu", "kem", "xem", "ai", "gi", "the", "so", "giup", "hay"}
 
@@ -52,6 +54,8 @@ def _fill(tool: dict, question: str) -> dict | None:
 
 
 def ask(system: str, tools: list[dict], messages: list[dict]) -> dict:
+    if any(t["name"] == "gui_de_xuat" for t in tools):
+        return fake_design.ask(tools, messages, _words, _text, _say, _use)
     last = messages[-1]
     results = [b for b in last["content"] if b["type"] == "tool_result"] if isinstance(last["content"], list) else []
     question = next((_text(m) for m in reversed(messages) if m["role"] == "user" and _text(m)), "")

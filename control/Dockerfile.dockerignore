@@ -13,6 +13,7 @@
 !control/alembic.ini
 !control/migrations
 !control/src
+!services/ai-gateway
 !bundle/compose.yaml
 !bundle/older
 # uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của bản chạy không vào.

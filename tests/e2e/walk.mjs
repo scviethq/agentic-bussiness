@@ -100,6 +100,23 @@ try {
   await page.screenshot({ path: join(shots, "studio.png"), fullPage: true });
   step("đã khai màn hình");
 
+  await page.getByRole("link", { name: "Quy tắc", exact: true }).click();
+  await button("Thêm con số").click();
+  await page.getByLabel("Tên", { exact: true }).fill("Mức chiết khấu tự duyệt");
+  await page.getByLabel("Mức ban đầu").fill("5");
+  await save();
+  await button("Trợ lý").click();
+  const helper = page.getByRole("complementary", { name: "Trợ lý thiết kế" });
+  await helper.getByLabel("Bạn muốn đổi gì?").fill("Cho nhân viên tự duyệt chiết khấu tới 6%");
+  await helper.getByRole("button", { name: "Gửi" }).click();
+  await helper.getByText("Mặc định: 5 → 6").waitFor();
+  await page.getByText("Mức chiết khấu tự duyệt: 5%").waitFor(); // chưa nhận thì bản nháp còn nguyên
+  await page.screenshot({ path: join(shots, "tro-ly.png") });
+  await helper.getByRole("button", { name: "Nhận", exact: true }).click();
+  await page.getByText("Mức chiết khấu tự duyệt: 6%").waitFor();
+  await helper.getByRole("button", { name: "Đóng" }).click();
+  step("đã đổi thẩm quyền bằng một câu nói");
+
   await page.getByRole("link", { name: /^← / }).click();
   await button("Phát hành").click();
   await page.getByRole("button", { name: "Mời quản trị" }).waitFor({ timeout: 280000 });

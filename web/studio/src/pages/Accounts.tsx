@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Account, type Me } from "../api";
+import { AiKey } from "./AiKey";
 import { Panel } from "./Panel";
 
 const state = (u: Account) => (!u.active ? "Đã khóa" : u.has_password ? "Đang dùng" : "Chưa đặt mật khẩu");
@@ -109,6 +110,7 @@ export function Accounts({ me }: { me: Me }) {
           </tbody>
         </table>
       )}
+      <AiKey />
     </main>
   );
 }

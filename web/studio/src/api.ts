@@ -212,6 +212,19 @@ export type ScheduleOut = Asked & {
   } | null;
 };
 
+export type Assistant = { key: boolean; down: string | null; spent_vnd: number; month_vnd: number };
+export type Proposal = {
+  reason: string; document: string | null; clause: string | null; changes: Change[];
+  /** Chỉ những lỗi do đề xuất này sinh ra. */
+  findings: Finding[]; tests: { name: string; wrong: string[] }[];
+  /** Bản nháp đã đổi từ lúc trợ lý đọc, không nhận được nữa. */
+  stale: boolean;
+};
+export type Turn = {
+  id: string; asked_at: string; question: string; status: "running" | "done" | "failed"; steps: string[]; said: string | null; fake: boolean;
+  proposal: Proposal | null; decided: "accepted" | "dropped" | null;
+};
+
 export type Me = { email: string; name: string; is_admin: boolean };
 /** `next`: còn phải làm gì trước khi vào, null là vào được rồi. */
 export type SignedIn = Me & { next: "code" | "setup" | null };
@@ -295,6 +308,13 @@ export const api = {
   tryFlow: (slug: string, body: { workflow: Flow } & Pick<FlowTest, "input" | "answers"> & Required<Pick<FlowTest, "facts" | "params">>) => request<FlowTrial>("POST", at(slug, "design/flow-trial"), body),
   editDraft: (slug: string, edits: Edit[]) => request<DraftOut>("PATCH", at(slug, "design/items"), { edits }),
   useExample: (slug: string, revision: number) => request<DesignOut>("POST", at(slug, "design/example"), { revision }),
+  assistant: () => request<Assistant>("GET", "/api/assistant"),
+  putAiKey: (key: string) => request<Assistant>("PUT", "/api/assistant/key", { key }),
+  dropAiKey: () => request<Assistant>("DELETE", "/api/assistant/key"),
+  turns: (slug: string) => request<Turn[]>("GET", at(slug, "assist")),
+  ask: (slug: string, question: string) => request<Turn>("POST", at(slug, "assist"), { question }),
+  accept: (slug: string, id: string) => request<DraftOut>("POST", at(slug, `assist/${id}/accept`)),
+  drop: (slug: string, id: string) => request<unknown>("POST", at(slug, `assist/${id}/drop`)),
   draftFile: (slug: string) => at(slug, "design/file"),
   releaseFile: (slug: string, version: number) => at(slug, `releases/${version}/file`),
   trialOffer: (slug: string) => request<TrialOffer>("GET", at(slug, "trial")),

@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     port_range: tuple[int, int] = (20000, 20999)
     bundle_version: str = "0.1.0"
     keep_removed_days: int = 30
+    ai_url: str = ""  # cổng AI của Studio; trống là Studio này không có trợ lý thiết kế
+    assist_max_steps: int = 16  # số lần hỏi model cho một câu
+    assist_max_cost_vnd: int = 20_000  # cho một câu
+    assist_month_vnd: int = 1_000_000  # cho cả Studio trong một tháng
 
     @field_validator("studio_origin")
     @classmethod

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 import blueprint
@@ -15,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import accounts, audit, auth_api, catalog, config_api, design_api, lifecycle_api
+from control import accounts, assist, assist_api, audit, auth_api, catalog, config_api, design_api, lifecycle_api
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -250,6 +251,12 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
         app.state.starter = starter
         app.state.attempts = Attempts()
         app.state.box = Box(settings.studio_secret_key) if settings.studio_secret_key else None
+        app.state.ai = assist.Gateway(settings.ai_url)
+        app.state.assist_pool = ThreadPoolExecutor(4, thread_name_prefix="assist")
+        try:
+            assist_api.give_up(app.state.session_factory)
+        except Exception:
+            log.warning("Chưa dọn được các câu hỏi trợ lý bị ngắt", exc_info=True)
         try:
             if lifespan_hook is None:
                 yield
@@ -257,6 +264,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
                 async with lifespan_hook(app):
                     yield
         finally:
+            app.state.assist_pool.shutdown(wait=False, cancel_futures=True)
             engine.dispose()
 
     app = FastAPI(title="Control plane", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -267,6 +275,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
     app.include_router(lifecycle_api.router)
     app.include_router(design_api.router)
     app.include_router(config_api.router)
+    app.include_router(assist_api.router)
     return app
 
 

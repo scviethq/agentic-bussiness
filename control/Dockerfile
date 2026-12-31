@@ -10,7 +10,8 @@ RUN uv sync --frozen --no-dev --no-editable --package control
 FROM python:3.12-slim
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1
 WORKDIR /app
-RUN useradd --system --uid 10001 app
+# /ai-secrets: chỗ cổng AI của Studio giữ khóa; volume mới lấy quyền của thư mục này.
+RUN useradd --system --uid 10001 app && install -d -o 10001 -m 700 /ai-secrets
 COPY --from=build /opt/venv /opt/venv
 COPY control/alembic.ini control/alembic.ini
 COPY control/migrations control/migrations

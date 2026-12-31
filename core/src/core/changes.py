@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from typing import Any, Literal
 
 from .catalog import load_catalog
@@ -36,9 +37,10 @@ FIELDS = {
     "filters": "Bộ lọc", "blocks": "Khối", "methods": "Nút", "show": "Hiển thị", "title": "Tiêu đề", "format": "Kiểu số", "total": "Cộng tổng", "columns": "Cột", "value": "Số chính", "target": "Chỉ tiêu", "compare_to": "So với", "group_by": "Nhóm theo", "search_first": "Gõ tìm mới hiện",
     "shape": "Kiểu biểu đồ", "x": "Trục ngang", "series": "Dãy số", "limit_line": "Đường mức", "sources": "Nguồn", "match": "Ghép theo", "tolerance": "Lệch cho phép", "left_label": "Tên bên trái", "right_label": "Tên bên phải", "status": "Trạng thái", "row": "Hàng", "due": "Hạn", "column": "Cột", "column_order": "Thứ tự cột",
     "submit": "Nút gửi", "inputs": "Ô nhập", "run": "Làm gì", "confirm": "Câu hỏi lại", "direct_reason": "Lý do gọi thẳng", "ask_agent": "Hỏi AI", "open_view_id": "Mở màn hình", "export": "Tải bảng tính", "params": "Tham số", "expect": "Kết quả mong đợi", "answers": "Câu trả lời", "outcome": "Kết cục",
+    "discount": "Chiết khấu", "order_value": "Giá trị đơn", "amount": "Số tiền", "customer_id": "Khách", "order_id": "Đơn", "product_id": "Mặt hàng", "quantity": "Số lượng", "date": "Ngày",
 }
 VALUES = {
-    "read": "xem", "write": "xem và ghi", "allow": "cho phép", "deny": "cấm", "person": "người làm", "agent_draft": "AI soạn, người xác nhận", "agent": "AI tự làm", "live": "đọc trực tiếp", "synced": "chép về", "token": "thay bằng mã", "scan": "tìm rồi thay", "hide": "giấu",
+    "read": "xem", "write": "xem và ghi", "allow": "cho phép", "deny": "cấm", "person": "người làm", "agent_draft": "AI soạn, người xác nhận", "agent": "AI tự làm", "live": "đọc trực tiếp", "synced": "chép về", "token": "thay bằng mã", "scan": "tìm rồi thay", "dynamic": "bảng quyết định", "hard": "quy tắc chặn", "hide": "giấu",
     "vietnam": "Việt Nam", "abroad": "nước ngoài", "unknown": "chưa rõ", "group": "mọi công ty", "company": "công ty", "branch": "chi nhánh", "unit": "đơn vị", "department": "phòng ban", "own": "hồ sơ của mình", "small": "nhỏ", "half": "nửa trang", "full": "cả trang",
     "auto": "tự cho qua", "approve": "xin duyệt", "reject": "từ chối", "block": "chặn", "require_approval": "xin duyệt", "delay_24h": "đợi 24 giờ", "immediately": "ngay", "on_start": "cho hồ sơ mới", "strong": "mạnh", "fast": "nhanh", "default": "mặc định", "stop": "dừng", "warn": "nhắc",
     "money": "tiền", "number": "số", "percent": "phần trăm", "date": "ngày", "text": "chữ", "this_week": "tuần này", "this_month": "tháng này", "this_quarter": "quý này", "last_month": "tháng trước", "last_week": "tuần trước", "this_year": "năm nay", "today": "hôm nay",
@@ -62,8 +64,10 @@ class Change:
     more: int = field(default=0, compare=False)  # số chỗ đổi nữa không liệt kê
 
 
-def changes(old: dict, new: dict) -> list[Change]:
-    """Mỗi mục đổi một dòng, theo thứ tự các phần trong bản mới. Vị trí hình vẽ không tính là đổi."""
+def changes(old: dict, new: dict, full: bool = False) -> list[Change]:
+    """Mỗi mục đổi một dòng, theo thứ tự các phần trong bản mới. Vị trí hình vẽ không tính là đổi.
+
+    `full`: kể hết từng ô, kể cả ô của mục mới thêm và chữ dài. Dùng khi người đọc chưa biết nội dung, vì không phải họ viết."""
     out, names = [], {**_names(old), **_names(new)}
     for section in dict.fromkeys([*new, *old]):
         if section in IGNORED:
@@ -74,12 +78,14 @@ def changes(old: dict, new: dict) -> list[Change]:
             before, after = old.get(section, {}), new.get(section, {})
         for key in dict.fromkeys([*after, *before]):
             if key not in before:
-                out.append(Change(section, _name(key, after[key]), "added"))
+                found = tuple(_walk({}, after[key], (), names, "", True)) if full else ()
+                out.append(Change(section, _name(key, after[key]), "added", found))
             elif key not in after:
                 out.append(Change(section, _name(key, before[key]), "removed"))
             elif before[key] != after[key]:
-                found = list(_walk(before[key], after[key], (), names, ""))
-                out.append(Change(section, _name(key, after[key]), "changed", tuple(found[:MAX_DETAILS]), max(len(found) - MAX_DETAILS, 0)))
+                found = list(_walk(before[key], after[key], (), names, "", full))
+                shown = len(found) if full else MAX_DETAILS
+                out.append(Change(section, _name(key, after[key]), "changed", tuple(found[:shown]), max(len(found) - shown, 0)))
     return out
 
 
@@ -103,18 +109,21 @@ def _names(doc: dict) -> dict[str, str]:
     return out
 
 
-def _walk(old: Any, new: Any, path: tuple[str, ...], names: dict[str, str], key: str):
+def _walk(old: Any, new: Any, path: tuple[str, ...], names: dict[str, str], key: str, full: bool = False):
+    if full and old is None and new and (isinstance(new, dict) or isinstance(new, list) and any(isinstance(x, (dict, list)) for x in new)):
+        old = type(new)()
+    deep = isinstance(old, list) and isinstance(new, list) and any(isinstance(x, (dict, list)) for x in [*new, *old])
     if isinstance(old, dict) and isinstance(new, dict):
         for k in dict.fromkeys([*new, *old]):
             if old.get(k) != new.get(k) or (k in old) != (k in new):
                 item = new.get(k, old.get(k))
-                yield from _walk(old.get(k), new.get(k), (*path, _label(k, item, names)), names, k)
-    elif isinstance(old, list) and isinstance(new, list) and len(old) == len(new) and any(isinstance(x, (dict, list)) for x in new):
-        for i, (a, b) in enumerate(zip(old, new, strict=True), 1):
+                yield from _walk(old.get(k), new.get(k), (*path, _label(k, item, names)), names, k, full)
+    elif deep and (full or len(old) == len(new)):
+        for i, (a, b) in enumerate(zip_longest(old, new), 1):
             if a != b:
-                yield from _walk(a, b, (*path, f"thứ {i}"), names, key)
+                yield from _walk(a, b, (*path, f"thứ {i}"), names, key, full)
     else:
-        yield Detail(" › ".join(path), _say(old, names, key), _say(new, names, key))
+        yield Detail(" › ".join(path), _say(old, names, key, full), _say(new, names, key, full))
 
 
 def _label(key: str, item: Any, names: dict[str, str]) -> str:
@@ -122,7 +131,7 @@ def _label(key: str, item: Any, names: dict[str, str]) -> str:
     return names.get(key) or (own if own != key else FIELDS.get(key, key))
 
 
-def _say(value: Any, names: dict[str, str], key: str) -> str | None:
+def _say(value: Any, names: dict[str, str], key: str, full: bool = False) -> str | None:
     if value is None:
         return None
     if isinstance(value, bool):
@@ -131,7 +140,7 @@ def _say(value: Any, names: dict[str, str], key: str) -> str | None:
         return f"{value:,}".replace(",", " ").replace(".", ",").replace(" ", ".")
     if isinstance(value, str):
         text = value if key in WRITTEN else names.get(value) or VALUES.get(value, value)
-        return text if len(text) <= 200 else text[:200] + "…"
+        return text if full or len(text) <= 200 else text[:200] + "…"
     if isinstance(value, list):
         return ", ".join(_say(x, names, key) or "" for x in value) if value and not any(isinstance(x, (dict, list)) for x in value) else f"{len(value)} mục"
     own = value.get("name") or value.get("label")

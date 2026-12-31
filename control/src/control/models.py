@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CHAR, BigInteger, DateTime, ForeignKey, Text, func
+from sqlalchemy import CHAR, BigInteger, DateTime, ForeignKey, Numeric, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -108,6 +108,27 @@ class Deployment(Base):
     result: Mapped[str | None] = mapped_column(Text)
     reason: Mapped[str | None] = mapped_column(Text)  # chỉ ghi khi dùng lại một bản cũ
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Assist(Base):
+    """Một câu hỏi với trợ lý thiết kế, và đề xuất của nó nếu có."""
+    __tablename__ = "assist"
+    __table_args__ = {"schema": "design"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("registry.business.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("identity.user.id"))
+    asked_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    question: Mapped[str] = mapped_column(Text)
+    revision: Mapped[int]  # bản nháp lúc trợ lý đọc; đã đổi thì đề xuất phải làm lại
+    status: Mapped[str] = mapped_column(Text, default="running")
+    steps: Mapped[list] = mapped_column(JSONB, default=list)
+    said: Mapped[str | None] = mapped_column(Text)
+    proposal: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    model: Mapped[str | None] = mapped_column(Text)
+    cost_vnd: Mapped[float] = mapped_column(Numeric(14, 2, asdecimal=False), default=0)
+    decided: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None]
 
 
 class User(Base):

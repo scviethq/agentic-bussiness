@@ -130,7 +130,7 @@ def _refuse(message: str, problems: list[blueprint.Problem] = []) -> HTTPExcepti
     return HTTPException(422, {"message": message, "problems": [p.to_dict() for p in problems[:20]]})
 
 
-def _storable(value: object) -> int:
+def storable(value: object) -> int:
     """Từ chối thứ PostgreSQL không lưu được. Trả độ dài khi viết ra."""
     try:
         text = json.dumps(value, ensure_ascii=False, allow_nan=False)
@@ -144,7 +144,7 @@ def _storable(value: object) -> int:
 
 def _replace(session: Session, business: Business, user: User, revision: int, doc: dict, source: str) -> DesignOut:
     """Thay cả bản nháp. Sai hình dạng thì từ chối; sai nội dung thì vẫn lưu, vì nháp là để sửa dần."""
-    _storable(doc)
+    storable(doc)
     try:
         doc = blueprint.upgrade(doc)
     except blueprint.CannotUpgrade:
@@ -257,10 +257,13 @@ class TestsOut(BaseModel):
 
 @router.get("/design/tests")
 def run_scenarios(slug: str, session: SessionDep, user: CurrentUser) -> TestsOut:
-    doc = session.get(Draft, load_business(session, slug, user).id).doc
+    return TestsOut(results=scenarios(session.get(Draft, load_business(session, slug, user).id).doc))
+
+
+def scenarios(doc: dict) -> dict[str, list[str]]:
     # Luồng còn sai (thiếu nhánh, vòng lặp) thì chạy thử có thể không dừng.
     broken = any(f.blocking and f.code != "K25" for f in findings(doc))
-    return TestsOut(results=test_results(doc, flows=not broken))
+    return test_results(doc, flows=not broken)
 
 
 class RuleTrialIn(BaseModel):
@@ -363,24 +366,36 @@ def edit_items(slug: str, body: EditsIn, session: SessionDep, user: CurrentUser,
                _: Annotated[None, Depends(check_size)]) -> DocOut:
     """Sửa vài phần tử của bản nháp, được cả hoặc không. Xung đột xét theo từng phần tử, nên hai người sửa hai chỗ khác nhau
     không chặn nhau."""
-    business = load_business(session, slug, user, "edit")
-    draft = session.get(Draft, business.id, with_for_update=True, populate_existing=True)
-    doc = copy.deepcopy(draft.doc)
-    for edit in body.edits:
+    return save_edits(session, load_business(session, slug, user, "edit"), user, body.edits)
+
+
+def edited(doc: dict, edits: list[EditIn]) -> dict:
+    doc = copy.deepcopy(doc)
+    for edit in edits:
         _apply(doc, edit)
+    return doc
+
+
+def save_edits(session: Session, business: Business, user: User, edits: list[EditIn], revision: int | None = None, **why: str) -> DocOut:
+    """`revision`: chỉ lưu khi bản nháp còn đúng bản này. `why`: ghi thêm vào nhật ký."""
+    draft = session.get(Draft, business.id, with_for_update=True, populate_existing=True)
+    if revision is not None and draft.revision != revision:
+        raise HTTPException(409, "Bản nháp đã đổi kể từ lúc trợ lý đọc. Hãy hỏi lại để có đề xuất mới")
+    doc = edited(draft.doc, edits)
     if isinstance(doc.get("business"), dict):
         doc["business"]["name"] = business.name
-    if _storable(doc) > MAX_BYTES:
+    if storable(doc) > MAX_BYTES:
         raise HTTPException(413, "Bản thiết kế lớn hơn 1 MB")
     if problems := blueprint.validate(doc):
         raise _refuse("Chưa lưu được, có chỗ điền chưa đúng", problems)
     if doc != draft.doc:
         draft.doc, draft.revision = doc, draft.revision + 1
         audit.record(session, user.email, "design.edited", business.id,
-                     {"revision": draft.revision, "items": [f"{e.section}/{e.key}" if e.key else e.section for e in body.edits],
-                      "content_hash": blueprint.content_hash(doc)})
-        session.commit()
-    return DocOut(revision=draft.revision, doc=draft.doc)
+                     {"revision": draft.revision, "items": [f"{e.section}/{e.key}" if e.key else e.section for e in edits],
+                      "content_hash": blueprint.content_hash(doc), **why})
+    out = DocOut(revision=draft.revision, doc=draft.doc)
+    session.commit()
+    return out
 
 
 @router.get("/releases/{version}/file")

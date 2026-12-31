@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type Doc, type Edit, type Finding } from "../../api";
 import { slugify } from "../../slugify";
 
-export type Draft = { doc: Doc; findings: Finding[]; save: (edits: Edit[]) => Promise<string | null> };
+export type Draft = { doc: Doc; findings: Finding[]; save: (edits: Edit[]) => Promise<string | null>; reload: () => void };
 
 /** Bản nháp đang sửa. `save` trả về câu báo lỗi, hoặc null khi đã lưu. */
 export function useDraft(slug: string): { draft: Draft | null; error: string | null } {
@@ -27,7 +27,7 @@ export function useDraft(slug: string): { draft: Draft | null; error: string | n
       return [e.message, ...e.problems.map((p) => p.message)].join(". ");
     }
   }, [slug, check, load]);
-  return { draft: doc && { doc, findings, save }, error };
+  return { draft: doc && { doc, findings, save, reload: load }, error };
 }
 
 /** Khóa mới từ tên, không trùng khóa đang có. */

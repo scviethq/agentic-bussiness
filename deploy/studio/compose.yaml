@@ -50,6 +50,7 @@ services:
     environment:
       <<: *control-env
       STUDIO_SECRET_KEY: ${STUDIO_SECRET_KEY:-}   # có khóa này thì mọi tài khoản phải qua xác thực hai bước
+      AI_URL: http://studio-ai:8000
     depends_on:
       studio-migrate: {condition: service_completed_successfully}
       studio-temporal-namespace: {condition: service_completed_successfully}
@@ -61,6 +62,18 @@ services:
     mem_limit: 384m
     # Server còn chạy ứng dụng khác: có bị dò mật khẩu thì cũng chỉ dùng tối đa ba nhân.
     cpus: 3
+
+  # Đường duy nhất từ Studio tới model AI, và nơi duy nhất giữ khóa AI. Không có mật khẩu CSDL.
+  studio-ai:
+    <<: *common
+    image: ${IMAGE_PREFIX:?}/control-api:${STUDIO_VERSION:?}
+    command: ["uvicorn", "--factory", "ai_gateway.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    networks: [inner, ai-out]
+    environment:
+      USD_VND: ${USD_VND:-27000}
+      AI_MODEL_STRONG: ${AI_MODEL_STRONG:-}   # dạng model:mức-suy-nghĩ, trống là dùng mặc định của phần mềm
+    volumes: [ai-secrets:/ai-secrets]
+    mem_limit: 192m
 
   studio-worker:
     <<: *common
@@ -172,6 +185,7 @@ services:
 networks:
   inner:
     internal: true
+  ai-out: {}
   proxy:
     name: ${PROXY_NETWORK:?}
     external: true
@@ -182,3 +196,4 @@ networks:
 volumes:
   pgdata:
   backups:
+  ai-secrets:
