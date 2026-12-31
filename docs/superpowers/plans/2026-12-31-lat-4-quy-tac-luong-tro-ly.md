@@ -34,15 +34,15 @@
 - [x] **10. Chạy thử tình huống:** nhập câu trả lời giả từng bước, đường đi hiện trên canvas, lưu thành kịch bản mẫu.
 - [x] **11. Agent trong luồng** và việc của vai trò gắn với luồng.
 - [x] **12. Bản đồ doanh nghiệp:** phần mềm, phân hệ, luồng đi qua đâu.
-- [ ] **13. Lên server 0.15.0.**
+- [x] **13. Lên server 0.15.0.**
 
 ## 0.16.0. Trợ lý thiết kế
 
 - [x] **14. Đề xuất:** danh sách sửa, lý do, điều khoản gốc; làm lại khi bản nháp đã đổi.
 - [x] **15. Vòng gọi tool của trợ lý** với model giả và adapter Claude, có trần số bước và chi phí.
 - [x] **16. Khung trợ lý trên Studio:** hỏi, xem khác biệt và lỗi, Nhận hoặc Bỏ.
-- [ ] **17. Đi trọn:** đổi thẩm quyền bằng một câu nói, xem khác biệt, phát hành; test trên trình duyệt.
-- [ ] **18. Lên server 0.16.0.**
+- [x] **17. Đi trọn:** đổi thẩm quyền bằng một câu nói, xem khác biệt, phát hành; test trên trình duyệt.
+- [x] **18. Lên server 0.16.0.**
 
 ## Phải đúng
 

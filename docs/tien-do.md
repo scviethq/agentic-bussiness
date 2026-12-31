@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio | 0.13.0 | 31/12/2026 |
+| Studio | 0.16.0 | 31/12/2026 |
 | "Minh Phát tập", `dnx` | 0.13.0 | 31/12/2026 |
 
 ## Các lát
@@ -17,7 +17,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 2a. Đăng nhập, màn hình chỉ xem | Xong, đang chạy trên server. Còn thiếu tiêu chí "số khớp với Odoo của khách", chờ tài khoản Odoo. [Kế hoạch](superpowers/plans/2026-12-30-lat-2a-workspace-chi-doc.md) |
 | 2b. Ghi, duyệt, chat với AI | Đang chạy trên server, AI trả lời bằng model giả. Còn thiếu: chạy với AI thật (chờ khóa), ghi vào Odoo của khách (chờ tài khoản), adapter NetSuite (chờ tài khoản). [Kế hoạch](superpowers/plans/2026-12-30-lat-2b-ghi-duyet-ai.md) |
 | 3. Studio khai bằng màn hình | Xong, đang chạy trên server. [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
-| 4 đến 7 | Chưa bắt đầu. Tiếp theo là lát 4 |
+| 4. Quy tắc, luồng, trợ lý thiết kế | Xong, đang chạy trên server, trợ lý trả lời bằng AI giả. Còn thiếu: chạy với AI thật (chờ khóa). [Kế hoạch](superpowers/plans/2026-12-31-lat-4-quy-tac-luong-tro-ly.md) |
+| 5 đến 7 | Chưa bắt đầu. Tiếp theo là lát 5 |
 
 ## Cần chủ dự án cung cấp
 
@@ -27,7 +28,7 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 |---|---|---|
 | Một địa chỉ Odoo 19 gói Custom và tài khoản chỉ đọc, do khách đồng ý | Thử với dữ liệu thật | Tiêu chí "số khớp với Odoo của khách" |
 | Tài khoản NetSuite thử | Adapter NetSuite | Phần NetSuite của 2b |
-| Khóa API của nhà cung cấp AI, và mức tiền tối đa mỗi tháng | Chat và agent | Phần AI của 2b chạy bằng model giả cho tới khi có |
+| Khóa API của nhà cung cấp AI, và mức tiền tối đa mỗi tháng | Chat, agent và trợ lý thiết kế | Phần AI của 2b và lát 4 chạy bằng model giả cho tới khi có |
 | Một nơi ở Việt Nam, ngoài tino2, để chép bản sao lưu | Server hỏng thì vẫn còn dữ liệu | Không được đưa dữ liệu khách thật lên khi chưa có |
 | Ý kiến luật sư về dữ liệu cá nhân đã mã hóa thay thế | Gửi cho AI ở nước ngoài | Bật AI trên dữ liệu khách thật |
 
@@ -37,6 +38,12 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **31/12/2026, 0.14.0, 0.15.0, 0.16.0 lên server, chỉ Studio:** trang Quy tắc, trang Luồng (vẽ, chạy thử tình huống, agent, bản đồ doanh nghiệp), và trợ lý thiết kế. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md). Hai doanh nghiệp giữ 0.13.0 vì ba bản này không đổi gì ở phần của họ.
+  - Quyết định: trợ lý không có đường lưu hay phát hành. Nó đưa danh sách sửa, người bấm Nhận thì lưu bằng quyền của người đó. Bản nháp đổi sau khi trợ lý đọc thì phải hỏi lại.
+  - Quyết định: Studio có dịch vụ `studio-ai` riêng, nơi duy nhất giữ khóa AI và được gọi ra ngoài. Trần 20.000 đồng một câu, 1.000.000 đồng một tháng. [Cách nhập khóa](van-hanh/studio.md#trợ-lý-thiết-kế-và-khóa-ai).
+  - Test đi trọn trên trình duyệt: khai doanh nghiệp, đổi mức tự duyệt bằng một câu nói, xem khác biệt, nhận, phát hành. **Chưa gọi AI thật lần nào**, và chưa bấm thử trên Studio thật vì cần tài khoản của BA.
+  - Lỗi có từ trước, sửa trong 0.16.0: bấm Lưu rồi mở ngay mục khác thì khung mới bị đóng, mất chữ đang gõ.
+  - Giới hạn: tên người trong câu hỏi hay tài liệu dán vào không tự che được; chạy thử luồng chỉ hỏi bảng quyết định chung, chưa hỏi bảng riêng của chi nhánh.
 - **31/12/2026, 0.13.0 lên server cho cả ba:** trang Màn hình trên Studio (mẫu, tự ghép khối, xem trước bằng số mẫu), khác biệt ghi rõ trước và sau, dùng lại bản cũ phải ghi lý do. Workspace có thêm so khớp tiền về, lịch máy, bảng lệnh sản xuất, báo cáo tài chính. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md). Minh Phát tập nâng trong 52 giây.
   - Có test đi trọn trên trình duyệt thật: tạo doanh nghiệp mới chỉ bằng trang web, phát hành, thêm hai người, họ thấy đúng màn hình đã khai. Bài này chạy trên máy cá nhân. Chưa bấm thử trên Studio thật, vì cần tài khoản của BA.
   - Giới hạn: màn hình so khớp và lịch máy chỉ để xem, chưa ghép, kéo thả hay nhờ AI đề xuất được; quy tắc và luồng vẫn sửa bằng file.
