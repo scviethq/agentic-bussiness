@@ -92,7 +92,7 @@ def changes(old: dict, new: dict, full: bool = False) -> list[Change]:
 def _name(key: str, item: object) -> str:
     if not key or not isinstance(item, dict):
         return key
-    return item.get("name") or item.get("label") or item.get("message") or item.get("code") or key
+    return next((x for n in ("name", "label", "message", "code") if (x := item.get(n)) and isinstance(x, str)), key)
 
 
 def _names(doc: dict) -> dict[str, str]:
@@ -102,7 +102,9 @@ def _names(doc: dict) -> dict[str, str]:
         if section in IGNORED or section in SINGLE or not isinstance(items, dict):
             continue
         for key, item in items.items():
-            out[f"$params.{key}" if section == "params" else key] = _name(key, item)
+            out[key] = _name(key, item)
+            if section == "params":
+                out[f"$params.{key}"] = out[key]
             if isinstance(item, dict):
                 for inner in ("duties", "external_roles"):
                     out.update({k: _name(k, x) for k, x in item.get(inner, {}).items()})
@@ -143,9 +145,8 @@ def _say(value: Any, names: dict[str, str], key: str, full: bool = False) -> str
         return text if full or len(text) <= 200 else text[:200] + "…"
     if isinstance(value, list):
         return ", ".join(_say(x, names, key) or "" for x in value) if value and not any(isinstance(x, (dict, list)) for x in value) else f"{len(value)} mục"
-    own = value.get("name") or value.get("label")
-    if own:
-        return str(own)
+    if own := next((x for n in ("name", "label") if (x := value.get(n)) and isinstance(x, str)), None):
+        return own
     if not value:
         return "có"
     if len(value) <= 4 and not any(isinstance(x, (dict, list)) for x in value.values()):

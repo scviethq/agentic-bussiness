@@ -28,7 +28,7 @@ def test_retail_from_a_template_to_a_newer_template(control, worker, env):
         assert (inst["status"], inst["status_reason"]) == ("running", None)
 
     def trial(amount: int) -> str:
-        got = call("POST", "trial", workflow_id="wf_spend", values={"amount": amount, "purpose": "Mua túi giấy"})
+        got = call("POST", "trial", workflow_id="wf_spend", values={"amount": amount})
         story = "\n".join(x["text"] for x in got["lines"])
         assert got["status"] == "done", story
         return story

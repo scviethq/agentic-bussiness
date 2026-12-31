@@ -182,3 +182,13 @@ def test_unknown_template_is_simply_missing(monkeypatch, tmp_path):
     assert templates.find("ban-le", 99) is None and templates.find("../schemas") is None and templates.find(None) is None
     monkeypatch.setenv("TEMPLATES_DIR", str(tmp_path))
     assert templates.latest() == []
+
+
+def test_any_design_can_be_compared_with_any_template(one):
+    """Gắn nhầm mẫu của ngành khác thì trang vẫn phải mở được."""
+    for name in ("minh-phat", "cua-hang-nho"):
+        doc = blueprint.load_example(name)
+        for t in templates.latest():
+            found = compare(t, doc)
+            assert all((d.change is None) == (d.state == "same") for d in found)
+            assert {s.part for s in plan(doc, t, newer(t, ("business", "expected_users", "1-10")))} <= {("business", "expected_users")}

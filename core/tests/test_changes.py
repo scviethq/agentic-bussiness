@@ -68,3 +68,15 @@ def test_full_tells_everything_about_a_new_item(minh_phat, patch):
     said = {d.where: d.after for d in one.details}
     assert said["Dòng › thứ 1 › Kết quả › Các cấp duyệt › thứ 1 › thứ 1 › Vai trò"] == minh_phat["roles"]["role_company_director"]["label"]
     assert all(d.before is None for d in one.details) and one.more == 0
+
+
+def test_a_part_that_has_a_field_called_name(minh_phat, patch):
+    """Ô tên là "name" có thể chứa cả một nhóm, ví dụ cột của tên khách trong phần mềm nguồn. Đó không phải tên của phần tử."""
+    feed = {"mode": "live", "fields": {"name": {"table": "res.partner", "field": "name"}}}
+    [change] = changes(minh_phat, patch(minh_phat, [(("module_instances", "mi_crm1", "data", "customer"), feed)]), full=True)
+    assert any(d.after and "res.partner" in d.after for d in change.details) and all(isinstance(d.where, str) for d in change.details)
+
+
+def test_numbers_of_a_scenario_are_called_by_name(minh_phat, patch):
+    [change] = changes(minh_phat, patch(minh_phat, [(("tests", "test_new_limit", "params"), {"big_order": 1000, "self_approve_max": 7})]))
+    assert ("Tham số › Đơn giá trị lớn", None, "1.000") in [(d.where, d.before, d.after) for d in change.details]
