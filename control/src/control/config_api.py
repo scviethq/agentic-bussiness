@@ -16,7 +16,7 @@ from control.models import Business, BusinessMember, Draft, Instance, User
 from control.operations import STATUS_WORDS
 from control.provisioning.starter import InstanceRefused
 from control.users import link_url
-from control.versions import is_newer
+from deploy_driver.versions import is_newer
 
 BEFORE = "0.4.0"  # tới phiên bản này thì bản chạy chưa nhận các lệnh ở đây
 BEFORE_PEOPLE = "0.5.0"  # tới phiên bản này thì bản chạy chưa có đăng nhập

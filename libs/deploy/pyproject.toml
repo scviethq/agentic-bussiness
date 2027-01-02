@@ -1,0 +1,13 @@
+[project]
+name = "deploy-driver"
+version = "0.1.0"
+description = "Đưa một bản chạy lên một nơi: giao diện chung, và cách chạy bằng Docker Compose"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deploy_driver"]

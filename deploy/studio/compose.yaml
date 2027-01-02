@@ -49,6 +49,7 @@ services:
     command: ["uvicorn", "--factory", "control.api:build_app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       <<: *control-env
+      SIGNING_PUBLIC_KEYS: ${SIGNING_PUBLIC_KEYS:?}   # trạm trên server của khách nhận khóa này lúc cài
       STUDIO_SECRET_KEY: ${STUDIO_SECRET_KEY:-}   # có khóa này thì mọi tài khoản phải qua xác thực hai bước
       AI_URL: http://studio-ai:8000
       ASSIST_MAX_COST_VND: ${ASSIST_MAX_COST_VND:-20000}   # trợ lý thiết kế: đồng, cho một câu

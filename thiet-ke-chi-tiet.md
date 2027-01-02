@@ -84,7 +84,7 @@ Khi phân vân giữa các phương án, đối chiếu với phần này trư�
 |---|---|
 | **Doanh nghiệp (business)** | Một khách hàng. Dữ liệu tách hoàn toàn với khách khác vì nằm ở bản chạy riêng |
 | **Bản chạy** | Một gói Docker Compose đang chạy cho một môi trường của một business: ứng dụng, CSDL, Temporal riêng, có tên miền con riêng |
-| **Driver triển khai** | Cách đưa gói lên một nơi chạy: `LocalComposeDriver`, `CoolifyDriver`, sau này trình cài đặt cho khách |
+| **Driver triển khai** | Cách đưa gói lên một nơi chạy: `LocalComposeDriver`, `CoolifyDriver`, `SiteDriver` cho server của khách |
 | **Phân hệ (module)** | Một năng lực nghiệp vụ: bán hàng, kho, sản xuất, bảo hành, kế toán, nhân sự, tài sản. Phần code của nó là **gói phân hệ** |
 | **Bản phân hệ** | Một phân hệ cụ thể của doanh nghiệp, có mã riêng, ví dụ BAN-01 và BAN-02 (`module_instances`) |
 | **Component system** | Khối các bản phân hệ do cùng một phần mềm quản lý, chung kết nối (`systems`) |
@@ -185,7 +185,7 @@ Trạng thái: `nháp → đang tạo → đang chạy → đang nâng cấp →
 |---|---|
 | `LocalComposeDriver` | Phát triển và kiểm thử, tự cấp port trên máy |
 | `CoolifyDriver` | Server của nền tảng, qua API của Coolify |
-| Trình cài đặt | Server của khách. Tự gọi ra trung tâm để lấy bản mới, không mở cổng vào, nền tảng không giữ quyền root của khách |
+| `SiteDriver` | Server của khách. Trạm `site-agent` cài tại đó, tự gọi ra trung tâm hỏi việc, không mở cổng vào. Trạm chỉ làm việc có chữ ký của nền tảng và chỉ dựng gói qua được danh sách cho phép; nền tảng không giữ quyền root của khách. Mỗi ngày trạm xuất một bản sao lưu đầy đủ, mã hóa bằng khóa khách giữ |
 
 Nâng cấp luôn sao lưu trước. Migration phải tương thích với bản ứng dụng liền trước để lùi image được. Nâng cấp một bản trước, đạt rồi mới tới nhóm còn lại.
 
@@ -724,6 +724,7 @@ Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.h
 - Quyền phát hành tách khỏi quyền soạn.
 - Quyền đặt luật là quyền riêng: không đi kèm vai trò quản lý và không gồm quyền sửa môi trường hay bí mật. Cấp, thu hồi và dùng quyền này đều ghi nhật ký.
 - Trung tâm quản lý chỉ nói chuyện với bản chạy qua API có xác thực: đẩy bản phát hành đã ký, đọc tình trạng. Token Coolify và khóa ký bản phát hành chỉ nằm ở biến môi trường của `control-worker`; api không cầm hai thứ này.
+- **Workspace:** quản trị của doanh nghiệp thêm từng người. Đăng nhập bằng mật khẩu, hoặc tài khoản công ty theo OpenID Connect; không tự tạo tài khoản. Lần đầu khớp bằng email do công ty cấp, từ đó khớp bằng mã người dùng cố định ở bên giữ tài khoản. Quản trị luôn phải qua mã 6 số.
 - Gỡ business phải gõ lại tên, sao lưu trước và giữ volume 30 ngày.
 - Có thể định tuyến dữ liệu nhạy cảm, như lương, sang model riêng theo khai báo của trường.
 

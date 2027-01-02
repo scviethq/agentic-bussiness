@@ -7,16 +7,43 @@ from typing import Annotated, Literal
 
 import sqlalchemy as sa
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from control import accounts
-from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, User
+from control.models import Business, BusinessMember, Deployment, Draft, Instance, Release, Server, User
+from control.drivers.site import connected
 from control.provisioning.starter import AlreadyRunning
 from control.settings import Settings
-from control.versions import is_newer
+from deploy_driver.versions import is_newer
 
 log = logging.getLogger(__name__)
+
+
+class Agent(BaseModel):
+    """Trạm tự kể về mình ở mỗi lần hỏi việc."""
+    version: str = Field("", max_length=60)
+    disk_free_gb: float | None = None
+    disk_total_gb: float | None = None
+    memory_free_gb: float | None = None
+    memory_total_gb: float | None = None
+    last_export_at: datetime | None = None
+    export_problem: str | None = Field(None, max_length=300)
+
+
+class SiteOut(BaseModel):
+    address: str
+    joined: bool
+    connected: bool
+    seen_at: datetime | None
+    agent: Agent
+
+
+def site_out(server: Server) -> SiteOut | None:
+    if server.driver != "site":
+        return None
+    return SiteOut(address=server.address, joined=server.token_hash is not None, connected=connected(server),
+                   seen_at=server.seen_at, agent=Agent.model_validate(server.agent))
 
 
 class InstanceOut(BaseModel):
@@ -31,6 +58,7 @@ class InstanceOut(BaseModel):
     removed_at: datetime | None
     purge_after: datetime | None
     purged_at: datetime | None
+    site: SiteOut | None  # server của khách
 
 
 class BusinessOut(BaseModel):
@@ -98,6 +126,7 @@ def business_out(session: Session, business: Business, settings: Settings, user:
             server=inst.server_key, bundle_version=inst.bundle_version, latest_version=settings.bundle_version,
             upgrade_available=is_newer(settings.bundle_version, inst.bundle_version),
             removed_at=inst.removed_at, purge_after=purge_after(inst, settings), purged_at=inst.purged_at,
+            site=site_out(session.get(Server, inst.server_key)),
         ),
     )
 

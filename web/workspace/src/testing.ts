@@ -47,8 +47,8 @@ export const MENU: Menu = {
 
 export const PEOPLE: People = {
   people: [
-    { id: "u1", name: "Thu", email: "thu@example.vn", trial: false, is_admin: true, active: true, has_password: true, roles: [], sources: {} },
-    { id: "u2", name: "Lan", email: "lan@example.vn", trial: false, is_admin: false, active: true, has_password: false,
+    { id: "u1", name: "Thu", email: "thu@example.vn", trial: false, is_admin: true, active: true, has_password: true, sso: false, roles: [], sources: {} },
+    { id: "u2", name: "Lan", email: "lan@example.vn", trial: false, is_admin: false, active: true, has_password: false, sso: false,
       roles: [{ role_id: "r_sale", org_unit_id: "ou_kd" }], sources: { sys_3: "17" } }],
   roles: [{ id: "r_sale", name: "Nhân viên kinh doanh" }, { id: "r_head", name: "Trưởng phòng" }],
   org_units: [{ id: "ou_1", name: "Minh Phát" }, { id: "ou_kd", name: "   Phòng Kinh doanh" }],

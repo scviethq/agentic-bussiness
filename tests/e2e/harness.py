@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from control.drivers.local_compose import LocalComposeDriver
+from deploy_driver.local_compose import LocalComposeDriver
 
 REPO = Path(__file__).resolve().parents[2]
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "gw0")

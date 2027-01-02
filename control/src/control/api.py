@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from temporalio.client import Client
 
-from control import accounts, assist, assist_api, audit, auth_api, catalog, config_api, design_api, lifecycle_api, template_api, templates
+from control import accounts, assist, assist_api, audit, auth_api, catalog, config_api, design_api, lifecycle_api, site_api, template_api, templates
 from control.api_common import (
     BusinessOut,
     CurrentUser,
@@ -52,6 +52,8 @@ class BusinessIn(BaseModel):
     business_types: list[str] = []
     modules: list[str] = []
     server: str | None = None
+    #: Chạy trên server của khách. Có thì không chọn `server`.
+    site: site_api.SiteIn | None = None
 
     @field_validator("name")
     @classmethod
@@ -93,6 +95,8 @@ class BusinessIn(BaseModel):
             raise ValueError("Hãy chọn mẫu ngành, hoặc chọn ít nhất một loại hình kinh doanh và một phân hệ")
         if self.template is not None and (self.business_types or self.modules):
             raise ValueError("Đã chọn mẫu ngành thì không chọn riêng loại hình và phân hệ")
+        if self.site is not None and self.server is not None:
+            raise ValueError("Đã chọn server của khách thì không chọn server khác")
         return self
 
 
@@ -113,7 +117,7 @@ def get_design_catalog() -> dict:
 def list_servers(session: SessionDep, request: Request) -> list[dict]:
     default = request.app.state.settings.default_server
     return [{"key": s.key, "name": s.name, "country": s.country, "is_default": s.key == default}
-            for s in session.scalars(sa.select(Server).order_by(Server.key))]
+            for s in session.scalars(sa.select(Server).where(Server.driver != "site").order_by(Server.key))]
 
 
 @router.post("/businesses", status_code=201)
@@ -127,7 +131,8 @@ def create_business(body: BusinessIn, session: SessionDep, user: CurrentUser, re
         raise HTTPException(422, f"Phân hệ không có trong danh mục: {', '.join(unknown)}")
 
     server_key = body.server or settings.default_server
-    if session.get(Server, server_key) is None:
+    chosen = session.get(Server, server_key)
+    if chosen is None or chosen.driver == "site":
         raise HTTPException(422, f"Không có server {server_key}")
 
     template = templates.find(body.template)
@@ -146,6 +151,8 @@ def create_business(body: BusinessIn, session: SessionDep, user: CurrentUser, re
         if getattr(getattr(e.orig, "diag", None), "constraint_name", None) == "business_slug_key":
             raise HTTPException(409, "Tên miền con này đã được dùng") from e
         raise
+    if body.site:
+        server_key = site_api.new_site(session, body.slug, body.name, body.site, chosen)
     session.add(Draft(business_id=business.id, doc=doc, schema_version=doc["schema_version"], revision=1, removed=[],
                       **template_api.link(template)))
     session.add(Instance(business_id=business.id, environment="live", status="draft", server_key=server_key,
@@ -264,6 +271,7 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
         app.state.settings = settings
         app.state.starter = starter
         app.state.attempts = Attempts()
+        app.state.site_wait_seconds = site_api.WAIT_SECONDS
         app.state.box = Box(settings.studio_secret_key) if settings.studio_secret_key else None
         app.state.ai = assist.Gateway(settings.ai_url)
         app.state.assist_pool = ThreadPoolExecutor(4, thread_name_prefix="assist")
@@ -290,6 +298,8 @@ def create_app(settings: Settings, starter: ProvisionStarter | None,
     app.include_router(design_api.router)
     app.include_router(config_api.router)
     app.include_router(assist_api.router)
+    app.include_router(site_api.desk_router)
+    app.include_router(site_api.router)
     app.include_router(template_api.listing)
     app.include_router(template_api.router)
     return app

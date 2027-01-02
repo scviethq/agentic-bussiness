@@ -40,10 +40,16 @@ export type Filters = Record<string, FilterValue>;
 export type Held = { role_id: string; org_unit_id: string };
 export type Named = { id: string; name: string };
 export type Person = {
-  id: string; name: string; email: string; trial: boolean; is_admin: boolean; active: boolean; has_password: boolean;
+  id: string; name: string; email: string; trial: boolean; is_admin: boolean; active: boolean; has_password: boolean; sso: boolean;
   roles: Held[]; sources: Record<string, string>;
 };
 export type People = { people: Person[]; roles: Named[]; org_units: Named[]; systems: (Named & { linked: boolean })[] };
+export type SsoKind = "google" | "microsoft" | "other";
+export type SsoOffer = { on: boolean; kind: SsoKind | null; required: boolean };
+export type SsoSetup = {
+  kind: SsoKind | null; place: string; client_id: string; set_at: string | null; secret_lost: boolean; required: boolean; linked: number;
+  back: string; moved: boolean; problem: string | null; problem_at: string | null;
+};
 export type NewPerson = { email: string; name: string; trial: boolean; is_admin: boolean; roles: Held[] };
 
 export type Connection = {
@@ -133,6 +139,12 @@ const person = (id: string, what = "") => `/api/people/${encodeURIComponent(id)}
 export const api = {
   me: () => request<Me>("GET", "/api/me"),
   login: (email: string, password: string) => request<Me>("POST", "/api/login", { email, password }),
+  sso: () => request<SsoOffer>("GET", "/api/sso"),
+  ssoSetup: () => request<SsoSetup>("GET", "/api/sso/setup"),
+  saveSso: (body: { kind: SsoKind; place: string; client_id: string; secret: string | null }) => request<SsoSetup>("PUT", "/api/sso/setup", body),
+  requireSso: (on: boolean) => request<SsoSetup>("POST", "/api/sso/required", { on }),
+  dropSso: () => request<SsoSetup>("DELETE", "/api/sso/setup"),
+  unlinkSso: (id: string) => request<Person[]>("DELETE", person(id, "sso")),
   logout: () => request<unknown>("POST", "/api/logout"),
   setPassword: (token: string, password: string) => request<Me>("POST", "/api/password", { token, password }),
   startSetup: () => request<Setup>("POST", "/api/second-step/setup"),
@@ -162,8 +174,8 @@ export const api = {
   removeConnection: (id: string) => request<Connection[]>("DELETE", connection(id)),
   sourcePeople: (id: string) => request<SourcePerson[]>("GET", connection(id, "people")),
   people: () => request<People>("GET", "/api/people"),
-  addPerson: (body: NewPerson) => request<{ token: string }>("POST", "/api/people", body),
-  newLink: (id: string) => request<{ token: string }>("POST", person(id, "link")),
+  addPerson: (body: NewPerson) => request<{ token: string | null }>("POST", "/api/people", body),
+  newLink: (id: string) => request<{ token: string | null }>("POST", person(id, "link")),
   setRoles: (id: string, roles: Held[]) => request<Person[]>("PUT", person(id, "roles"), { roles }),
   setSources: (id: string, sources: Record<string, string>) => request<Person[]>("PUT", person(id, "sources"), { sources }),
   setRights: (id: string, change: { active?: boolean; is_admin?: boolean }) => request<Person[]>("PATCH", person(id), change),

@@ -99,10 +99,13 @@ def test_orders_from_another_site_are_refused(client, business, origin, starter)
     assert browser.get("/api/me").status_code == 200  # chỉ xem thì không cần Origin
 
 
+FOR_SITES = {("GET", "/api/site/install.sh"), ("POST", "/api/site/join")}  # server của khách lúc chưa có khóa
+
+
 def test_every_route_needs_login_except_the_open_ones(raw_client):
     routes = every_route(raw_client.app)
     assert len(routes) > 15 and all(path.startswith("/api/") for _, path in routes)
-    is_open = {("POST", "/api/login"), ("POST", "/api/password"), ("GET", "/api/health")}
+    is_open = {("POST", "/api/login"), ("POST", "/api/password"), ("GET", "/api/health"), *FOR_SITES}
     codes = {(m, p): raw_client.request(m, p.replace("{", "").replace("}", "")).status_code for m, p in routes}
     assert {k for k, code in codes.items() if code != 401} == is_open
 
@@ -242,7 +245,7 @@ def test_password_alone_opens_nothing(two_step, lan):
     assert login(two_step).json()["next"] == "setup"
     half = {(m, p): two_step.request(m, p.replace("{", "").replace("}", "")).status_code for m, p in every_route(two_step.app)}
     reached = {k for k, code in half.items() if code != 401}
-    assert reached <= {("POST", "/api/login"), ("POST", "/api/password"), ("GET", "/api/health"), ("GET", "/api/me"), ("POST", "/api/logout"),
+    assert reached <= {("POST", "/api/login"), ("POST", "/api/password"), ("GET", "/api/health"), ("GET", "/api/me"), ("POST", "/api/logout"), *FOR_SITES,
                        ("POST", "/api/second-step"), ("POST", "/api/second-step/setup")}
 
 

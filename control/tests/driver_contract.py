@@ -15,7 +15,7 @@ import pytest
 from blueprint import load_example
 from release_signing import generate_keypair, sign
 
-from control.drivers.base import DriverError, RestoreRefused
+from deploy_driver.base import DriverError, RestoreRefused
 
 
 def wait_engine(probe, seconds: int = 90) -> None:

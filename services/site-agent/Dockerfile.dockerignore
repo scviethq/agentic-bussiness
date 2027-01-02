@@ -1,0 +1,25 @@
+# Danh sách cho phép: image này giao cho khách, chỉ có trạm và hai thư viện nó dùng.
+*
+!pyproject.toml
+!uv.lock
+!schemas/blueprint/v1
+!libs/blueprint
+!libs/release
+!libs/deploy
+!services/site-agent
+# uv cần pyproject của mọi thành viên workspace để đọc uv.lock.
+!libs/login/pyproject.toml
+!core/pyproject.toml
+!modules/pyproject.toml
+!adapters/pyproject.toml
+!control/pyproject.toml
+!bundle/api/pyproject.toml
+!services/engine/pyproject.toml
+!services/ai-gateway/pyproject.toml
+
+**/tests
+**/__pycache__
+**/.venv
+**/.pytest_cache
+**/.env
+**/.env.*

@@ -11,7 +11,7 @@ import httpx
 import pytest
 import yaml
 
-from control.drivers.base import DriverError, InstanceSpec, RestoreRefused, Untouched
+from deploy_driver.base import DriverError, InstanceSpec, RestoreRefused, Untouched
 from control.drivers.coolify import CoolifyDriver
 from control.drivers.coolify_compose import Route
 

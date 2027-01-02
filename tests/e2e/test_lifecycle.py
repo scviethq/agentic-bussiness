@@ -1,5 +1,4 @@
 """Các thao tác trên bản chạy thật. Mỗi test một nhóm, chạy song song được với -n 5 --dist loadgroup."""
-import importlib.util
 from pathlib import Path
 
 import httpx
@@ -7,7 +6,6 @@ import pytest
 import sqlalchemy as sa
 
 from .harness import (
-    REPO,
     container,
     create_and_publish,
     docker,
@@ -20,14 +18,6 @@ from .harness import (
 )
 
 pytestmark = pytest.mark.e2e
-
-
-@pytest.fixture(scope="session")
-def next_images():
-    spec = importlib.util.spec_from_file_location("broken_images", REPO / "bundle/tests/broken_images.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    module.build()
 
 
 def running(control, name: str) -> str:

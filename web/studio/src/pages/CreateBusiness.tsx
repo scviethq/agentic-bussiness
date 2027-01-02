@@ -16,6 +16,9 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
   const [modules, setModules] = useState<string[]>([]);
   const [servers, setServers] = useState<Server[]>([]);
   const [server, setServer] = useState("");
+  const [onSite, setOnSite] = useState(false);
+  const [address, setAddress] = useState("");
+  const [inVietnam, setInVietnam] = useState(false);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [template, setTemplate] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
         slug,
         ...(email.trim() ? { admin_email: email.trim() } : {}),
         ...(template ? { template } : { business_types: types, modules }),
-        ...(servers.length > 1 && server ? { server } : {}),
+        ...(onSite ? { site: { address: address.trim(), in_vietnam: inVietnam } } : servers.length > 1 && server ? { server } : {}),
       });
       onCreated(created.slug);
     } catch (err) {
@@ -69,7 +72,7 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
           />
         </label>
         <label className="field">
-          <span>Tên miền con</span>
+          <span>{onSite ? "Tên ngắn" : "Tên miền con"}</span>
           <input
             className="mono"
             value={slug}
@@ -86,7 +89,18 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
           <span>Email quản trị</span>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
-        {servers.length > 1 && (
+        <fieldset className="stack tight">
+          <legend>Chạy ở đâu</legend>
+          <label className="check"><input type="radio" name="place" checked={!onSite} onChange={() => setOnSite(false)} />Server của chúng ta</label>
+          <label className="check"><input type="radio" name="place" checked={onSite} onChange={() => setOnSite(true)} />Server của khách</label>
+          {onSite && <>
+            <p className="muted small">Khách tự cài bằng một dòng lệnh, lấy ở trang doanh nghiệp sau khi tạo. Server không phải mở cổng vào từ Internet.</p>
+            <label className="field"><span>Địa chỉ trang, nhân viên của khách sẽ mở</span>
+              <input className="mono" type="url" required placeholder="https://viec.cong-ty.vn" pattern="https://.+" title="Bắt đầu bằng https://" value={address} onChange={(e) => setAddress(e.target.value)} /></label>
+            <label className="check"><input type="checkbox" required checked={inVietnam} onChange={(e) => setInVietnam(e.target.checked)} />Server này đặt tại Việt Nam</label>
+          </>}
+        </fieldset>
+        {!onSite && servers.length > 1 && (
           <label className="field">
             <span>Server</span>
             <select value={server} onChange={(e) => setServer(e.target.value)}>

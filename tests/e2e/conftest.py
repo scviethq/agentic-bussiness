@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import secrets
@@ -16,10 +17,19 @@ from control.accounts import hash_password
 from control.db import run_migrations
 from control.models import User
 
-from .harness import PORTS, Process, accepts, clean_up, docker, free_port, leftovers, wait_until
+from .harness import PORTS, REPO, Process, accepts, clean_up, docker, free_port, leftovers, wait_until
 
 ORIGIN, ADMIN = "http://localhost:5173", "admin@example.vn"
 ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@localhost:55433/postgres")
+
+
+@pytest.fixture(scope="session")
+def next_images():
+    """Dựng lại từ :test của chính phiên này: image cũ không biết các bảng mới thêm."""
+    spec = importlib.util.spec_from_file_location("broken_images", REPO / "bundle/tests/broken_images.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.build()
 
 
 @pytest.fixture(scope="session")

@@ -1,0 +1,26 @@
+[project]
+name = "site-agent"
+version = "0.1.0"
+description = "Trạm trên server của khách: hỏi Studio có việc gì, rồi chạy bản chạy bằng Docker Compose"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "deploy-driver",
+    "release-signing",
+    "httpx>=0.28",
+    "pyrage>=1.2",
+    "pyyaml>=6",
+]
+
+[project.scripts]
+agentic-site = "site_agent.cli:main"
+
+[tool.uv.sources]
+deploy-driver = { workspace = true }
+release-signing = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/site_agent"]

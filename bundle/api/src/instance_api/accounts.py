@@ -13,9 +13,11 @@ import sqlalchemy as sa
 from login import Box, check_password_rules, hash_password, hash_token, new_secret, new_token, used_step
 
 IDLE, LIFETIME = timedelta(hours=12), timedelta(days=7)
+SSO_LIFETIME = timedelta(hours=12)  # người bị khóa ở công ty thì chậm nhất nửa ngày sau không vào được nữa
 HALF_LIFE = timedelta(minutes=10)  # đã đúng mật khẩu mà chưa xong bước hai
 LINK_HOURS = 72
 SEEN_EVERY = timedelta(minutes=1)
+SSO_ONLY = "Doanh nghiệp yêu cầu đăng nhập bằng tài khoản công ty"
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,7 @@ class Person:
     is_admin: bool
     has_second_step: bool
     complete: bool = True  # phiên đã qua đủ các bước
+    sso: bool = False  # vào bằng tài khoản công ty
 
 
 def _now() -> datetime:
@@ -86,6 +89,8 @@ def redeem(c: sa.Connection, token: str, password: str) -> str | None:
                   "JOIN registry.app_user u ON u.id = a.user_id WHERE l.token_hash = :h FOR UPDATE", h=h)
     if row is None or row["used_at"] or row["expires_at"] <= _now() or not row["active"]:
         return None
+    if not may_use_password(c, row["user_id"]):
+        raise ValueError(SSO_ONLY)
     check_password_rules(password, row["email"])
     c.execute(sa.text("UPDATE registry.account SET password_hash = :p, totp_sealed = NULL, totp_step = NULL WHERE user_id = :u"),
               {"p": hash_password(password), "u": row["user_id"]})
@@ -94,24 +99,30 @@ def redeem(c: sa.Connection, token: str, password: str) -> str | None:
     return row["user_id"]
 
 
+def may_use_password(c: sa.Connection, user_id: str) -> bool:
+    """Khi doanh nghiệp bắt buộc tài khoản công ty, mật khẩu chỉ còn cho quản trị (để còn đường vào khi bên kia hỏng) và tài khoản thử."""
+    return c.execute(sa.text("SELECT a.is_admin OR u.trial OR NOT EXISTS (SELECT 1 FROM registry.sso WHERE required) "
+                             "FROM registry.account a JOIN registry.app_user u ON u.id = a.user_id WHERE a.user_id = :u"), {"u": user_id}).scalar_one()
+
+
 # ---- phiên
 
 
-def open_session(c: sa.Connection, user_id: str, *, complete: bool) -> str:
+def open_session(c: sa.Connection, user_id: str, *, complete: bool, sso: bool = False) -> str:
     now, token = _now(), new_token()
     c.execute(sa.text("DELETE FROM registry.login_session WHERE user_id = :u AND (last_seen_at <= :i OR created_at <= :l OR NOT complete AND created_at <= :h)"),
               {"u": user_id, "i": now - IDLE, "l": now - LIFETIME, "h": now - HALF_LIFE})
-    c.execute(sa.text("INSERT INTO registry.login_session (token_hash, user_id, complete, created_at, last_seen_at) VALUES (:h, :u, :c, :n, :n)"),
-              {"h": hash_token(token), "u": user_id, "c": complete, "n": now})
+    c.execute(sa.text("INSERT INTO registry.login_session (token_hash, user_id, complete, sso, created_at, last_seen_at) VALUES (:h, :u, :c, :s, :n, :n)"),
+              {"h": hash_token(token), "u": user_id, "c": complete, "s": sso, "n": now})
     return token
 
 
 def whose(c: sa.Connection, token: str) -> Person | None:
     h, now = hash_token(token), _now()
-    row = _one(c, "SELECT u.id, u.name, u.trial, a.email, a.is_admin, a.totp_sealed IS NOT NULL AS has_second_step, s.complete, s.created_at, s.last_seen_at "
+    row = _one(c, "SELECT u.id, u.name, u.trial, a.email, a.is_admin, a.totp_sealed IS NOT NULL AS has_second_step, s.complete, s.sso, s.created_at, s.last_seen_at "
                   "FROM registry.login_session s JOIN registry.account a USING (user_id) JOIN registry.app_user u ON u.id = a.user_id "
                   "WHERE s.token_hash = :h AND u.active", h=h)
-    if row is None or now - row["last_seen_at"] >= IDLE or now - row["created_at"] >= LIFETIME or not row["complete"] and now - row["created_at"] >= HALF_LIFE:
+    if row is None or now - row["last_seen_at"] >= IDLE or now - row["created_at"] >= (SSO_LIFETIME if row["sso"] else LIFETIME) or not row["complete"] and now - row["created_at"] >= HALF_LIFE:
         return None
     if now - row["last_seen_at"] >= SEEN_EVERY:
         c.execute(sa.text("UPDATE registry.login_session SET last_seen_at = :n WHERE token_hash = :h"), {"n": now, "h": h})

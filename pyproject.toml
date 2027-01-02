@@ -16,6 +16,8 @@ dev = [
     "instance-api",
     "release-signing",
     "control",
+    "deploy-driver",
+    "site-agent",
     "httpx>=0.27",
     "httpx2>=2.18.2",
     "pytest>=8",
@@ -27,7 +29,7 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["libs/blueprint", "bundle/api", "libs/release", "libs/login", "control", "core", "modules", "adapters", "services/engine", "services/ai-gateway"]
+members = ["libs/blueprint", "bundle/api", "libs/release", "libs/login", "libs/deploy", "control", "core", "modules", "adapters", "services/engine", "services/ai-gateway", "services/site-agent"]
 
 [tool.uv.sources]
 ai-gateway = { workspace = true }
@@ -40,6 +42,8 @@ blueprint = { workspace = true }
 instance-api = { workspace = true }
 release-signing = { workspace = true }
 control = { workspace = true }
+deploy-driver = { workspace = true }
+site-agent = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

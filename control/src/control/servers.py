@@ -10,13 +10,14 @@ import sys
 
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from control.db import make_engine
-from control.drivers.base import DeployDriver, DriverError
+from deploy_driver.base import DeployDriver, DriverError
 from control.drivers.coolify import CoolifyDriver
 from control.drivers.coolify_compose import HOST_RE, Route
-from control.drivers.local_compose import LocalComposeDriver
+from control.drivers.site import Desk, SiteDriver
+from deploy_driver.local_compose import LocalComposeDriver
 from control.models import Business, Instance, Server
 from control.settings import Settings
 
@@ -28,7 +29,7 @@ PROXY_FIELDS = ("proxy_network", "proxy_entrypoint", "proxy_cert_resolver")
 LOCAL_HTTP = re.compile(r"http://((127\.0\.0\.1|localhost)(:\d+)?|[a-z][a-z0-9-]*:\d+)/?")
 
 
-def make_driver(server: Server, settings: Settings) -> DeployDriver:
+def make_driver(server: Server, settings: Settings, sessions: sessionmaker[Session]) -> DeployDriver:
     if server.driver == "local":
         return LocalComposeDriver(bundle_dir=settings.bundle_dir, runtime_dir=settings.runtime_dir)
     if server.driver == "coolify":
@@ -38,6 +39,8 @@ def make_driver(server: Server, settings: Settings) -> DeployDriver:
         route = {f.removeprefix("proxy_"): getattr(server, f) for f in PROXY_FIELDS if getattr(server, f)}
         return CoolifyDriver(server.coolify_url, token, server.coolify_server_uuid, server.coolify_project_uuid,
                              server.coolify_environment, settings.bundle_dir, Route(**route))
+    if server.driver == "site":
+        return SiteDriver(Desk(sessions, server.key, settings.signing_private_key), settings.bundle_dir)
     raise ValueError(f"Driver chưa hỗ trợ: {server.driver}")
 
 
