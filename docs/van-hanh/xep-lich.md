@@ -34,7 +34,7 @@ Lệnh đang làm và lệnh sắp bắt đầu được giữ nguyên. "Sắp" 
 | Các máy làm được của từng lệnh, cách nhau dấu phẩy | **Kết nối**, mục Lệnh sản xuất | Chỉ đổi giờ, không đổi máy |
 | Số giờ máy cần của lệnh | **Kết nối**, mục Lệnh sản xuất | Lấy số giờ làm việc giữa bắt đầu và kết thúc đang ghi |
 | Hạn giao | **Kết nối**, mục Lệnh sản xuất | Lệnh đó không bao giờ tính là trễ |
-| Ngày làm, giờ làm, ngày nghỉ | Thông tin chung của doanh nghiệp | Tính 8 giờ mỗi ngày, từ thứ hai đến thứ bảy |
+| Ngày làm, giờ làm | Trang **Tổ chức**. Ngày nghỉ lễ khai ở Con số của doanh nghiệp | Tính 8 giờ mỗi ngày, từ thứ hai đến thứ bảy |
 
 Tên máy trong lệnh phải trùng với tên trong danh sách máy. Chỗ nào đang tính thay thì hồ sơ có ghi.
 
