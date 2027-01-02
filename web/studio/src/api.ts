@@ -1,5 +1,16 @@
 import type { Row, Show, Size } from "../../workspace/src/api";
 
+export type SiteOut = {
+  address: string;
+  joined: boolean;
+  connected: boolean;
+  seen_at: string | null;
+  agent: {
+    version: string; disk_free_gb: number | null; disk_total_gb: number | null; memory_free_gb: number | null; memory_total_gb: number | null;
+    last_export_at: string | null; export_problem: string | null;
+  };
+};
+
 export type InstanceOut = {
   status: string;
   status_reason: string | null;
@@ -12,6 +23,8 @@ export type InstanceOut = {
   removed_at: string | null;
   purge_after: string | null;
   purged_at: string | null;
+  /** Có khi bản chạy nằm trên server của khách. */
+  site: SiteOut | null;
 };
 
 export type BusinessOut = {
@@ -39,6 +52,8 @@ export type BusinessIn = {
   business_types?: string[];
   modules?: string[];
   server?: string;
+  /** Chạy trên server của khách; có thì không gửi `server`. */
+  site?: { address: string; in_vietnam: boolean };
 };
 
 export type Template = { key: string; version: number; name: string; description: string; origin: string; todo: string[] };
@@ -299,6 +314,8 @@ export const api = {
   addUser: (body: Me) => request<{ user: Account; link: string }>("POST", "/api/users", body),
   newLink: (id: string) => request<{ link: string }>("POST", `/api/users/${id}/link`),
   setActive: (id: string, active: boolean) => request<Account>("PATCH", `/api/users/${id}`, { active }),
+  installCommand: (slug: string) => request<{ command: string; expires_at: string }>("POST", at(slug, "site/install")),
+  changeAddress: (slug: string, address: string) => request<SiteOut>("PUT", at(slug, "site/address"), { address }),
   members: (slug: string) => request<Member[]>("GET", at(slug, "members")),
   /** Chỉ gửi phần thay đổi: danh sách trên trang có thể đã cũ. */
   changeMembers: (slug: string, change: { add: string[] } | { remove: string[] }) =>

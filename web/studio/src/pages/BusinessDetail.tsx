@@ -6,12 +6,14 @@ import { Files } from "./Files";
 import { InstanceActions } from "./InstanceActions";
 import { Members } from "./Members";
 import { Numbers } from "./Numbers";
+import { Site, siteProblem } from "./Site";
 import { StatusBadge } from "./StatusBadge";
 import { InviteAdmin } from "./InviteAdmin";
 import { Timetable } from "./Timetable";
 import { Trial } from "./Trial";
 
 const POLL_MS = 2000;
+const SITE_POLL_MS = 5000;
 
 export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; me: Me; onBack?: () => void }) {
   const [b, setB] = useState<BusinessOut | null>(null);
@@ -25,11 +27,12 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
   useEffect(load, [load]);
 
   const working = !!b?.instance.operation;
+  const away = !!b && siteProblem(b.instance.site) !== null;
   useEffect(() => {
-    if (!working) return;
-    const id = setInterval(load, POLL_MS);
+    if (!working && !away) return;
+    const id = setInterval(load, working ? POLL_MS : SITE_POLL_MS);
     return () => clearInterval(id);
-  }, [working, load]);
+  }, [working, away, load]);
 
   async function act(call: () => Promise<BusinessOut>): Promise<boolean> {
     setBusy(true);
@@ -53,7 +56,7 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
         <>
           <header className={`hero hue-${hueOf(b.slug)}`}><div><h1>{b.name}</h1>
           <dl className="facts">
-            <dt>Tên miền con</dt><dd className="mono">{b.slug}</dd>
+            <dt>{b.instance.site ? "Tên ngắn" : "Tên miền con"}</dt><dd className="mono">{b.slug}</dd>
             <dt>Trạng thái</dt><dd><StatusBadge instance={b.instance} /></dd>
             <dt>Bản phát hành</dt><dd>{b.running_version ? `bản ${b.running_version}` : "chưa có"}</dd>
             <dt>Phiên bản phần mềm</dt>
@@ -67,7 +70,9 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
             <pre className={b.instance.status === "error" ? "reason" : "reason note"}>{b.instance.status_reason}</pre>
           )}
           {working && <p className="muted">Trang tự cập nhật, có thể đóng lại trong lúc chờ.</p>}
+          {away && <p className="note">{siteProblem(b.instance.site)}</p>}
           <InstanceActions business={b} busy={busy} act={act} />
+          {b.instance.site && <Site business={b} site={b.instance.site} onChange={load} />}
           <Design business={b} busy={busy} act={act} />
           {b.running_version !== null && (
             <>

@@ -76,8 +76,7 @@ Form tạo doanh nghiệp chọn nơi chạy. Trang doanh nghiệp có khung "Se
 
 ## Việc 5. Chạy thật trên Docker và tài liệu
 
-- Bộ test chung cho driver (`DriverContract`) chạy qua trạm thật.
-- Một test đi cả đường: tạo trên Studio, cài bằng lệnh, phát hành, nâng cấp, xuất bản sao lưu đầy đủ, xóa sạch, dựng lại từ file.
+- Một test đi cả đường qua trạm thật: tạo trên Studio, cài bằng lệnh, phát hành, nâng cấp hỏng rồi lùi, nâng cấp, khôi phục, xuất bản sao lưu đầy đủ, xóa sạch, dựng lại từ file, tạm dừng và chạy lại. Test này thay cho việc chạy `DriverContract` qua trạm.
 - Hướng dẫn cho bộ phận kỹ thuật của khách: `docs/van-hanh/server-cua-khach.md`.
 
 ## Ngoài phạm vi 6a

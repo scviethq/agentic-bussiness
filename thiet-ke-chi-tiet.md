@@ -84,7 +84,7 @@ Khi phân vân giữa các phương án, đối chiếu với phần này trư�
 |---|---|
 | **Doanh nghiệp (business)** | Một khách hàng. Dữ liệu tách hoàn toàn với khách khác vì nằm ở bản chạy riêng |
 | **Bản chạy** | Một gói Docker Compose đang chạy cho một môi trường của một business: ứng dụng, CSDL, Temporal riêng, có tên miền con riêng |
-| **Driver triển khai** | Cách đưa gói lên một nơi chạy: `LocalComposeDriver`, `CoolifyDriver`, sau này trình cài đặt cho khách |
+| **Driver triển khai** | Cách đưa gói lên một nơi chạy: `LocalComposeDriver`, `CoolifyDriver`, `SiteDriver` cho server của khách |
 | **Phân hệ (module)** | Một năng lực nghiệp vụ: bán hàng, kho, sản xuất, bảo hành, kế toán, nhân sự, tài sản. Phần code của nó là **gói phân hệ** |
 | **Bản phân hệ** | Một phân hệ cụ thể của doanh nghiệp, có mã riêng, ví dụ BAN-01 và BAN-02 (`module_instances`) |
 | **Component system** | Khối các bản phân hệ do cùng một phần mềm quản lý, chung kết nối (`systems`) |
@@ -185,7 +185,7 @@ Trạng thái: `nháp → đang tạo → đang chạy → đang nâng cấp →
 |---|---|
 | `LocalComposeDriver` | Phát triển và kiểm thử, tự cấp port trên máy |
 | `CoolifyDriver` | Server của nền tảng, qua API của Coolify |
-| Trình cài đặt | Server của khách. Tự gọi ra trung tâm để lấy bản mới, không mở cổng vào, nền tảng không giữ quyền root của khách |
+| `SiteDriver` | Server của khách. Trạm `site-agent` cài tại đó, tự gọi ra trung tâm hỏi việc, không mở cổng vào. Trạm chỉ làm việc có chữ ký của nền tảng và chỉ dựng gói qua được danh sách cho phép; nền tảng không giữ quyền root của khách. Mỗi ngày trạm xuất một bản sao lưu đầy đủ, mã hóa bằng khóa khách giữ |
 
 Nâng cấp luôn sao lưu trước. Migration phải tương thích với bản ứng dụng liền trước để lùi image được. Nâng cấp một bản trước, đạt rồi mới tới nhóm còn lại.
 

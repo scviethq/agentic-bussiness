@@ -100,6 +100,7 @@ pre.reason {
   white-space: pre-wrap; word-break: break-word; margin: 0 0 1rem;
   background: var(--redsoft); color: var(--red); border-radius: 14px; padding: 0.8rem 1rem; font-size: 0.88rem;
 }
+pre.command { margin: 0; padding: 0.7rem 0.9rem; background: var(--soft); border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9em; user-select: all; }
 pre.reason.note { background: var(--soft); color: var(--ink); }
 table { width: 100%; border-collapse: collapse; }
 th, td { vertical-align: top; text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--line); }

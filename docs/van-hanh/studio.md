@@ -2,7 +2,7 @@
 
 Trung tâm quản lý (trang Studio, api, worker, Temporal, database, sao lưu) là một gói Docker Compose: [deploy/studio/compose.yaml](../../deploy/studio/compose.yaml). BA vào bằng trình duyệt, không cần cài gì. Máy của người phát triển tắt thì Studio vẫn chạy.
 
-BA dùng Studio thế nào thì xem [lat-1b.md](lat-1b.md) và [lat-1c.md](lat-1c.md). Bản chạy của khách không nằm trong gói này. Chúng do Coolify giữ, xem [coolify.md](coolify.md). Gói này hỏng thì bản chạy của khách vẫn hoạt động, chỉ là chưa tạo, nâng cấp hay sao lưu theo lệnh được.
+BA dùng Studio thế nào thì xem [lat-1b.md](lat-1b.md) và [lat-1c.md](lat-1c.md). Bản chạy của khách không nằm trong gói này. Chúng do Coolify giữ, xem [coolify.md](coolify.md), hoặc nằm trên server của chính khách, xem [server-cua-khach.md](server-cua-khach.md). Gói này hỏng thì bản chạy của khách vẫn hoạt động, chỉ là chưa tạo, nâng cấp hay sao lưu theo lệnh được.
 
 Mọi lệnh chạy **trên server**, trong thư mục cài, ví dụ `/opt/agentic-studio`. Các chỗ `<…>` thay bằng giá trị của bạn.
 
@@ -92,6 +92,8 @@ docker compose exec studio-api python -m control.users invite <email> --name "<t
 
 Từ 0.4.0, mỗi bản chạy cần khoảng 370 MB thay vì 120 MB. Xem RAM còn trống của server trước khi bấm Nâng cấp tất cả.
 
+Lên 0.19.0 phải tải lại `compose.yaml`: api cần thêm khóa công khai để đưa cho server của khách. Không tải lại thì không cài được server của khách.
+
 Lên 0.18.0 nên tải lại `compose.yaml` để đổi được model của OpenAI và Gemini; không tải lại thì vẫn chạy với model mặc định.
 
 Lên 0.16.0 phải tải lại `compose.yaml`: có thêm dịch vụ `studio-ai`, tốn tối đa 192 MB RAM.
@@ -111,6 +113,15 @@ Trước khi lên 0.5.0, xem [lat-1c.md](lat-1c.md#trước-khi-nâng-lên-050):
 - **Đổi model:** biến `AI_MODEL_STRONG` (Anthropic), `AI_OPENAI_STRONG`, `AI_GEMINI_STRONG` trong `.env`, dạng `model:mức-suy-nghĩ`. Mặc định là `claude-opus-5-6:high`, `gpt-6.2-sol:high`, `gemini-4-carbon:high`.
 - **Khóa này khác khóa của từng doanh nghiệp.** Khóa của doanh nghiệp nhập ở Workspace của họ, hiện chỉ nhận Anthropic.
 - Có khóa thì câu hỏi của BA và nội dung bản thiết kế được gửi ra nước ngoài. Điện thoại, số căn cước, email được che; tên người thì không.
+
+## Doanh nghiệp trên server của khách
+
+Từ 0.19.0. Lúc tạo doanh nghiệp chọn **Server của khách**, rồi lấy lệnh cài ở trang doanh nghiệp và gửi cho bộ phận kỹ thuật của họ kèm [hướng dẫn](server-cua-khach.md).
+
+- Lệnh cài dùng một lần, trong 24 giờ. Lấy lệnh mới thì lệnh cũ hết tác dụng.
+- Server mất kết nối thì các nút thao tác bị từ chối và báo lý do. Nhân viên của khách vẫn làm việc được.
+- Xem ở khung **Server của khách**: lần kết nối gần nhất, phiên bản trạm, ổ đĩa, RAM, lần sao lưu đầy đủ gần nhất và lỗi nếu có.
+- Studio hỏng thì khách không bị ảnh hưởng. **Mất khóa ký trong `.env` thì phải cài lại từng server của khách.**
 
 ## Sao lưu và khôi phục
 

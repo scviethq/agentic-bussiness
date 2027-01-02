@@ -36,7 +36,7 @@ Bạn muốn bắt đầu bằng hệ thống quản lý: tạo từng business 
 TRUNG TÂM (một bản)                         BẢN CHẠY (mỗi business một bản)
 web Studio ─► api ─► CSDL trung tâm         web Workspace ─► api ─► PostgreSQL riêng
                │                              lát 1 thêm: gateway, worker, Temporal
-               └► worker cấp phát ─► Driver ─► Coolify | Compose tại máy | (sau) trình cài đặt
+               └► worker cấp phát ─► Driver ─► Coolify | Compose tại máy | trạm trên server của khách
 ```
 
 ### Dữ liệu nằm ở đâu
@@ -74,7 +74,7 @@ Một giao diện chung: `create`, `upgrade`, `stop`, `destroy`, `status`, `back
 |---|---|---|
 | `LocalComposeDriver` | Phát triển trên máy Mac và chạy kiểm thử, tự cấp port | 0a |
 | `CoolifyDriver` | Server của bạn, qua `POST /services` với `docker_compose_raw` | 0b |
-| Trình cài đặt cho khách | Tự gọi ra trung tâm để lấy bản mới, không mở cổng vào | Khi có khách cần |
+| `SiteDriver` và trạm `site-agent` | Server của khách. Trạm tự gọi ra trung tâm hỏi việc, không mở cổng vào. Xem [hướng dẫn](../../van-hanh/server-cua-khach.md) | 6a |
 
 ### Quy tắc an toàn
 - PostgreSQL không mở port ra ngoài. Mỗi bản chạy có mạng, volume và mật khẩu riêng.
