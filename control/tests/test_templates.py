@@ -13,6 +13,7 @@ from control.templates import ABSENT, Template, compare, merge, plan, upgraded
 SHIPPED = {
     ("ban-le", "1"): "42d6f9cf83e2f7ccc6d2aa27687b535af4916904bad6442e5eeb355e148c39a2",
     ("san-xuat-ban-buon", "1"): "56950db1e423d08b222b106ef3fc64680bd495974d72bd89f62f50e82c753582",
+    ("san-xuat-ban-buon", "2"): "2223b83808830b23b17f9d2bfc56c09c6f1b0f69314a79b4fa1f8aa6df28d425",
 }
 
 

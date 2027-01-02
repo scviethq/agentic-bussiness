@@ -100,3 +100,12 @@ def test_load_knows_the_machines(plant, world, engine, minh_phat, patched):
     world.publish(patched(minh_phat, [(("module_instances", "mi_sx1", "data", "machine"), None)]))
     got = look()
     assert {r["capacity_hours"] for r in got.rows} == {None} and got.notes == []  # không khai danh sách máy là chuyện bình thường
+
+
+async def test_says_where_the_planner_is_missing(plant, office, world):
+    """Giao vai trò ở tập đoàn mà luồng tìm người ở công ty: câu báo phải chỉ ra chỗ sửa."""
+    world.sql("UPDATE registry.user_role SET org_unit_id = 'ou_group' WHERE user_id = 'u_plan'")
+    for unit, why in (("ou_group", "không nằm trong công ty nào"), ("ou_mfg", "Chưa có ai giữ vai trò Kế hoạch sản xuất ở Công ty Sản xuất")):
+        run_id = await office.desk.start(START[0], "u_plan", unit, {}, f"r-{unit}")
+        await office.status(run_id, "exception")
+        assert why in world.sql("SELECT reason FROM runtime.workflow_run WHERE id = :r", r=run_id)[0]["reason"]

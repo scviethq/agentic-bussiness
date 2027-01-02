@@ -216,6 +216,8 @@ textarea { resize: vertical; width: 100%; }
 .rows time { white-space: nowrap; font-weight: 400; }
 .side-note { display: grid; gap: 0.25rem; justify-items: end; flex: none; }
 .panel.mine { border-color: var(--red); }
+.panel.mine .block > .scroll { max-height: 24rem; overflow-y: auto; } /* bảng dài không đẩy nút đồng ý ra quá xa */
+.panel.mine .block > .scroll thead th { position: sticky; top: 0; background: var(--bg); }
 .late { color: var(--red); font-weight: 600; }
 .badge.stuck, .badge.stopped { background: var(--redsoft); color: var(--red); }
 .count { float: right; min-width: 1.4rem; text-align: center; border-radius: 999px; padding: 0 0.4rem; background: var(--redfill); color: #fff; font-size: 0.78rem; font-weight: 700; line-height: 1.4rem; }

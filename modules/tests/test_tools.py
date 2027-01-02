@@ -310,7 +310,7 @@ def test_propose_keeps_running_and_nearly_started_jobs(monkeypatch):
     jobs = [job("1", day=5, hours=9, status="running"), job("2", day=7, hour=8, due="2026-12-01"), job("3", day=8, due="2026-12-07")]
     got = {r["id"]: r for r in propose(monkeypatch, jobs)["rows"]}
     assert not got["1"]["moved"] and not got["2"]["moved"] and got["2"]["planned_start"].startswith("2026-12-07T08")
-    assert not got["3"]["moved"] and got["3"]["late_days"] == 1 and "kín việc" not in (got["3"]["why"] or "")
+    assert not got["3"]["moved"] and got["3"]["late_days"] == 1 and "kín việc" not in (got["3"]["why"] or "") and got["2"]["why"] == "Sắp tới giờ làm nên giữ nguyên"
     assert next(r for r in propose(monkeypatch, jobs, freeze_hours=0)["rows"] if r["id"] == "3")["late_days"] == 0
 
 
@@ -332,3 +332,13 @@ def test_load_shows_capacity_when_machines_are_declared():
     rows = lambda entity, **where: [{"name": "A", "hours_per_day": 16}, {"name": "B", "hours_per_day": 8}, {"name": "C"}] if entity == "machine" else []
     got = TOOLS["manufacturing.machine_load"](rows, {"period": ["2026-12-05", "2026-12-07"], "working_time": HOURS | {"holidays": ["2026-12-07"]}})
     assert [r["capacity_hours"] for r in got] == [24, 0, 0]
+
+
+def test_load_skips_the_rest_days_a_job_runs_across():
+    """Lệnh từ thứ bảy sang thứ hai: chủ nhật máy nghỉ nên 0 giờ. Lệnh xếp hẳn vào chủ nhật là làm thêm, vẫn tính."""
+    def load(start, end):
+        rows = lambda entity, **where: [{"name": "A", "hours_per_day": 8}] if entity == "machine" else [
+            {"id": "L1", "machine_name": "A", "planned_start": f"2026-12-{start}:00:00+07:00", "planned_end": f"2026-12-{end}:00:00+07:00", "status": "waiting"}]
+        return [r["hours"] for r in TOOLS["manufacturing.machine_load"](rows, {"period": ["2026-12-05", "2026-12-07"], "working_time": HOURS})]
+    assert load("05T10", "07T10") == [6, 0, 2]
+    assert load("06T09", "06T12") == [0, 3, 0]

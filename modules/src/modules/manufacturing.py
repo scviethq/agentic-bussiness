@@ -36,17 +36,21 @@ def _machine_load(read: Read, args: dict) -> list[dict]:
     first, last = (day(d) for d in period(args))
     spans = [(str(r.get("machine_name") or "").strip(), a, b) for r in _jobs(read, args) if (a := moment(r.get("planned_start"))) and (b := moment(r.get("planned_end")))]
     shifts, out = _machines(read, args.get("working_time")), []
+    # Lệnh nào có giờ nằm trong ca thì chỉ tính giờ trong ca. Nằm trọn ngoài ca là làm thêm: tính theo đồng hồ.
+    spans = [(shift if (shift := shifts.get(m)) and _in_shift(shift, a, b) else None, a, b) for m, a, b in spans]
     for n in range((last - first).days + 1):
         start = datetime.combine(first + timedelta(days=n), time(), LOCAL)
-        hours = sum(_overlap(a, b, *_open(shifts.get(m), start)) for m, a, b in spans)
+        hours = sum(_overlap(a, b, *_open(shift, start)) for shift, a, b in spans)
         out.append({"day": start.date().isoformat(), "hours": round(hours, 1), "capacity_hours": _capacity(shifts, start.date())})
     return out
 
 
 def _open(shift: Shift | None, midnight: datetime) -> tuple[datetime, datetime]:
-    """Khoảng giờ được tính của một ngày: ca của máy, không biết ca hoặc là ngày nghỉ thì cả ngày."""
-    if shift is None or not _works(shift, midnight.date()):
+    """Khoảng giờ được tính của một ngày: ca của máy, ngày nghỉ thì không có giờ nào, không biết ca thì cả ngày."""
+    if shift is None:
         return midnight, midnight + timedelta(days=1)
+    if not _works(shift, midnight.date()):
+        return midnight, midnight
     start = datetime.combine(midnight.date(), shift.start, LOCAL)
     return start, start + timedelta(hours=shift.hours)
 
@@ -108,7 +112,8 @@ def _capacity(shifts: dict[str, Shift], d: date) -> float | None:
 WORKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat")
 FREEZE = 24  # giờ
 MOST = 500  # lệnh
-WHY = {"overdue": "Hạn giao đã qua, hoặc rơi vào lúc lịch chưa được đổi", "short": "Làm ngay từ đầu cũng không kịp hạn", "busy": "Các máy làm được lệnh này đã kín việc"}
+WHY = {"overdue": "Hạn giao đã qua, hoặc rơi vào lúc lịch chưa được đổi", "short": "Làm ngay từ đầu cũng không kịp hạn", "busy": "Các máy làm được lệnh này đã kín việc",
+       "begun": "Đang làm nên giữ nguyên", "soon": "Sắp tới giờ làm nên giữ nguyên", "unknown": "Thiếu máy hoặc thời lượng nên giữ nguyên"}
 
 
 def _propose(read: Read, args: dict) -> dict:
@@ -140,7 +145,8 @@ def _propose(read: Read, args: dict) -> dict:
         notes.append("Chưa khai lệnh nào làm được trên máy nào, nên chỉ đổi giờ, không đổi máy")
     notes += [f"{n} lệnh {what} nên giữ nguyên" for what, n in skipped.items() if n]
     placed = {p.job.id: p for p in plan(jobs.values(), shifts, after)}
-    out = [_shown(r, placed.get(r["id"])) for r in rows]
+    held = {r["id"]: "begun" if _status(r) in RUNNING else "soon" if (j := jobs.get(r["id"])) and j.fixed else None if j else "unknown" for r in rows}
+    out = [_shown(r, placed.get(r["id"]), held[r["id"]]) for r in rows]
     moved = [x for x in out if x["moved"]]
     late = lambda key: (sum(x[key] > 0 for x in out), sum(x[key] for x in out))
     (now_n, now_days), (then_n, then_days) = late("old_late_days"), late("late_days")
@@ -180,20 +186,28 @@ def _worked(shift: Shift, start: datetime | None, end: datetime | None) -> int:
     """Số phút làm việc giữa hai mốc. Nằm trọn ngoài giờ làm thì tính theo đồng hồ."""
     if not start or not end or end <= start:
         return 0
+    return _in_shift(shift, start, end) or round((end - start).total_seconds() / 60)
+
+
+def _in_shift(shift: Shift, start: datetime, end: datetime) -> int:
+    """Số phút của khoảng này nằm trong ca."""
+    if end <= start:
+        return 0
     line = Line(shift, start.date() - timedelta(days=1), (end - start).days + 3, start, LOCAL)
-    return line.at(end) - line.at(start) or round((end - start).total_seconds() / 60)
+    return line.at(end) - line.at(start)
 
 
 def _late(due: date | None, end: datetime | None) -> int:
     return max((end.date() - due).days, 0) if due and end else 0
 
 
-def _shown(r: dict, p: Placed | None) -> dict:
+def _shown(r: dict, p: Placed | None, held: str | None) -> dict:
     due, old = day(r.get("due_date")), {"machine_name": r.get("machine_name"), "planned_start": r.get("planned_start"), "planned_end": r.get("planned_end")}
     new = {"machine_name": p.machine, "planned_start": p.start.isoformat(), "planned_end": p.end.isoformat()} if p and p.moved else old
+    why = held or (p.why if p else None)
     return {"id": r["id"], "job_code": r.get("job_code") or r["id"], "product_name": r.get("product_name"), "status": r.get("status"), "due_date": r.get("due_date"), **new,
             "old_machine": old["machine_name"], "old_start": old["planned_start"], "old_end": old["planned_end"], "moved": bool(p and p.moved), "late_days": _late(due, moment(new["planned_end"])),
-            "old_late_days": _late(due, moment(old["planned_end"])), "why": WHY[p.why] if p and p.why and _late(due, moment(new["planned_end"])) else None}
+            "old_late_days": _late(due, moment(old["planned_end"])), "why": WHY[why] if why and _late(due, moment(new["planned_end"])) else None}
 
 
 def _move(read: Read, args: dict) -> dict | NoWrite:

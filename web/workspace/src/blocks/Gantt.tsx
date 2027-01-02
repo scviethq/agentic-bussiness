@@ -7,6 +7,7 @@ const at = (iso: string) => Date.parse(iso.length === 10 ? `${iso}T00:00:00+07:0
 export type Drop = { row: string; start: string; rows: string[] };
 export type Drag = { label: string; onDrop: (row: Row, to: Drop) => void };
 const QUARTER = 900_000;
+const BEGUN = ["running", "checking", "done", "cancelled"]; // đã bắt đầu thì không dời được nữa
 type Held = { bar: Bar; x: number; y: number; dx: number; dy: number };
 type Bar = { row: Row; from: number; to: number; lane: number; late: boolean; clash: boolean };
 
@@ -57,6 +58,7 @@ export function Gantt({ show, rows, range, actions, drag }: { show: Show; rows: 
       drag.onDrop(bar.row, { row: to, start: new Date(Math.round(from / QUARTER) * QUARTER).toISOString(), rows: names });
     },
   };
+  const free = (r: Row) => !!drag && !(show.status && BEGUN.includes(String(r[show.status])));
   const byHand = (r: Row) => drag!.onDrop(r, { row: String(r[show.row!] ?? ""), start: String(r[show.start!]), rows: names });
   const bars = all.flatMap((x) => x.bars), late = bars.filter((b) => b.late), clash = bars.filter((b) => b.clash);
   return (
@@ -72,17 +74,17 @@ export function Gantt({ show, rows, range, actions, drag }: { show: Show; rows: 
                 const r = b.row, state = show.status ? String(r[show.status] ?? "") : "";
                 const about = [say(r[show.title!]), `${when(String(r[show.start!]))} đến ${r[show.end!] ? when(String(r[show.end!])) : "chưa rõ"}`, state && status(state), show.due && r[show.due] && `Hạn ${day(String(r[show.due]))}`, b.late && "Xong sau hạn", b.clash && "Chồng giờ với việc khác"].filter(Boolean).join(". ");
                 const moving = held?.bar.row === r ? { transform: `translate(${held.dx}px, ${held.dy}px)`, zIndex: 2 } : undefined;
-                return <div key={n} role="img" tabIndex={0} aria-label={about} title={about} className={`bar-item ${state}${b.late ? " over" : ""}${b.clash ? " clash" : ""}${drag ? " movable" : ""}`} {...grab(b)} style={{ ...moving, left: `${pos(b.from)}%`, width: `${Math.max(pos(b.to) - pos(b.from), 0.6)}%`, top: `${b.lane * 2.1 + 0.2}rem` }}>{say(r[show.title!])}</div>;
+                return <div key={n} role="img" tabIndex={0} aria-label={about} title={about} className={`bar-item ${state}${b.late ? " over" : ""}${b.clash ? " clash" : ""}${free(r) ? " movable" : ""}`} {...(free(r) && grab(b))} style={{ ...moving, left: `${pos(b.from)}%`, width: `${Math.max(pos(b.to) - pos(b.from), 0.6)}%`, top: `${b.lane * 2.1 + 0.2}rem` }}>{say(r[show.title!])}</div>;
               })}
             </div>
           </div>
         ))}
       </div></div>
-      {drag && <p className="muted small">Kéo một việc sang giờ khác hoặc hàng khác để dời. Không dùng chuột thì mở dạng bảng bên dưới và bấm “{drag.label}”.</p>}
+      {drag && <p className="muted small">Kéo một việc chưa bắt đầu sang giờ khác hoặc hàng khác để dời. Không dùng chuột thì mở dạng bảng bên dưới và bấm “{drag.label}”.</p>}
       <details><summary>Xem dạng bảng</summary><div className="scroll"><table>
         <thead><tr><th>Việc</th><th>Ở</th><th>Bắt đầu</th><th>Kết thúc</th>{show.due && <th>Hạn</th>}{show.status && <th>Trạng thái</th>}{(actions || drag) && <th><span className="hidden">Thao tác</span></th>}</tr></thead>
         <tbody>{bars.map((b, n) => <tr key={n}><td>{say(b.row[show.title!])}</td><td>{say(b.row[show.row!])}</td><td>{say(b.row[show.start!], "datetime")}</td><td>{say(b.row[show.end!], "datetime")}</td>
-          {show.due && <td className={b.late ? "late" : undefined}>{say(b.row[show.due], "date")}</td>}{show.status && <td>{say(b.row[show.status], "status")}</td>}{(actions || drag) && <td className="acts">{drag && <button onClick={() => byHand(b.row)}>{drag.label}</button>}{actions?.(b.row)}</td>}</tr>)}</tbody>
+          {show.due && <td className={b.late ? "late" : undefined}>{say(b.row[show.due], "date")}</td>}{show.status && <td>{say(b.row[show.status], "status")}</td>}{(actions || drag) && <td className="acts">{free(b.row) && <button onClick={() => byHand(b.row)}>{drag!.label}</button>}{actions?.(b.row)}</td>}</tr>)}</tbody>
       </table></div></details>
     </div>
   );

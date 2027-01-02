@@ -99,7 +99,7 @@ test("biểu đồ có chỉ tiêu, có bảng số và nói lý do khi không c
   render(<App />);
   expect(await screen.findByRole("img", { name: "01/12. Doanh số: 40.000.000 ₫. Chỉ tiêu: 60.000.000 ₫" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: /07\/12. Doanh số: –/ })).toBeInTheDocument();
-  expect(screen.getByText("Mức chỉ tiêu")).toBeInTheDocument();
+  expect(screen.getByText("Mức chuẩn")).toBeInTheDocument();
   expect(screen.getByText("Chưa có kết nối tới Odoo")).toBeInTheDocument();
 });
 

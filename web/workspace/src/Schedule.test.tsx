@@ -12,7 +12,7 @@ const MOVE: Method = {
   fields: [{ key: "machine_id", label: "Máy", type: "string", required: false, default: null, pick: null }, { key: "planned_start", label: "Bắt đầu", type: "datetime", required: true, default: null, pick: null }],
 };
 const ASK_AI: Method = { ...plain, key: "ask_late", label: "Hỏi AI về lệnh trễ", kind: "ask", target: "Lệnh nào sẽ xong sau hạn?", with: { period: "$filters.week" } };
-const PLAN = { row: "machine_name", title: "job_code", start: "planned_start", end: "planned_end", due: "due_date" };
+const PLAN = { row: "machine_name", title: "job_code", start: "planned_start", end: "planned_end", due: "due_date", status: "status" };
 const SCREEN: View = {
   label: "Lịch sản xuất", filters: [{ key: "week", label: "Tuần", type: "date_range", options: null, value: ["2026-12-28", "2027-01-03"] }], methods: [MOVE, ASK_AI],
   blocks: [{ key: "plan", kind: "gantt", title: null, size: "full", ready: true, show: PLAN }],
@@ -60,6 +60,16 @@ test("kéo lệnh sang máy khác và ngày sau, xem lại rồi mới ghi, ghi 
   expect(await screen.findByText("Dời lệnh LSX-1: đã ghi xong.")).toBeInTheDocument();
   expect(writes()[0].data).toEqual({ job_id: "1", machine_id: "Máy 2", planned_start: "2026-12-30T08:15:00+07:00", seen_start: "2026-12-29T08:00:00+07:00" });
   await waitFor(() => expect(calls.filter((c) => WHERE.test(c.path)).length).toBeGreaterThan(before));
+});
+
+test("lệnh đã bắt đầu làm thì không kéo được và không có nút dời", async () => {
+  const { user } = open([{ path: WHERE, body: data([{ ...JOBS[0], status: "running" }, { ...JOBS[1], status: "planned" }]) }]);
+  const bar = await screen.findByRole("img", { name: /^LSX-1/ });
+  layout();
+  drag(bar, [101, 40]);
+  expect(screen.queryByRole("form", { name: "Dời lệnh" })).toBeNull();
+  await user.click(screen.getByText("Xem dạng bảng"));
+  expect(screen.getAllByRole("button", { name: "Dời lệnh" })).toHaveLength(1);
 });
 
 test("bấm nhầm hay vuốt ngón tay thì không coi là kéo", async () => {

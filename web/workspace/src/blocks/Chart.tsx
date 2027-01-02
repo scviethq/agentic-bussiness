@@ -48,7 +48,7 @@ export function Chart({ show, rows }: { show: Show; rows: Row[] }) {
       {(series.length > 1 || hasLimit) && (
         <figcaption className="legend">
           {series.map(([k, s], i) => <span key={k}><i className={`key s${i + 1}`} />{s.label}</span>)}
-          {hasLimit && <span><i className="key limit" />Mức chỉ tiêu</span>}
+          {hasLimit && <span><i className="key limit" />Mức chuẩn</span>}
         </figcaption>
       )}
       <div className={flat ? "plot flat" : "plot"}>
