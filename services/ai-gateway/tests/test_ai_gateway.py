@@ -46,7 +46,7 @@ class Provider:
                 pass
 
         self.server = HTTPServer(("127.0.0.1", 0), H)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def _ask(api, text="tồn kho", **more):
 
 
 def test_without_a_key_only_a_trial_caller_gets_the_fake_model(api):
-    assert api.get("/status").json() == {"key": False, "models": {}}
+    assert api.get("/status").json().items() >= {"key": False, "models": {}, "provider": "anthropic"}.items()
     assert _ask(api).status_code == 409
     got = _ask(api, "Xem tồn kho giúp tôi", fake_ok=True).json()
     assert (got["model"], got["stop"], got["abroad"], got["cost_vnd"]) == ("gia", "tool_use", False, 0)

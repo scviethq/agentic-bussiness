@@ -32,6 +32,7 @@ RIGHTS = {
     ("GET", "/api/templates"): ("user", None),
     ("GET", "/api/assistant"): ("user", None),
     ("PUT", "/api/assistant/key"): ("admin", {"key": "x"}),
+    ("PUT", "/api/assistant/provider"): ("admin", {"provider": "openai"}),
     ("DELETE", "/api/assistant/key"): ("admin", None),
     ("GET", ONE + "/assist"): ("member", None),
     ("POST", ONE + "/assist"): ("member", {"question": "đổi"}),

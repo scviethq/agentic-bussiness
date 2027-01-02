@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Catalog, type DesignCatalog, type Finding } from "../../api";
+import { Art, type Hue } from "../../Art";
 import { AiFields } from "./AiFields";
 import { Assistant } from "./Assistant";
 import { Connections } from "./Connections";
@@ -12,6 +13,8 @@ import { Software } from "./Software";
 import { pageOf, readable, STEPS, type Step } from "./steps";
 import { TemplatePage } from "./TemplatePage";
 import { useDraft } from "./useDraft";
+
+const HUE: Record<Step, Hue> = { "to-chuc": "teal", "phan-mem": "lilac", "ket-noi": "peach", "du-lieu-ai": "butter", "vai-tro": "sky", "quy-tac": "rose", "luong": "peach", "man-hinh": "sky", "mau": "butter" };
 
 /** Các trang cùng sửa một bản nháp. Lưu tới đâu có tới đó, chưa phát hành thì bản đang chạy không đổi. */
 export function DraftPages({ slug, step }: { slug: string; step: Step }) {
@@ -31,11 +34,12 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
   );
   return (
     <main className="design">
-      <div className="row"><a className="grow" href={`#/b/${slug}`}>← {draft?.doc.business.name ?? slug}</a>
-        {draft && !helping && <button onClick={() => setHelping(true)}>Trợ lý</button>}</div>
+      <header className={`band hue-${HUE[step]}`}><Art scene={step} />
+        <div className="grow"><a href={`#/b/${slug}`}>← {draft?.doc.business.name ?? slug}</a><h1>{STEPS.find(([key]) => key === step)![1]}</h1></div>
+        {draft && !helping && <button className="call" onClick={() => setHelping(true)}><Art scene="robot" />Trợ lý</button>}</header>
       {draft && helping && <Assistant slug={slug} draft={draft} onClose={() => setHelping(false)} />}
       <nav className="tabs" aria-label="Các bước khai">
-        {STEPS.map(([key, label]) => <a key={key} href={`#/b/${slug}/${key}`} aria-current={key === step ? "page" : undefined} ref={key === step ? (a) => a?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined}>{label}</a>)}
+        {STEPS.map(([key, label]) => <a key={key} href={`#/b/${slug}/${key}`} aria-current={key === step ? "page" : undefined} ref={key === step ? (a) => a?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined}><Art scene={key} />{label}</a>)}
       </nav>
       {(error ?? trouble) && <p className="error" role="alert">{error ?? trouble}</p>}
       {!draft && !error && <p className="muted">Đang đọc bản nháp…</p>}

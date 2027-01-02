@@ -1,13 +1,14 @@
 import { Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/style.css";
 import { useEffect, useMemo, useState } from "react";
+import { Art } from "../../Art";
 import type { Edit } from "../../api";
 import { when } from "./Roles";
 import type { Draft } from "./useDraft";
 
 type Data = { title: string; lines: string[]; kind: "flow" | "system" };
 const Card = ({ data }: NodeProps<Node<Data>>) => (
-  <div className={`block ${data.kind === "system" ? "soft" : ""}`}><Handle type="target" position={Position.Top} isConnectable={false} />{data.kind === "flow" && <span className="muted small">Luồng</span>}<b>{data.title}</b>{data.lines.map((l) => <span key={l} className="small">{l}</span>)}<Handle type="source" position={Position.Bottom} isConnectable={false} /></div>
+  <div className={`block hue-${data.kind === "system" ? "sky" : "peach"}`}><Handle type="target" position={Position.Top} isConnectable={false} /><Art scene={data.kind === "flow" ? "luong" : "phan-mem"} /><div>{data.kind === "flow" && <span className="muted small">Luồng</span>}<b>{data.title}</b>{data.lines.map((l) => <span key={l} className="small">{l}</span>)}</div><Handle type="source" position={Position.Bottom} isConnectable={false} /></div>
 );
 const TYPES = { card: Card };
 const WIDE = 220, GAP = 40;

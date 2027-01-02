@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 
 export const { chromium } = createRequire(new URL("../../web/studio/package.json", import.meta.url))("playwright-core");
-const TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const TYPE = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff" };
 
 export async function serveStudio(page, { api, cookie, origin, dist }) {
   await page.route(`${origin}/**`, async (route) => {

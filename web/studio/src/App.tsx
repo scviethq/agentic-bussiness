@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, UNAUTHORIZED_EVENT, api, type SignedIn } from "./api";
+import { Art } from "./Art";
 import { Accounts } from "./pages/Accounts";
 import { BusinessDetail } from "./pages/BusinessDetail";
 import { BusinessList } from "./pages/BusinessList";
@@ -99,17 +100,23 @@ export function App() {
     }
   };
 
+  const here = (on: boolean) => (on ? "page" as const : undefined);
   return (
-    <>
-      <nav className="row top" aria-label="Studio">
-        <a className="brand" href="#/">Studio</a>
-        <span className="grow" />
-        {me.is_admin && <a href="#/tai-khoan">Tài khoản</a>}
-        <span className="muted">{me.name || me.email}</span>
-        <button className="link" onClick={logout}>Đăng xuất</button>
+    <div className="app">
+      <nav className="rail" aria-label="Studio">
+        <a className="brand" href="#/"><Art scene="robot" />Studio</a>
+        {/* Ở trang khai thì chỗ này nhường cho các bước khai, xem DraftPages. */}
+        {route.page !== "draft" && <>
+          <a className="go" href="#/" aria-current={here(route.page !== "accounts")}><Art scene="to-chuc" />Doanh nghiệp</a>
+          {me.is_admin && <a className="go" href="#/tai-khoan" aria-current={here(route.page === "accounts")}><Art scene="vai-tro" />Tài khoản</a>}
+        </>}
+        <div className="who"><span className="muted">{me.name || me.email}</span>
+          <button className="link" onClick={logout}>Đăng xuất</button></div>
       </nav>
-      {error && <p className="error" role="alert">{error}</p>}
-      {page()}
-    </>
+      <div className="page">
+        {error && <p className="error" role="alert">{error}</p>}
+        {page()}
+      </div>
+    </div>
   );
 }

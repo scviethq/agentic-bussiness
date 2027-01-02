@@ -15,7 +15,7 @@ PATTERNS = {
 def _strings(value: Any):
     if isinstance(value, str):
         yield value
-    elif isinstance(value, dict):
+    elif isinstance(value, dict) and value.get("type") != "raw":  # nguyên văn của model, phần chữ đã có ở khối bên cạnh
         for k, v in value.items():
             if k not in ("signature", "data"):  # khối suy nghĩ đã mã hóa của model
                 yield from _strings(v)

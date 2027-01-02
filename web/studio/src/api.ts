@@ -226,7 +226,8 @@ export type ScheduleOut = Asked & {
   } | null;
 };
 
-export type Assistant = { key: boolean; down: string | null; spent_vnd: number; month_vnd: number };
+export type AiProvider = { id: string; label: string; model: string; key: boolean };
+export type Assistant = { key: boolean; provider: string | null; providers: AiProvider[]; down: string | null; spent_vnd: number; month_vnd: number };
 export type Proposal = {
   reason: string; document: string | null; clause: string | null; changes: Change[];
   /** Chỉ những lỗi do đề xuất này sinh ra. */
@@ -329,8 +330,9 @@ export const api = {
   editDraft: (slug: string, edits: Edit[]) => request<DraftOut>("PATCH", at(slug, "design/items"), { edits }),
   useExample: (slug: string, revision: number) => request<DesignOut>("POST", at(slug, "design/example"), { revision }),
   assistant: () => request<Assistant>("GET", "/api/assistant"),
-  putAiKey: (key: string) => request<Assistant>("PUT", "/api/assistant/key", { key }),
-  dropAiKey: () => request<Assistant>("DELETE", "/api/assistant/key"),
+  putAiKey: (key: string, provider: string) => request<Assistant>("PUT", "/api/assistant/key", { key, provider }),
+  chooseAi: (provider: string) => request<Assistant>("PUT", "/api/assistant/provider", { provider }),
+  dropAiKey: (provider: string) => request<Assistant>("DELETE", `/api/assistant/key?provider=${provider}`),
   turns: (slug: string) => request<Turn[]>("GET", at(slug, "assist")),
   ask: (slug: string, question: string) => request<Turn>("POST", at(slug, "assist"), { question }),
   accept: (slug: string, id: string) => request<DraftOut>("POST", at(slug, `assist/${id}/accept`)),

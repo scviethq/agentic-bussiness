@@ -109,7 +109,7 @@ def at_noon(monkeypatch):
 
     from modules import accounting, base, crm, sales
 
-    for m in (accounting, crm, sales):
+    for m in (base, accounting, crm, sales):
         monkeypatch.setattr(m, "now", lambda: datetime(2026, 12, 30, 12, tzinfo=base.LOCAL))
 
 

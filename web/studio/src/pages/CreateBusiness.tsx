@@ -55,7 +55,7 @@ export function CreateBusiness({ onCreated, onCancel }: { onCreated: (slug: stri
   return (
     <main className="narrow">
       <h1>Tạo doanh nghiệp</h1>
-      <form className="stack" onSubmit={submit}>
+      <form className="stack sheet" onSubmit={submit}>
         <label className="field">
           <span>Tên doanh nghiệp</span>
           <input

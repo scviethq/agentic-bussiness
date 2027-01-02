@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, type SignedIn } from "../api";
+import { Art } from "../Art";
 
 /** Chỉ gọi máy chủ khi bấm nút: mở thử đường dẫn để xem trước thì không làm mất nó. */
 export function SetPassword({ token, onDone }: { token: string; onDone: (me: SignedIn) => void }) {
@@ -22,7 +23,8 @@ export function SetPassword({ token, onDone }: { token: string; onDone: (me: Sig
   }
 
   return (
-    <main className="narrow">
+    <main className="door">
+      <Art scene="du-lieu-ai" />
       <h1>Đặt mật khẩu</h1>
       <form className="stack" onSubmit={submit}>
         <p className="muted">Ít nhất 12 ký tự. Một câu dễ nhớ là tốt nhất.</p>

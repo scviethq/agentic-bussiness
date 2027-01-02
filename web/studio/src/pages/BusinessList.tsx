@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type BusinessOut, type Me } from "../api";
+import { Art, Building, hueOf } from "../Art";
 import { Panel } from "./Panel";
 import { StatusBadge } from "./StatusBadge";
 
@@ -58,29 +59,23 @@ export function BusinessList({ me, onOpen, onNew }: Props) {
       )}
       {error && <p className="error" role="alert">{error}</p>}
       {items === null && !error && <p className="muted">Đang tải…</p>}
-      {items?.length === 0 && <p className="muted">Chưa có doanh nghiệp nào</p>}
+      {items?.length === 0 && (
+        <div className="empty"><Art scene="to-chuc" /><h2>Chưa có doanh nghiệp nào</h2><p className="muted">Tạo một doanh nghiệp rồi khai tổ chức, vai trò và luồng việc của họ.</p></div>
+      )}
       {items && items.length > 0 && (
-        <table>
-          <thead>
-            <tr><th>Tên</th><th>Tên miền con</th><th>Trạng thái</th><th>Phiên bản</th><th>Địa chỉ</th></tr>
-          </thead>
-          <tbody>
-            {items.map((b) => (
-              <tr key={b.slug}>
-                <td><a href={`#/b/${b.slug}`} onClick={(e) => { e.preventDefault(); onOpen(b.slug); }}>{b.name}</a></td>
-                <td className="mono">{b.slug}</td>
-                <td>
-                  <StatusBadge instance={b.instance} />
-                  {b.instance.status_reason && <div className="muted small">{b.instance.status_reason}</div>}
-                </td>
-                <td className="mono">{b.instance.bundle_version}</td>
-                <td>{b.instance.status === "running" && b.instance.url
-                  ? <a href={b.instance.url} target="_blank" rel="noreferrer">{b.instance.url}</a>
-                  : <span className="muted">—</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="blocks">
+          {items.map((b) => (
+            <li key={b.slug} className={`tile hue-${hueOf(b.slug)}`}>
+              <Building hue={hueOf(b.slug)} />
+              <h2><a href={`#/b/${b.slug}`} onClick={(e) => { e.preventDefault(); onOpen(b.slug); }}>{b.name}</a></h2>
+              {b.instance.status === "running" && b.instance.url
+                ? <a className="outside" href={b.instance.url} target="_blank" rel="noreferrer">{b.instance.url.replace(/^https?:\/\//, "")}</a>
+                : <span className="muted">{b.slug}</span>}
+              {b.instance.status_reason && <p className="small">{b.instance.status_reason}</p>}
+              <div className="row foot"><StatusBadge instance={b.instance} /><span className="muted small">bản {b.instance.bundle_version}</span></div>
+            </li>
+          ))}
+        </ul>
       )}
     </main>
   );

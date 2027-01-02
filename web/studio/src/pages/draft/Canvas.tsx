@@ -1,18 +1,23 @@
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import "@xyflow/react/style.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Doc, Flow } from "../../api";
-import { arrange, laneOf, NODE, nodeLabel, outlets, targets, typeLabel, type Spot } from "./flow";
+import type { Doc, Flow, StepType } from "../../api";
+import { Art, type Hue, type Scene } from "../../Art";
+import { arrange, NODE, nodeLabel, outlets, targets, typeLabel, type Spot } from "./flow";
 
-type Data = { title: string; kind: string; tag?: string; tone: string; outs: { id: string; label: string }[]; state: string };
+type Data = { title: string; kind: string; tag?: string; tone: string; scene?: Scene; outs: { id: string; label: string }[]; state: string };
 type Block = Node<Data, "step" | "end"> | Node<{ title: string; height: number }, "lane">;
+
+/** Nhìn màu và hình là biết bước này do người, quy tắc, phần mềm hay AI làm. */
+const LOOK: Record<StepType, [Hue, Scene]> = { human_task: ["lilac", "vai-tro"], approval: ["peach", "vai-tro"], rule: ["butter", "quy-tac"], tool: ["sky", "phan-mem"], wait_event: ["sky", "ket-noi"], notify: ["rose", "man-hinh"], timer: ["mint", "luong"], parallel: ["mint", "luong"], subflow: ["mint", "luong"], agent: ["teal", "robot"] };
 
 function StepBlock({ data, selected }: NodeProps<Node<Data>>) {
   return (
     <div className={`block ${data.tone} ${data.state} ${selected ? "on" : ""}`}>
       <Handle type="target" position={Position.Top} />
-      <span className="muted small">{data.kind}{data.tag && `, ${data.tag}`}</span>
-      <b>{data.title}</b>
+      {data.scene && <Art scene={data.scene} />}
+      <div><span className="muted small">{data.kind}{data.tag && `, ${data.tag}`}</span>
+      <b>{data.title}</b></div>
       {data.outs.map((o, i) => <Handle key={o.id} id={o.id} type="source" position={Position.Bottom} title={o.label || "đi tiếp"} style={{ left: `${((i + 1) * 100) / (data.outs.length + 1)}%` }} />)}
     </div>
   );
@@ -35,7 +40,7 @@ export default function Canvas({ flow, doc, spots, selected, wrong, path, asks, 
     return [
       ...auto.lanes.map((l): Block => ({ id: `lane|${l.id}`, type: "lane", position: { x: l.x, y: -56 }, data: { title: l.label, height: bottom + 56 }, width: l.width, draggable: false, selectable: false, focusable: false, zIndex: -1 })),
       ...Object.entries(flow.steps).map(([k, s]): Block => ({ id: k, type: "step", position: at(k), selected: k === selected, width: NODE.width, ariaLabel: nodeLabel(flow, k),
-        data: { title: nodeLabel(flow, k), kind: typeLabel(s.type), tag: s.module_instance_id ? doc.module_instances[s.module_instance_id]?.code : s.role_id ? doc.roles[s.role_id]?.label : undefined, tone: laneOf(s, doc) ? "soft" : "", outs: [...outlets(s)].sort((x, y) => Number(!flow.ends[x.to] || flow.ends[x.to].result === "success") - Number(!flow.ends[y.to] || flow.ends[y.to].result === "success")), state: state(k) } })),
+        data: { title: nodeLabel(flow, k), kind: typeLabel(s.type), tag: s.module_instance_id ? doc.module_instances[s.module_instance_id]?.code : s.role_id ? doc.roles[s.role_id]?.label : undefined, tone: `hue-${LOOK[s.type][0]}`, scene: LOOK[s.type][1], outs: [...outlets(s)].sort((x, y) => Number(!flow.ends[x.to] || flow.ends[x.to].result === "success") - Number(!flow.ends[y.to] || flow.ends[y.to].result === "success")), state: state(k) } })),
       ...Object.keys(flow.ends).map((k): Block => ({ id: k, type: "end", position: at(k), selected: k === selected, width: NODE.width, ariaLabel: nodeLabel(flow, k), data: { title: nodeLabel(flow, k), kind: "Kết thúc", tone: `end ${flow.ends[k].result}`, outs: [], state: state(k) } })),
     ];
   }, [flow, doc, spots, auto, selected, wrong, path, been, asks]);
@@ -55,8 +60,8 @@ export default function Canvas({ flow, doc, spots, selected, wrong, path, asks, 
   const box = useRef<HTMLDivElement>(null);
   function begin(view: ReactFlowInstance<Block>) {
     const at = (k: string) => spots[k] ?? auto.spots[k], all = Object.keys(auto.spots), left = Math.min(...all.map((k) => at(k).x)) - 40, right = Math.max(...all.map((k) => at(k).x)) + NODE.width + 40;
-    const wide = box.current?.clientWidth ?? 800, zoom = Math.min(1, Math.max(0.63, wide / (right - left))), first = at(flow.first).x + NODE.width / 2;
-    void view.setViewport({ zoom, x: (right - left) * zoom <= wide ? (wide - (left + right) * zoom) / 2 : Math.min(-left * zoom, wide / 2 - first * zoom), y: 70 * zoom });
+    const wide = box.current?.clientWidth ?? 800, zoom = Math.min(1, Math.max(0.8, wide / (right - left))), first = at(flow.first).x + NODE.width / 2;
+    void view.setViewport({ zoom, x: (right - left) * zoom <= wide ? (wide - (left + right) * zoom) / 2 : Math.max(wide - right * zoom, Math.min(-left * zoom, wide / 2 - first * zoom)), y: 70 * zoom });
   }
   return (
     <div className="canvas" ref={box} role="region" aria-label="Hình của luồng">

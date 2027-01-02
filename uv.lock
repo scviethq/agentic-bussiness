@@ -156,6 +156,7 @@ source = { editable = "services/ai-gateway" }
 dependencies = [
     { name = "anthropic" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pydantic" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -164,6 +165,7 @@ dependencies = [
 requires-dist = [
     { name = "anthropic", specifier = ">=2.25" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
