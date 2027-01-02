@@ -5,7 +5,7 @@ import time
 import blueprint
 import pytest
 import sqlalchemy as sa
-from ai_gateway import claude
+from ai_gateway import claude, gemini, openai
 from ai_gateway import main as gateway
 from fastapi.testclient import TestClient
 
@@ -243,7 +243,7 @@ def test_month_budget_stops_new_questions(desk, session):
     session.commit()
     r = desk.post(f"{AT}/assist", json={"question": "Đổi mức chiết khấu tự duyệt thành 4%"})
     assert r.status_code == 409 and "ngân sách" in r.json()["detail"]
-    assert desk.get("/api/assistant").json() == {"key": False, "down": None, "spent_vnd": 1_000_000, "month_vnd": 1_000_000}
+    assert desk.get("/api/assistant").json().items() >= {"key": False, "down": None, "spent_vnd": 1_000_000, "month_vnd": 1_000_000}.items()
 
 
 def test_one_question_at_a_time_and_interrupted_ones_are_closed(desk, session, session_factory):
@@ -281,6 +281,21 @@ def test_key_goes_to_the_gateway_and_nowhere_else(desk, monkeypatch, session):
     assert r.status_code == 200 and r.json()["key"] and "khoa-thu" not in r.text
     assert "khoa-thu" not in json.dumps([e.data for e in session.scalars(sa.select(AuditEntry))])
     assert desk.delete("/api/assistant/key").json()["key"] is False
+
+
+def test_admin_picks_who_answers(desk, monkeypatch, session):
+    for provider in (claude, openai, gemini):
+        monkeypatch.setattr(provider, "try_key", lambda key: None)
+    assert [p["label"] for p in desk.get("/api/assistant").json()["providers"]] == ["Anthropic", "OpenAI", "Google Gemini"]
+    for provider in ("openai", "gemini"):
+        got = desk.put("/api/assistant/key", json={"key": "khoa-thu-123", "provider": provider}).json()
+        assert got["provider"] == provider and got["key"]
+    assert desk.put("/api/assistant/provider", json={"provider": "openai"}).json()["provider"] == "openai"
+    r = desk.put("/api/assistant/provider", json={"provider": "anthropic"})
+    assert r.status_code == 409 and r.json()["detail"] == "Chưa có khóa Anthropic"
+    got = desk.delete("/api/assistant/key", params={"provider": "openai"}).json()
+    assert got["provider"] == "openai" and not got["key"] and [p["key"] for p in got["providers"]] == [False, False, True]
+    assert [e.data for e in session.scalars(sa.select(AuditEntry).where(AuditEntry.action.like("assistant.%")).order_by(AuditEntry.id))] == [{"provider": p} for p in ("openai", "gemini", "openai", "openai")]
 
 
 def test_studio_without_the_ai_part_says_so(client, business):

@@ -3,7 +3,7 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import sqlalchemy as sa
 from ai_gateway import scan
@@ -24,8 +24,17 @@ PERSONAL = {"phone": "số điện thoại", "id_number": "số căn cước", "
 MONTH = sa.text("date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'")
 
 
+class ProviderOut(BaseModel):
+    id: str
+    label: str
+    model: str
+    key: bool
+
+
 class AssistantOut(BaseModel):
-    key: bool  # chưa có khóa thì AI giả trả lời
+    key: bool  # bên đang chọn chưa có khóa thì AI giả trả lời
+    provider: str | None
+    providers: list[ProviderOut]
     down: str | None
     spent_vnd: int
     month_vnd: int
@@ -37,10 +46,10 @@ def _spent(session: Session) -> float:
 
 def _status(session: Session, request: Request) -> AssistantOut:
     try:
-        key, down = request.app.state.ai.call("GET", "/status", timeout=5)["key"], None
+        got, down = request.app.state.ai.call("GET", "/status", timeout=5), None
     except assist.Down as e:
-        key, down = False, str(e)
-    return AssistantOut(key=key, down=down, spent_vnd=round(_spent(session)), month_vnd=request.app.state.settings.assist_month_vnd)
+        got, down = {"key": False, "provider": None, "providers": []}, str(e)
+    return AssistantOut(key=got["key"], provider=got["provider"], providers=got["providers"], down=down, spent_vnd=round(_spent(session)), month_vnd=request.app.state.settings.assist_month_vnd)
 
 
 @router.get("/assistant")
@@ -48,29 +57,46 @@ def get_assistant(session: SessionDep, request: Request) -> AssistantOut:
     return _status(session, request)
 
 
+Provider = Literal["anthropic", "openai", "gemini"]
+
+
 class KeyIn(BaseModel):
     key: SecretStr = Field(min_length=1, max_length=500)
+    provider: Provider = "anthropic"
+
+
+class ProviderIn(BaseModel):
+    provider: Provider
 
 
 @router.put("/assistant/key")
 def put_key(body: KeyIn, session: SessionDep, user: Admin, request: Request) -> AssistantOut:
-    _ai(request, "PUT", {"key": body.key.get_secret_value()})
-    audit.record(session, user.email, "assistant.key_saved", None, {})
-    session.commit()
-    return _status(session, request)
+    """Khóa vừa lưu là khóa được dùng."""
+    _ai(request, "PUT", "/key", {"key": body.key.get_secret_value(), "provider": body.provider})
+    return _told(session, request, user, "assistant.key_saved", body.provider)
+
+
+@router.put("/assistant/provider")
+def choose_provider(body: ProviderIn, session: SessionDep, user: Admin, request: Request) -> AssistantOut:
+    _ai(request, "PUT", "/provider", {"provider": body.provider})
+    return _told(session, request, user, "assistant.provider_chosen", body.provider)
 
 
 @router.delete("/assistant/key")
-def drop_key(session: SessionDep, user: Admin, request: Request) -> AssistantOut:
-    _ai(request, "DELETE")
-    audit.record(session, user.email, "assistant.key_removed", None, {})
+def drop_key(session: SessionDep, user: Admin, request: Request, provider: Provider = "anthropic") -> AssistantOut:
+    _ai(request, "DELETE", f"/key?provider={provider}")
+    return _told(session, request, user, "assistant.key_removed", provider)
+
+
+def _told(session: Session, request: Request, user: User, what: str, provider: str) -> AssistantOut:
+    audit.record(session, user.email, what, None, {"provider": provider})
     session.commit()
     return _status(session, request)
 
 
-def _ai(request: Request, method: str, body: dict | None = None) -> None:
+def _ai(request: Request, method: str, path: str, body: dict | None = None) -> None:
     try:
-        request.app.state.ai.call(method, "/key", body, timeout=60)
+        request.app.state.ai.call(method, path, body, timeout=60)
     except assist.Down as e:
         raise HTTPException(409, str(e)) from e
 
