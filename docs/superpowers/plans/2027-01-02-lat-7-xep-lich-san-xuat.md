@@ -7,7 +7,7 @@
 | Phần | Nội dung | Phiên bản |
 |---|---|---|
 | **7a** | Nút ghi thẳng vào phần mềm và nút hỏi AI bấm được; kéo lệnh trên lịch máy | 0.21.0 |
-| **7b** | Bộ xếp lịch, luồng đề xuất rồi duyệt rồi ghi, màn hình so lịch cũ và mới | 0.22.0 |
+| **7b** | Bộ xếp lịch, luồng đề xuất rồi duyệt rồi ghi, màn hình so lịch cũ và mới | 0.21.0 |
 
 Thiết kế gốc nói làm lát này sau khi có dữ liệu thật về máy. Hiện chưa có. Vì vậy mọi thứ khác nhau giữa các xưởng đều được khai hoặc đọc từ nguồn, thiếu thì có cách tính thay và màn hình nói rõ đang tính thay. Số liệu mẫu dùng để thử. Có dữ liệu thật thì đối chiếu lại trước khi cho khách dùng.
 
@@ -33,24 +33,34 @@ Thiết kế gốc nói làm lát này sau khi có dữ liệu thật về máy.
 
 ## Cách làm 7a
 
-- [ ] `engine/actions.py`: `shown` trả thêm nút loại `tool` (ô nhập sinh từ tham số của tool, trừ ô đã có giá trị từ dòng hay thao tác kéo) và loại `ask`. Nguồn không ghi được thì nút ghi rõ vì sao, như nút bắt đầu luồng.
-- [ ] `POST /api/views/{view}/methods/{method}/run` với `request_id`: máy chủ tự tra tool nào, trình duyệt không được nói. Gửi lại cùng mã thì không ghi lần hai.
-- [ ] `manufacturing.reschedule_job`: kiểm máy có thật, giờ mới không ở quá khứ, lệnh chưa chạy; giữ nguyên độ dài theo giờ làm việc. Nguồn giả và số mẫu nhận `update`.
-- [ ] Lịch máy: kéo ngang đổi giờ, kéo sang hàng khác đổi máy, thả thì hỏi lại. Không dùng chuột thì có nút "Dời lệnh" ở dạng bảng, mở ô chọn máy và giờ.
-- [ ] Nút hỏi AI mở trang chat, điền sẵn câu hỏi và bộ lọc đang chọn, người dùng tự bấm gửi.
-- [ ] Studio: bỏ chữ "sẽ bấm được ở bản sau" và cho chọn hai loại nút này.
-- [ ] Test: không có quyền; gửi lại; quy tắc chặn; lệnh đang chạy; tài khoản thử không chạm nguồn thật; kéo thả trên trình duyệt thật.
+- [x] `engine/actions.py`: `shown` trả thêm nút loại `tool` (ô nhập sinh từ tham số của tool, trừ ô đã có giá trị từ dòng hay thao tác kéo) và loại `ask`. Nguồn không ghi được thì nút ghi rõ vì sao, như nút bắt đầu luồng.
+- [x] `POST /api/views/{view}/methods/{method}/run` với `request_id`: máy chủ tự tra tool nào, trình duyệt không được nói. Gửi lại cùng mã thì không ghi lần hai.
+- [x] `manufacturing.reschedule_job`: kiểm máy có thật, giờ mới không ở quá khứ, lệnh chưa chạy; giữ nguyên độ dài theo giờ làm việc. Nguồn giả và số mẫu nhận `update`.
+- [x] Lịch máy: kéo ngang đổi giờ, kéo sang hàng khác đổi máy, thả thì hỏi lại. Không dùng chuột thì có nút "Dời lệnh" ở dạng bảng, mở ô chọn máy và giờ.
+- [x] Nút hỏi AI mở trang chat, điền sẵn câu hỏi và bộ lọc đang chọn, người dùng tự bấm gửi.
+- [x] Studio: bỏ chữ "sẽ bấm được ở bản sau" và cho chọn hai loại nút này.
+- [x] Test: không có quyền; gửi lại; quy tắc chặn; lệnh đang chạy; tài khoản thử không chạm nguồn thật; kéo thả trên trình duyệt thật.
 
 ## Cách làm 7b
 
-- [ ] Phân hệ sản xuất: thêm loại dữ liệu `machine` (mã, tên, giờ làm mỗi ngày, nhóm) và các trường tùy chọn của lệnh: mã máy, nhóm máy làm được, số giờ, mức ưu tiên. Mẫu Excel có thêm trang Máy.
-- [ ] `modules/scheduling.py`: hàm thuần, không đọc giờ hệ thống, cùng đầu vào thì cùng kết quả. Trả: lịch mới, các lệnh phải dời, lệnh còn trễ và lý do (máy kín chỗ, hạn đã qua, không còn đủ giờ), những gì đã tính thay.
-- [ ] `manufacturing.propose_schedule` (chỉ đọc) và `manufacturing.machine_load` có công suất khi biết giờ làm của máy.
-- [ ] Luồng mẫu "Xếp lịch sản xuất": tính, người kế hoạch xem, ghi từng lệnh, báo kết quả. Không có gì để dời thì kết thúc ngay.
-- [ ] Trang hồ sơ: bước của người hiện được bảng và lịch máy, lịch cũ mờ bên dưới lịch mới.
-- [ ] Test: so với thử hết mọi thứ tự trên ca nhỏ; 300 lệnh trên 20 máy xong trong 10 giây với RAM đang cấp; lệnh bị đổi giữa chừng; duyệt hai lần; nguồn hỏng giữa chừng rồi chạy tiếp.
+- [x] Phân hệ sản xuất: thêm loại dữ liệu `machine` (mã, tên, giờ làm mỗi ngày, nhóm) và các trường tùy chọn của lệnh: mã máy, nhóm máy làm được, số giờ, mức ưu tiên. Mẫu Excel có thêm trang Máy.
+- [x] `modules/scheduling.py`: hàm thuần, không đọc giờ hệ thống, cùng đầu vào thì cùng kết quả. Trả: lịch mới, các lệnh phải dời, lệnh còn trễ và lý do (máy kín chỗ, hạn đã qua, không còn đủ giờ), những gì đã tính thay.
+- [x] `manufacturing.propose_schedule` (chỉ đọc) và `manufacturing.machine_load` có công suất khi biết giờ làm của máy.
+- [x] Luồng mẫu "Xếp lịch sản xuất": tính, người kế hoạch xem, ghi từng lệnh, báo kết quả. Không có gì để dời thì kết thúc ngay.
+- [x] Trang hồ sơ: bước của người hiện được bảng và lịch máy, lịch cũ mờ bên dưới lịch mới.
+- [x] Test: so với thử hết mọi thứ tự trên ca nhỏ; 300 lệnh trên 20 máy xong trong 10 giây với RAM đang cấp; lệnh bị đổi giữa chừng; duyệt hai lần; nguồn hỏng giữa chừng rồi chạy tiếp.
+
+## Làm khác kế hoạch
+
+- Hai phần ra chung một bản 0.21.0, vì nút **Đề xuất lịch** và nút **Dời lệnh** nằm trên cùng một màn hình.
+- Đường gọi của nút ghi là `/methods/{method}/write`.
+- Máy chỉ có ba trường: tên, giờ bắt đầu ca, số giờ chạy mỗi ngày. Bỏ mã máy, nhóm máy và mức ưu tiên. Lệnh khai thẳng các máy làm được, khớp theo tên.
+- Lịch cũ vẽ thành một lịch riêng bên dưới lịch mới. Vẽ mờ chồng lên nhau thì không đọc được khi nhiều lệnh đổi chỗ.
+- Giữ nguyên lệnh bắt đầu trong 24 giờ tới, tính theo đồng hồ.
+- Kéo thả đã thử bằng trình duyệt thật trên số liệu mẫu, làm tay. Bài kiểm tra tự động của phần này chạy trên trình duyệt giả lập.
+- Nguồn chỉ cho đọc: luồng không bắt đầu được, nên xem đề xuất bằng cách đưa màn hình "Lịch đề xuất" vào menu.
 
 ## Chưa làm
 
 - Nhiều công đoạn nối nhau, thời gian thay khuôn, thiếu nguyên liệu, ca làm khác nhau giữa các ngày.
-- Ghi lịch vào Odoo và NetSuite thật: chờ tài khoản thử.
+- Đọc và ghi lệnh sản xuất ở Odoo và NetSuite: chưa có bộ nối, chờ tài khoản thử.

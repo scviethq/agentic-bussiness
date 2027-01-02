@@ -109,3 +109,11 @@ async def test_says_where_the_planner_is_missing(plant, office, world):
         run_id = await office.desk.start(START[0], "u_plan", unit, {}, f"r-{unit}")
         await office.status(run_id, "exception")
         assert why in world.sql("SELECT reason FROM runtime.workflow_run WHERE id = :r", r=run_id)[0]["reason"]
+
+
+def test_proposal_as_a_plain_screen_for_sources_that_cannot_be_written(plant, world, engine, minh_phat, patched):
+    """Lệnh nằm trong Excel thì không có luồng ghi; thêm màn hình này vào menu là xem được đề xuất."""
+    world.publish(patched(minh_phat, [(("roles", "role_planner", "menu", "view_schedule_proposal"), {"order": 9})]))
+    got = views.read_block(engine, world.sources, views.Viewer("u_plan", False), "view_schedule_proposal", "changes", {})
+    assert [r["id"] for r in got.rows if r["moved"]] == ["L2"] and got.notes[0].startswith("Dời 1 lệnh")
+    assert orders(plant)["L2"]["planned_start"] == at(6)

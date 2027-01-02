@@ -115,7 +115,8 @@ Những điều nên biết trước:
 
 - Giấu nút chỉ làm màn hình gọn hơn. Quyền làm hay không vẫn theo trang **Vai trò**.
 - Khối so khớp, biểu mẫu nhập và khối riêng: trên trang chỉ đổi được tiêu đề và cỡ, phần bên trong sửa bằng file. Biểu mẫu nhập chưa xem trước được.
-- Màn hình so khớp tiền về và lịch máy hiện chỉ để xem. Nút ghép tiền với phiếu thu, kéo thả lệnh sản xuất và nhờ AI đề xuất chưa hiện. Lịch máy chưa có công suất của máy.
+- Màn hình so khớp tiền về hiện chỉ để xem, chưa có nút ghép tiền với phiếu thu. Lịch sản xuất kéo thả được, cách khai ở [Xếp lịch sản xuất](xep-lich.md).
+- Mỗi màn hình thêm được nút chạy một luồng, nút hỏi AI một câu soạn sẵn, nút tải bảng tính và nút mở màn hình khác.
 - Báo cáo tài chính tính số phát sinh bằng Nợ trừ Có. Nạp sổ cái từ Excel thì phải bỏ các bút toán kết chuyển cuối năm sang tài khoản 911, nếu không doanh thu và chi phí sẽ về 0. Bộ nối Odoo chưa đọc sổ cái.
 
 ## Phát hành và dùng lại bản cũ
