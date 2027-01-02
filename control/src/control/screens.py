@@ -19,14 +19,18 @@ from modules.pairs import pair_block
 
 MAX_ROWS = 200
 FILTERABLE = {"period", "q"}  # đầu vào mà trang tự nối được với bộ lọc
-KEPT = {"export", "open_view_id", "workflow_id"}  # nút gọi thẳng công cụ hay hỏi AI chưa bấm được ở bản này
+KEPT = {"export", "open_view_id", "workflow_id", "ask_agent"}  # nút ghi thẳng thì còn tùy công cụ đã làm chưa
 #: Tên các con số do công cụ tính ra, không lấy thẳng từ trường nào.
 COMPUTED = {
     "month": "Tháng", "week": "Tuần", "day": "Ngày", "revenue": "Doanh thu", "cost": "Chi phí", "line": "Chỉ tiêu", "this_period": "Kỳ này", "last_period": "Kỳ trước",
     "difference": "Chưa khớp", "overdue_amount": "Quá hạn", "overdue_last_week": "Quá hạn tuần trước", "bucket": "Tuổi nợ", "amount": "Số tiền", "overdue_days": "Quá hạn (ngày)",
     "status": "Trạng thái", "hours": "Giờ đã xếp", "capacity_hours": "Giờ máy chạy được", "actual": "Đã đạt", "target": "Chỉ tiêu", "org_unit": "Đơn vị", "orders": "Số đơn",
-    "cash_in": "Thu", "cash_out": "Chi", "balance": "Số dư",
+    "cash_in": "Thu", "cash_out": "Chi", "balance": "Số dư", "moved": "Phải dời", "late_days": "Trễ mấy ngày", "old_late_days": "Trễ mấy ngày theo lịch cũ", "why": "Vì sao vẫn trễ",
 }
+#: Cùng một trường của dữ liệu mà ở công cụ này mang nghĩa khác.
+OWN = {("sales.open_order_value", "amount"): "Đơn chưa ra hóa đơn", ("accounting.cash_paid_total", "amount"): "Đã chi tiền mặt trong ngày",
+       ("manufacturing.propose_schedule", "machine_name"): "Máy mới", ("manufacturing.propose_schedule", "planned_start"): "Bắt đầu mới", ("manufacturing.propose_schedule", "planned_end"): "Kết thúc mới",
+       ("manufacturing.propose_schedule", "old_machine"): "Máy cũ", ("manufacturing.propose_schedule", "old_start"): "Bắt đầu cũ", ("manufacturing.propose_schedule", "old_end"): "Kết thúc cũ"}
 FORMATS = {"money", "number", "percent", "date", "datetime"}
 
 
@@ -38,10 +42,10 @@ def read_tools() -> dict[str, dict]:
         if name not in TOOLS or isinstance(TOOLS[name], WriteTool) or need - FILTERABLE:
             continue
         fields = {}
-        for key, x in tool["output"].items():
+        for key, x in tool.get("rows", tool["output"]).items():
             f = known.entities[x["entity"]]["fields"][x["field"]] if "entity" in x else x
             kind = "person" if f.get("personal") == "name" else "status" if key == "status" else f["type"] if f["type"] in FORMATS else "text"
-            fields[key] = {"label": f.get("label") or COMPUTED.get(key, key), "format": kind}
+            fields[key] = {"label": OWN.get((name, key)) or f.get("label") or COMPUTED.get(key, key), "format": kind}
         out[name] = {"label": tool["label"], "module_type": name.split(".")[0], "filters": sorted(FILTERABLE & set(tool["input"])), "fields": fields}
     return out
 
@@ -51,7 +55,7 @@ def view_templates() -> list[dict]:
     doc, out = blueprint.load_example("minh-phat"), []
     for view_id, v in doc["views"].items():
         module = doc["module_instances"][v["module_instance_id"]]["type"]
-        methods = {k: m for k, m in v.get("methods", {}).items() if KEPT & set(m["run"])}
+        methods = {k: m for k, m in v.get("methods", {}).items() if KEPT & set(m["run"]) or isinstance(TOOLS.get(m["run"].get("tool")), WriteTool)}
         view = {k: x for k, x in v.items() if k not in ("module_instance_id", "methods")}
         view["template"] = f"{module}.{view_id.removeprefix('view_')}"
         out.append({"id": view_id, "module_type": module, "view": {**view, **({"methods": methods} if methods else {})},
@@ -99,5 +103,5 @@ def _rows(block: dict, source: DemoAdapter, scope: dict[str, Any]) -> list[dict]
         if tool is None or isinstance(tool, WriteTool):
             raise ToolRefused("Phần số liệu này sẽ có ở bản sau")
         data = tool(source.read, {k: v for k, v in resolve(src.get("with", {}), scope).items() if v is not None})
-        found[side] = data if isinstance(data, list) else [data]
+        found[side] = data if isinstance(data, list) else data["rows"] if "rows" in data else [data]
     return pair_block(block["show"], found["left"], found["right"]) if block["kind"] == "compare" else found["one"]

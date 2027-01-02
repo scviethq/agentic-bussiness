@@ -324,11 +324,14 @@ class Veil:
     def result(self, program: Program, holder_of: Callable[[str], str | None], tool: str, data: Any) -> tuple[Any, list[str]]:
         """Kết quả tool dưới dạng AI được thấy, và các trường bị giữ lại vì không biết chắc đã chuyển chưa."""
         kept: list[str] = []
-        origins = program.catalog.tools[tool]["output"]
+        spec = program.catalog.tools[tool]
+        origins = {**spec["output"], **spec.get("rows", {})}
 
         def field_out(name: str, value: Any) -> Any:
             if isinstance(value, Veiled) or value is None:
                 return _shown(value)
+            if isinstance(value, list) and any(isinstance(x, dict) for x in value) and (name == "rows" or "computed" in origins.get(name, {})):  # danh sách dòng: xét từng trường
+                return [{k: field_out(k, v) for k, v in x.items()} if isinstance(x, dict) else _shown(x) for x in value]
             origin = origins.get(name)
             if origin is None or not self._may_pass(program, holder_of, origin):
                 if name not in kept:

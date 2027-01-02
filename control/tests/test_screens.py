@@ -51,7 +51,7 @@ def test_templates_and_tools_only_offer_what_runs(doc):
     for t in screens.view_templates():
         assert "module_instance_id" not in t["view"]
         assert not any("module_instance_id" in str(b) for b in t["view"]["blocks"].values()), "mẫu trỏ tới phân hệ của bản ví dụ"
-        assert not any({"tool", "ask_agent"} & set(m["run"]) for m in t["view"].get("methods", {}).values())
+        assert not any(m["run"].get("tool", "manufacturing.reschedule_job") != "manufacturing.reschedule_job" for m in t["view"].get("methods", {}).values())
         mi = next(k for k, m in doc["module_instances"].items() if m["type"] == t["module_type"])
         doc["views"][t["id"]] = {**t["view"], "module_instance_id": mi}
     assert blueprint.validate(doc) == [] and [f for f in check(doc, load_catalog()) if f.blocking] == []

@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "key": "manufacturing",
   "name": "Sản xuất",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "entities": {
     "work_order": {
       "label": "Lệnh sản xuất",
@@ -14,7 +14,17 @@
         "planned_start": { "type": "datetime", "label": "Bắt đầu theo kế hoạch", "required": true },
         "planned_end": { "type": "datetime", "label": "Kết thúc theo kế hoạch" },
         "status": { "type": "string", "label": "Trạng thái" },
-        "due_date": { "type": "date", "label": "Hạn giao" }
+        "due_date": { "type": "date", "label": "Hạn giao" },
+        "hours": { "type": "number", "label": "Số giờ máy cần" },
+        "machine_options": { "type": "string", "label": "Các máy làm được, cách nhau dấu phẩy" }
+      }
+    },
+    "machine": {
+      "label": "Máy",
+      "fields": {
+        "name": { "type": "string", "label": "Tên máy", "required": true },
+        "shift_start": { "type": "string", "label": "Giờ bắt đầu ca, ví dụ 06:00" },
+        "hours_per_day": { "type": "number", "label": "Số giờ chạy mỗi ngày" }
       }
     }
   },
@@ -46,15 +56,48 @@
       },
       "reads": ["work_order"]
     },
+    "propose_schedule": {
+      "label": "Đề xuất lịch máy cho các lệnh chưa làm",
+      "risk": "read",
+      "input": {
+        "freeze_hours": { "type": "number", "label": "Giữ nguyên các lệnh bắt đầu trong bao nhiêu giờ tới" }
+      },
+      "output": {
+        "moves": { "computed": true, "type": "list" },
+        "notes": { "computed": true, "type": "list" },
+        "move_count": { "computed": true, "type": "number" },
+        "has_moves": { "computed": true, "type": "boolean" }
+      },
+      "rows": {
+        "id": { "entity": "work_order", "field": "id" },
+        "job_code": { "entity": "work_order", "field": "job_code" },
+        "product_name": { "entity": "work_order", "field": "product_name" },
+        "status": { "entity": "work_order", "field": "status" },
+        "due_date": { "entity": "work_order", "field": "due_date" },
+        "machine_name": { "entity": "work_order", "field": "machine_name" },
+        "planned_start": { "entity": "work_order", "field": "planned_start" },
+        "planned_end": { "entity": "work_order", "field": "planned_end" },
+        "old_machine": { "entity": "work_order", "field": "machine_name" },
+        "old_start": { "entity": "work_order", "field": "planned_start" },
+        "old_end": { "entity": "work_order", "field": "planned_end" },
+        "moved": { "computed": true, "type": "boolean" },
+        "late_days": { "computed": true, "type": "number" },
+        "old_late_days": { "computed": true, "type": "number" },
+        "why": { "computed": true, "type": "string" }
+      },
+      "reads": ["work_order"]
+    },
     "reschedule_job": {
       "label": "Dời một lệnh sang máy hoặc giờ khác",
       "risk": "confirm",
       "input": {
-        "job_id": { "type": "string", "required": true },
-        "machine_id": { "type": "string" },
-        "planned_start": { "type": "datetime", "required": true }
+        "job_id": { "type": "string", "label": "Mã lệnh", "required": true },
+        "machine_id": { "type": "string", "label": "Máy" },
+        "planned_start": { "type": "datetime", "label": "Bắt đầu", "required": true },
+        "planned_end": { "type": "datetime" },
+        "seen_start": { "type": "datetime" }
       },
-      "output": {},
+      "output": { "moved": { "computed": true, "type": "boolean" }, "reason": { "computed": true, "type": "string" } },
       "writes": { "entity": "work_order", "op": "update" }
     },
     "request_order": {

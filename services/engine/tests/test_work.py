@@ -70,7 +70,8 @@ def test_buttons(world, engine):
     assert "wf_quick_order" not in str(menu("u_sale")) and "sales." not in str(menu("u_sale"))
     assert [(m["key"], m["kind"], m["target"]) for m in menu("u_sale")["view_visits"]["methods"]] == [("order", "open", "view_quick_order")]
     assert menu("u_sale")["view_stock_lookup"]["methods"] == []
-    assert [m["kind"] for m in menu("u_accountant")["view_finance"]["methods"]] == ["export"]
+    assert [m["kind"] for m in menu("u_accountant")["view_finance"]["methods"]] == ["export", "ask"]
+    assert menu("u_sale")["view_visits"]["blocks"] and "crm.create_visit" not in str(menu("u_sale"))  # tool chưa viết thì nút không hiện
 
 
 def test_cannot_send_when_the_source_is_not_connected(world, engine):

@@ -32,7 +32,7 @@ def notices(ck: Checker) -> None:
         for t in a["tools"]:
             for m in a["module_instance_ids"]:
                 if MI[m]["type"] == t.split(".")[0]:
-                    use |= {(m, o["entity"]) for o in T[t]["output"].values() if "entity" in o}
+                    use |= {(m, o["entity"]) for o in {**T[t]["output"], **T[t].get("rows", {})}.values() if "entity" in o}
     for m, e in sorted(use):
         for f, spec in EN.get(e, {}).get("fields", {}).items():
             sid, ad, where = source_of(doc, adapters, m, e, f)
@@ -87,7 +87,7 @@ def notices(ck: Checker) -> None:
             if not feed_of(doc, m, e):
                 add("K21", f"“{T[t]['label']}” cần {EN.get(e, {}).get('label', e)} mà chưa phân hệ nào khai lấy ở đâu")
         loose = {}
-        for f, o in T[t]["output"].items():
+        for f, o in {**T[t]["output"], **T[t].get("rows", {})}.items():
             _, ad, where = source_of(doc, adapters, m, o["entity"], o["field"]) if "entity" in o else (None, None, None)
             if ad and not where:
                 loose.setdefault(ad["name"], []).append(f)

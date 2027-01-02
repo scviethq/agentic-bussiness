@@ -20,7 +20,8 @@
     "employee": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
     "receipt": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
     "cash_payment": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
-    "work_order": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" }
+    "work_order": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" },
+    "machine": { "read": "import", "changed_since": false, "write": [], "evidence": "documented" }
   },
   "events": { "mode": "none", "evidence": "documented" },
   "idempotency": { "strategy": "none", "evidence": "documented" },

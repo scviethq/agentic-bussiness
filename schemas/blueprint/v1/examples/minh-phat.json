@@ -86,7 +86,7 @@
       "type": "manufacturing",
       "code": "SX-01",
       "system_id": "sys_2",
-      "data": { "work_order": { "mode": "live", "master": true } }
+      "data": { "work_order": { "mode": "live", "master": true }, "machine": { "mode": "live", "master": true } }
     },
     "mi_ns1": { "type": "hr", "code": "NS-01", "system_id": "sys_2" },
     "mi_ts1": { "type": "assets", "code": "TS-01", "system_id": "sys_2" },
@@ -416,6 +416,15 @@
       "default": "08:00",
       "options": ["07:00", "08:00", "09:00"],
       "apply": "immediately"
+    },
+    "schedule_freeze_hours": {
+      "label": "Không dời lệnh bắt đầu trong bao lâu tới",
+      "type": "number",
+      "unit": "giờ",
+      "default": 24,
+      "min": 0,
+      "max": 168,
+      "apply": "on_start"
     }
   },
   "param_checks": {
@@ -819,6 +828,73 @@
       },
       "ends": { "done": { "result": "success" } },
       "description": "Tự chạy 7:30 các ngày làm việc."
+    },
+    "wf_plan_schedule": {
+      "name": "Xếp lịch sản xuất",
+      "start": { "manual": {} },
+      "first": "propose",
+      "cancel_by": ["requester"],
+      "steps": {
+        "propose": {
+          "type": "tool",
+          "name": "Tính lịch mới",
+          "tool": "manufacturing.propose_schedule",
+          "module_instance_id": "mi_sx1",
+          "as": "system",
+          "with": { "freeze_hours": "$params.schedule_freeze_hours" },
+          "next": { "field": "has_moves", "cases": { "true": "review" }, "default": "tell_same" }
+        },
+        "review": {
+          "type": "human_task",
+          "name": "Xem lịch đề xuất",
+          "role_id": "role_planner",
+          "at": "company",
+          "view_id": "view_schedule_proposal",
+          "remind_after": "4wh",
+          "expires_after": "1wd",
+          "on": { "done": "apply", "expired": "too_late" }
+        },
+        "apply": {
+          "type": "tool",
+          "name": "Ghi lịch mới",
+          "tool": "manufacturing.reschedule_job",
+          "module_instance_id": "mi_sx1",
+          "as": "performer:review",
+          "for_each": "$propose.moves",
+          "with": {
+            "job_id": "$item.id",
+            "machine_id": "$item.machine_name",
+            "planned_start": "$item.planned_start",
+            "planned_end": "$item.planned_end",
+            "seen_start": "$item.old_start"
+          },
+          "next": { "field": "all_moved", "cases": { "true": "tell_done" }, "default": "tell_partly" }
+        },
+        "tell_done": {
+          "type": "notify",
+          "name": "Báo đã ghi xong",
+          "to": "requester",
+          "text": "Đã ghi lịch mới cho {count} lệnh sản xuất.",
+          "with": { "count": "$propose.move_count" },
+          "next": "done"
+        },
+        "tell_partly": {
+          "type": "notify",
+          "name": "Báo có lệnh chưa dời",
+          "to": "requester",
+          "text": "Lịch mới đã ghi nhưng có lệnh không dời được, vì nó đã bắt đầu hoặc vừa bị người khác đổi. Hãy xem lại lịch rồi đề xuất lần nữa.",
+          "next": "done"
+        },
+        "tell_same": {
+          "type": "notify",
+          "name": "Báo không cần đổi",
+          "to": "requester",
+          "text": "Đã tính lại. Không có cách xếp nào tốt hơn lịch đang có, nên lịch giữ nguyên.",
+          "next": "done"
+        }
+      },
+      "ends": { "done": { "result": "success" }, "too_late": { "result": "stopped" } },
+      "description": "Chạy khi bấm Đề xuất lịch. Máy chỉ tính; người kế hoạch xem và đồng ý rồi lịch mới được ghi. Để quá một ngày làm việc thì bỏ, vì lịch đã cũ."
     }
   },
   "views": {
@@ -1129,14 +1205,62 @@
           "label": "Dời lệnh",
           "on": { "block": "plan", "event": "drag" },
           "run": { "tool": "manufacturing.reschedule_job" },
-          "with": { "job_id": "$row.id", "machine_id": "$event.row", "planned_start": "$event.start" },
+          "with": { "job_id": "$row.id", "machine_id": "$event.row", "planned_start": "$event.start", "seen_start": "$row.planned_start" },
           "confirm": "Dời lệnh này sang máy và giờ mới?"
         },
         "propose": {
           "label": "Đề xuất lịch",
           "on": { "event": "toolbar" },
-          "run": { "ask_agent": "Chạy bộ xếp lịch cho tuần này và giải thích các lệnh bị trễ." },
+          "run": { "workflow_id": "wf_plan_schedule" }
+        },
+        "ask_late": {
+          "label": "Hỏi AI về lệnh trễ",
+          "on": { "event": "toolbar" },
+          "run": { "ask_agent": "Những lệnh nào sẽ xong sau hạn giao, và vì sao?" },
           "with": { "period": "$filters.week" }
+        }
+      }
+    },
+    "view_schedule_proposal": {
+      "label": "Lịch đề xuất",
+      "module_instance_id": "mi_sx1",
+      "blocks": {
+        "changes": {
+          "kind": "table",
+          "title": "Từng lệnh, lệnh phải dời ở trên",
+          "order": 0,
+          "size": "full",
+          "source": { "tool": "manufacturing.propose_schedule" },
+          "show": {
+            "columns": {
+              "job_code": { "label": "Lệnh", "order": 0 },
+              "product_name": { "label": "Sản phẩm", "order": 1 },
+              "old_machine": { "label": "Máy cũ", "order": 2 },
+              "old_start": { "label": "Giờ cũ", "format": "datetime", "order": 3 },
+              "machine_name": { "label": "Máy mới", "order": 4 },
+              "planned_start": { "label": "Giờ mới", "format": "datetime", "order": 5 },
+              "planned_end": { "label": "Xong lúc", "format": "datetime", "order": 6 },
+              "due_date": { "label": "Hạn giao", "format": "date", "order": 7 },
+              "late_days": { "label": "Trễ mấy ngày", "format": "number", "order": 8 },
+              "why": { "label": "Vì sao vẫn trễ", "order": 9 }
+            }
+          }
+        },
+        "after": {
+          "kind": "gantt",
+          "title": "Lịch mới",
+          "order": 1,
+          "size": "full",
+          "source": { "tool": "manufacturing.propose_schedule" },
+          "show": { "row": "machine_name", "title": "job_code", "start": "planned_start", "end": "planned_end", "status": "status", "due": "due_date" }
+        },
+        "before": {
+          "kind": "gantt",
+          "title": "Lịch đang có",
+          "order": 2,
+          "size": "full",
+          "source": { "tool": "manufacturing.propose_schedule" },
+          "show": { "row": "old_machine", "title": "job_code", "start": "old_start", "end": "old_end", "status": "status", "due": "due_date" }
         }
       }
     },
@@ -1302,6 +1426,24 @@
       "input": { "customer_id": "KH-0001", "items": [{ "product_id": "SP-01", "quantity": 2 }], "discount": 3 },
       "facts": { "below_floor": true },
       "expect": { "triggered": true }
+    },
+    "test_schedule_moved": {
+      "name": "Có lệnh cần dời: người kế hoạch đồng ý thì ghi rồi báo",
+      "workflow_id": "wf_plan_schedule",
+      "input": {},
+      "answers": {
+        "propose": { "data": { "has_moves": true, "move_count": 1, "moves": [{ "id": "LSX-01", "machine_name": "Máy dập 1", "planned_start": "2027-01-05T08:00:00+07:00", "planned_end": "2027-01-05T12:00:00+07:00", "old_start": "2027-01-06T08:00:00+07:00" }] } },
+        "review": { "outcome": "done" },
+        "apply": { "data": { "all_moved": true } }
+      },
+      "expect": { "end": "done", "visits": ["review", "apply", "tell_done"], "skips": ["tell_partly"] }
+    },
+    "test_schedule_same": {
+      "name": "Lịch đang có đã tốt: không hỏi ai, không ghi gì",
+      "workflow_id": "wf_plan_schedule",
+      "input": {},
+      "answers": { "propose": { "data": { "has_moves": false, "move_count": 0, "moves": [] } } },
+      "expect": { "end": "done", "visits": ["tell_same"], "skips": ["review", "apply"] }
     },
     "test_quick_order_40": {
       "name": "Nhân viên bấm Gửi đơn với chiết khấu 40%: phải chờ giám đốc, từ chối thì không có đơn",

@@ -93,7 +93,8 @@ class _Say:
     def tool(self, d: dict) -> str:
         done = "chạy xong nhưng không ghi gì" if d.get("status") == "ok" and d.get("wrote") is False else CALLED[d.get("status", "ok")]
         text = f"{self.who(d['by'])} gọi {d['tool']}: {done}"
-        return f"{text}. {d['reason']}" if d.get("reason") else text
+        why = d.get("reason") or d.get("wrote") is False and d["result"].get("reason")
+        return f"{text}. {why}" if why else text
 
     def agent(self, d: dict) -> str:
         return f"{self.program.doc['agents'].get(d['agent_id'], {}).get('name', d['agent_id'])} đã trả lời"

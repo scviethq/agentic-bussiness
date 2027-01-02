@@ -46,6 +46,11 @@ class Start(BaseModel):
     data: dict[str, Any] = Field(max_length=50)
 
 
+class Write(BaseModel):
+    request_id: uuid.UUID
+    data: dict[str, Any] = Field(max_length=50)
+
+
 class Preview(BaseModel):
     org_unit_id: str = Field(max_length=60)
     data: dict[str, Any] = Field(max_length=50)
@@ -103,6 +108,13 @@ async def start(view_id: str, method: str, body: Start, person: SignedIn, reques
         raise HTTPException(409, why)
     desk = await _desk(request.app.state)
     return Started(run_id=await desk.start(workflow_id, person.id, body.org_unit_id, body.data, f"{person.id}:{body.request_id}"))
+
+
+@router.post("/views/{view_id}/methods/{method}/write", status_code=204)
+def write(view_id: str, method: str, body: Write, person: SignedIn, request: Request) -> None:
+    """Nút ghi thẳng vào phần mềm nguồn, không qua luồng. Máy chủ tự tra nút này gọi tool nào."""
+    _check_size(body.data)
+    actions.write(request.app.state.engine, _sources(request, person), person.id, view_id, method, body.data, str(body.request_id))
 
 
 @router.post("/views/{view_id}/methods/{method}/preview")

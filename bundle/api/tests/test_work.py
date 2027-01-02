@@ -1,6 +1,7 @@
 """Gửi biểu mẫu, duyệt, xem hồ sơ, đi qua đường HTTP. Luồng thật chạy ở tests/e2e/test_workspace.py."""
+import json
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
@@ -122,3 +123,46 @@ def test_delegation(boss, browser, released):  # noqa: F811
 def test_counts_before_any_release(boss, browser):  # noqa: F811
     b, _ = add(boss, browser)
     assert b.get("/api/work/counts").json() == {"tasks": 0, "approvals": 0, "notices": 0}
+
+
+PLANNER = {"role_id": "role_planner", "org_unit_id": "ou_group"}
+MOVE = "/api/views/view_schedule/methods/move/write"
+
+
+def waiting_job(b):
+    rows = b.get("/api/views/view_schedule/blocks/plan", params={"filters": json.dumps({"week": [str(date.today()), str(date.today() + timedelta(days=14))]})}).json()["rows"]
+    return next(r for r in rows if r["status"] == "waiting")
+
+
+def moved(row, **more):
+    start = (datetime.now(UTC) + timedelta(days=3)).replace(microsecond=0).isoformat()
+    return {"request_id": str(uuid.uuid4()), "data": {"job_id": row["id"], "machine_id": "Máy sơn 3", "planned_start": start} | more}
+
+
+def test_move_a_job(boss, browser, released, engine):  # noqa: F811
+    planner, _ = add(boss, browser, trial=True, roles=[PLANNER])
+    [move] = [m for m in planner.get("/api/me/menu").json()["views"]["view_schedule"]["methods"] if m["kind"] == "write"]
+    assert (move["event"], move["cannot"]) == ("drag", None) and [(f["key"], f["label"], f["type"]) for f in move["fields"]] == [("machine_id", "Máy", "string"), ("planned_start", "Bắt đầu", "datetime")]
+    row = waiting_job(planner)
+    body = moved(row)
+    for _ in range(2):  # bấm hai lần
+        r = planner.post(MOVE, json=body)
+        assert r.status_code == 204, r.text
+    after = next(r for r in planner.get("/api/views/view_job_board/blocks/board").json()["rows"] if r["id"] == row["id"])
+    assert after["machine_name"] == "Máy sơn 3" and datetime.fromisoformat(after["planned_start"]) == datetime.fromisoformat(body["data"]["planned_start"])
+    with engine.connect() as c:
+        assert c.execute(sa.text("SELECT count(*) FROM runtime.tool_call WHERE wrote")).scalar_one() == 1
+        assert c.execute(sa.text("SELECT count(*) FROM audit.entry WHERE action = 'tool.write'")).scalar_one() == 1
+
+
+def test_moves_the_server_turns_down(boss, browser, released, lan):  # noqa: F811
+    planner, _ = add(boss, browser, "ke@example.vn", trial=True, roles=[PLANNER])
+    row = waiting_job(planner)
+    said = lambda b, body, where=MOVE: (r := b.post(where, json=body), r.status_code, r.json().get("detail", ""))[1:]
+    assert said(planner, moved(row, planned_start="2020-01-01T08:00:00+07:00")) == (409, f"Giờ bắt đầu mới của lệnh {row['job_code']} đã qua")
+    assert said(planner, moved(row, planned_start="mai"))[1] == "Bắt đầu phải là ngày và giờ"
+    assert said(planner, moved(row, tool="sales.cancel_order"))[1] == "Không có ô tool"
+    assert said(lan, moved(row)) == (409, "Bạn không có thao tác này")  # nhân viên kinh doanh
+    assert said(planner, moved(row), MOVE.replace("move", "propose"))[0] == 409  # nút khác loại
+    real, _ = add(boss, browser, "that@example.vn", roles=[PLANNER])
+    assert "Chưa ghi được vào" in said(real, moved(row))[1]

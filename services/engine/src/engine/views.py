@@ -164,13 +164,23 @@ def read_block(engine: sa.Engine, adapters: Mapping[str, Adapter], viewer: Viewe
         args = resolve(source.get("with", {}), {"filters": filters, "params": params})
         call = Call(source["tool"], source.get("module_instance_id", view["module_instance_id"]), args, "", Caller(viewer.user_id, held[0][1]))
         data, seen, refused = gateway.look(call, scope)
-        found.append(data if isinstance(data, list) else [data])
+        found.append(rows_of(data))
+        notes += notes_of(data)
         used += [x for x in seen if x not in used]
         notes += refused
     rows = pair_block(block["show"], *found) if block["kind"] == "compare" else found[0]
     stamps = [t for system, entity in used if (t := getattr(adapters[system], "loaded_at", lambda _: None)(entity))]
     return BlockData(rows[:MAX_ROWS], len(rows) > MAX_ROWS, min(stamps, default=datetime.now(UTC)),
                      [doc["systems"][s]["name"] for s in dict.fromkeys(s for s, _ in used)], list(dict.fromkeys(notes + _notes(program, adapters, scope, used))))
+
+
+def rows_of(data: Any) -> list[dict]:
+    """Các dòng trong kết quả một tool. Tool vừa trả dòng vừa trả số tổng thì các dòng ở `rows`."""
+    return data if isinstance(data, list) else data["rows"] if isinstance(data.get("rows"), list) else [data]
+
+
+def notes_of(data: Any) -> list[str]:
+    return data.get("notes") or [] if isinstance(data, dict) else []
 
 
 def sides(block: dict) -> list[dict]:

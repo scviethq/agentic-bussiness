@@ -67,7 +67,7 @@ def test_diff(tmp_path, minh_phat):
 def test_simulate(tmp_path, minh_phat):
     file = write(tmp_path, minh_phat)
     r = runner.invoke(app, ["blueprint", "simulate", str(file)])
-    assert r.exit_code == 0 and "16 kịch bản, 0 sai" in r.output and "đúng  Chiết khấu 8%: Trưởng phòng duyệt" in r.output
+    assert r.exit_code == 0 and "18 kịch bản, 0 sai" in r.output and "đúng  Chiết khấu 8%: Trưởng phòng duyệt" in r.output
     r = runner.invoke(app, ["blueprint", "simulate", str(file), "--test", "test_discount_head", "--json"])
     assert json.loads(r.stdout) == {"passed": True, "tests": [{"id": "test_discount_head", "name": "Chiết khấu 8%: Trưởng phòng duyệt", "problem": None}]}
 

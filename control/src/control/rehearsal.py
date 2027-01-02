@@ -8,7 +8,7 @@ from core.catalog import load_catalog
 from core.refs import MissingValue
 from core.rules import decide, triggered
 
-from control.screens import COMPUTED
+from control.screens import COMPUTED, OWN
 
 #: Tên đầu vào của công cụ, và các đầu ra không lấy thẳng từ trường nào.
 NAMES = {
@@ -17,10 +17,8 @@ NAMES = {
     "receipt_id": "Phiếu thu", "overdue_only": "Chỉ lấy quá hạn", "late_only": "Chỉ lấy đơn trễ", "start_at": "Bắt đầu", "end_at": "Kết thúc", "visit_id": "Lịch thăm", "job_id": "Lệnh sản xuất",
     "machine_id": "Máy", "planned_start": "Giờ bắt đầu", "due_date": "Hạn", "exclude_order_id": "Trừ đơn này ra", "metric": "Chỉ tiêu", "total": "Giá trị đơn", "below_floor": "Có dòng dưới giá sàn",
     "invoice_no": "Số hóa đơn", "reserved": "Đã giữ đủ hàng", "delivered_at": "Lúc giao",
+    "planned_end": "Giờ kết thúc", "seen_start": "Giờ bắt đầu lúc xem", "moved": "Đã dời", "moves": "Các lệnh phải dời", "notes": "Ghi chú của máy", "move_count": "Số lệnh phải dời", "has_moves": "Có lệnh phải dời",
 }
-
-#: Hai công cụ cùng trả "amount" mà nghĩa khác nhau.
-OWN = {("sales.open_order_value", "amount"): "Đơn chưa ra hóa đơn", ("accounting.cash_paid_total", "amount"): "Đã chi tiền mặt trong ngày"}
 
 
 def _fields(raw: dict, tool: str = "") -> dict[str, dict]:

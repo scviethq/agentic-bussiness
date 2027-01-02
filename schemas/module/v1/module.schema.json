@@ -163,6 +163,13 @@
         },
         "input": { "type": "object", "propertyNames": { "$ref": "#/$defs/field" }, "additionalProperties": { "$ref": "#/$defs/input" } },
         "output": { "type": "object", "propertyNames": { "$ref": "#/$defs/field" }, "additionalProperties": { "$ref": "#/$defs/output" } },
+        "rows": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/field" },
+          "additionalProperties": { "$ref": "#/$defs/output" },
+          "minProperties": 1,
+          "description": "Tool vừa trả số chung ở output vừa trả danh sách dòng ở `rows`: đây là các trường của từng dòng. Màn hình dùng các dòng này, luồng dùng output. Không khai thì output là các trường của từng dòng."
+        },
         "reads": {
           "type": "array",
           "items": { "$ref": "#/$defs/key" },

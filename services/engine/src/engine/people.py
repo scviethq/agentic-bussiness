@@ -149,7 +149,11 @@ def _may(conn: sa.Connection, program: Program, user_id: str, tool: str, module_
 
 
 def _allowing(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str, levels: tuple[str, ...]) -> list[tuple[str, str]]:
-    """Các vai trò cho phép. Cấm một tool thì hơn quyền trên cả phân hệ, trong cùng một vai trò."""
+    return allowing(program, _roles(conn, user_id), tool, module_instance_id, levels)
+
+
+def allowing(program: Program, held: list[tuple[str, str]], tool: str, module_instance_id: str, levels: tuple[str, ...]) -> list[tuple[str, str]]:
+    """Trong các vai trò đang giữ, những cái cho phép. Cấm một tool thì hơn quyền trên cả phân hệ, trong cùng một vai trò."""
     units = program.doc["org_units"]
     serves = program.doc["module_instances"][module_instance_id].get("org_unit_ids", [])
 
@@ -164,7 +168,7 @@ def _allowing(conn: sa.Connection, program: Program, user_id: str, tool: str, mo
             return "deny" not in said
         return any(a["module_access"].get(module_instance_id) in levels for a in access)
 
-    return [(role, unit) for role, unit in _roles(conn, user_id) if unit in units and in_reach(unit) and allows(role)]
+    return [(role, unit) for role, unit in held if unit in units and in_reach(unit) and allows(role)]
 
 
 # ---- ủy quyền duyệt

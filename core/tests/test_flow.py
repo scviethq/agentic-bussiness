@@ -119,9 +119,9 @@ async def test_approval_cannot_be_skipped(play):
     assert r.result == "cancelled" and "không bỏ qua được" in fx.stuck_reasons[1]
 
 
-async def test_more_than_200_lines_is_stuck_before_any_call(play):
-    fx, _ = await play(start={"items": LINES * 67})
-    assert "201" in fx.stuck_reasons[0] and not [c for c in fx.calls if c.step == "reserve"]
+async def test_too_many_lines_is_stuck_before_any_call(play):
+    fx, _ = await play(start={"items": LINES * 167})
+    assert "501" in fx.stuck_reasons[0] and not [c for c in fx.calls if c.step == "reserve"]
 
 
 async def test_empty_list_is_stuck(play):

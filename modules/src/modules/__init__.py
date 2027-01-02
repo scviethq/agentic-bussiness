@@ -5,4 +5,7 @@ from .base import NoWrite, Read, ReadTool, ToolRefused, WriteTool
 
 TOOLS: dict[str, ReadTool | WriteTool] = {**sales.TOOLS, **inventory.TOOLS, **accounting.TOOLS, **crm.TOOLS, **manufacturing.TOOLS}
 
-__all__ = ["TOOLS", "NoWrite", "Read", "ReadTool", "ToolRefused", "WriteTool"]
+#: Tool cần biết giờ làm việc của doanh nghiệp. Cổng tool tự điền vào args["working_time"], người gọi không đưa được.
+KEEPS_HOURS = manufacturing.KEEPS_HOURS
+
+__all__ = ["KEEPS_HOURS", "TOOLS", "NoWrite", "Read", "ReadTool", "ToolRefused", "WriteTool"]

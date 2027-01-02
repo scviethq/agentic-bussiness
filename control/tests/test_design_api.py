@@ -147,7 +147,8 @@ def test_trial_offers_the_flows_of_the_running_release(client, running):
     client.post(f"{DESIGN}/example", json={"revision": 2})
     assert client.get(TRIAL).json() == {"available": True, "reason": None, "flows": [
         {"workflow_id": "wf_quick_order", "name": "Đơn nhân viên nhập tay", "fields": [
-            {"name": "discount", "label": "Chiết khấu, ghi 0 nếu không có", "type": "percent", "required": True}]}], "customer_from_file": False}
+            {"name": "discount", "label": "Chiết khấu, ghi 0 nếu không có", "type": "percent", "required": True}]},
+        {"workflow_id": "wf_plan_schedule", "name": "Xếp lịch sản xuất", "fields": []}], "customer_from_file": False}
 
 
 def test_trial_needs_a_real_customer_when_debts_come_from_a_file(client, upload, minh_phat, engine):
