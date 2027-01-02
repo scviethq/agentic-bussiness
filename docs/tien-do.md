@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio | 0.17.0 | 31/12/2026 |
+| Studio | 0.18.0 | 2/1/2027 |
 | "Minh Phát tập", `dnx` | 0.13.0 | 31/12/2026 |
 
 ## Các lát
@@ -19,7 +19,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 3. Studio khai bằng màn hình | Xong, đang chạy trên server. [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
 | 4. Quy tắc, luồng, trợ lý thiết kế | Xong, đang chạy trên server, trợ lý trả lời bằng AI giả. Còn thiếu: chạy với AI thật (chờ khóa). [Kế hoạch](superpowers/plans/2026-12-31-lat-4-quy-tac-luong-tro-ly.md) |
 | 5. Mẫu ngành, mô hình thứ hai | Xong, đang chạy trên server. Hai mẫu rút từ bản ví dụ; còn thiếu: đối chiếu với hai khách thật. [Kế hoạch](superpowers/plans/2026-12-31-lat-5-mau-nganh.md) |
-| Giao diện Studio, thêm OpenAI và Gemini cho trợ lý | Làm theo yêu cầu ngày 2/1/2027, trước lát 6. Chưa gọi AI thật của bên nào |
+| Giao diện Studio, thêm OpenAI và Gemini cho trợ lý | Xong, đang chạy trên server từ 2/1/2027 (0.18.0). Chưa gọi AI thật của bên nào |
 | 6, 7 | Chưa bắt đầu. Tiếp theo là lát 6 |
 
 ## Cần chủ dự án cung cấp
@@ -40,6 +40,14 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **2/1/2027, 0.18.0 lên server, chỉ Studio:** giao diện mới và trợ lý thiết kế dùng được Anthropic, OpenAI hoặc Google Gemini. [Hướng dẫn](van-hanh/studio.md). Hai doanh nghiệp vẫn ở 0.13.0.
+  - Giao diện: khối 3D vẽ bằng SVG, nền sáng, màu chính xanh ngọc, mỗi bước khai và mỗi loại bước trong luồng một màu. Chỉ có nền sáng. Workspace chưa đổi.
+  - Mỗi bên AI một key riêng, chọn một bên để dùng. Xóa key của bên đang dùng thì trợ lý dừng, không tự chuyển sang bên khác, vì đổi bên là đổi nơi nhận dữ liệu.
+  - Gemini phải dùng key trả tiền. Trang nhập key có cảnh báo việc này.
+  - Phần OpenAI và Gemini viết theo tài liệu của hãng và thử với máy chủ giả. Chưa gọi thật bằng key thật.
+  - Key AI riêng của từng doanh nghiệp, nhập ở Workspace, vẫn chỉ nhận Anthropic.
+  - Trên server mới xem được trang đăng nhập. Các trang bên trong đã xem trên máy phát triển, chưa bấm trên bản thật.
+  - Sửa một test chỉ tiêu KPI bị hỏng khi sang tháng 1. Lỗi ở test, phần mềm tính đúng.
 - **31/12/2026, 0.17.0 lên server, chỉ Studio:** tạo doanh nghiệp từ mẫu ngành, trang So với mẫu, lên bản mẫu mới mà giữ phần đã sửa. [Hướng dẫn](van-hanh/khai-doanh-nghiep.md#bắt-đầu-từ-mẫu-ngành), [cách rút mẫu](../templates/README.md). Hai doanh nghiệp giữ 0.13.0.
   - Mô hình thứ hai là cửa hàng bán lẻ: tạo từ mẫu, phát hành, chạy thử đề nghị chi, mẫu ra bản mới, phát hành lại. Không phải thêm gì vào lõi, phân hệ hay schema cho ngành này.
   - Quyết định: bản nháp vẫn lưu đầy đủ, phần khác mẫu được tính ra khi cần. Mẫu không chứa phần mềm nguồn, mã số thuế, khai báo dữ liệu cá nhân. Kịch bản trong mẫu ghi rõ con số nó giả định, nên doanh nghiệp đổi mức tiền thì kịch bản không hỏng theo.
