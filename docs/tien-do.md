@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.20.0 | 2/1/2027 |
+| Studio, "Minh Phát tập", `dnx` | 0.21.0 | 2/1/2027 |
 
 ## Các lát
 
@@ -20,7 +20,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 5. Mẫu ngành, mô hình thứ hai | Xong, đang chạy trên server. Hai mẫu rút từ bản ví dụ; còn thiếu: đối chiếu với hai khách thật. [Kế hoạch](superpowers/plans/2026-12-31-lat-5-mau-nganh.md) |
 | Giao diện Studio, thêm OpenAI và Gemini cho trợ lý | Xong, đang chạy trên server từ 2/1/2027 (0.18.0). Chưa gọi AI thật của bên nào |
 | 6. Sẵn sàng cho khách | Xong, đang chạy trên server: server của khách, đăng nhập bằng tài khoản công ty, theo dõi vận hành, đổi khóa. Còn thiếu: thử trên server thật của khách và với Google, Microsoft thật. [Kế hoạch](superpowers/plans/2027-01-02-lat-6-san-sang-cho-khach.md) |
-| 7. Xếp lịch sản xuất | Đang làm, thử trên số liệu mẫu. Cần dữ liệu máy thật để đối chiếu trước khi cho khách dùng. [Kế hoạch](superpowers/plans/2027-01-02-lat-7-xep-lich-san-xuat.md) |
+| 7. Xếp lịch sản xuất | Xong, đang chạy trên server, mới thử trên số liệu mẫu. Còn thiếu: đối chiếu với dữ liệu máy thật, và bộ nối đọc, ghi lệnh sản xuất trong phần mềm thật. [Kế hoạch](superpowers/plans/2027-01-02-lat-7-xep-lich-san-xuat.md) |
 
 ## Cần chủ dự án cung cấp
 
@@ -34,6 +34,7 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 | Một nơi ở Việt Nam, ngoài tino2, để chép bản sao lưu | Server hỏng thì vẫn còn dữ liệu | Không được đưa dữ liệu khách thật lên khi chưa có |
 | Ý kiến luật sư về dữ liệu cá nhân đã mã hóa thay thế | Gửi cho AI ở nước ngoài | Bật AI trên dữ liệu khách thật |
 | Một Google Workspace hoặc Microsoft 365 thử, có quyền quản trị | Đăng nhập bằng tài khoản công ty với Google, Microsoft thật | Chưa chặn gì: đã thử với hệ thống đăng nhập giả. Nên thử thật trước khi hứa với khách |
+| Danh sách máy và lệnh sản xuất thật của một xưởng, kèm lịch người kế hoạch đã xếp | So lịch máy đề xuất với lịch người xếp | Chưa nên cho xưởng nào dùng phần xếp lịch khi chưa so |
 | Một server Linux ngoài tino2, từ 4 GB RAM | Cài thử bản "server của khách" trên máy thật | Chưa chặn gì: đã thử trên máy phát triển |
 
 ## Chờ chủ dự án quyết định
@@ -43,6 +44,11 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **2/1/2027, 0.21.0 lên server, cả Studio và hai doanh nghiệp:** xếp lịch sản xuất. [Hướng dẫn](van-hanh/xep-lich.md).
+  - Người kế hoạch kéo lệnh sang giờ hay máy khác, hoặc bấm Đề xuất lịch để máy xếp lại cả lịch. Cả hai cách đều phải xem rồi đồng ý mới ghi.
+  - BA thêm được nút chạy luồng và nút hỏi AI vào màn hình. Mẫu "Sản xuất và bán buôn" có bản 2 với luồng xếp lịch; doanh nghiệp cũ lấy ở trang So với mẫu.
+  - Sửa một lỗi có từ trước ở mọi trang khai của Studio: lưu một mục rồi mở ngay mục khác khi lần lưu chưa xong thì lần lưu sau bị từ chối, báo nhầm là "vừa có người khác sửa", và phần vừa khai không được giữ. Giờ trang khóa tới khi lưu xong. Lỗi lộ ra vì bài test đi qua trang web lúc qua lúc hỏng.
+  - Giới hạn: chưa có bộ nối nào ghi lệnh sản xuất vào phần mềm thật, bộ nối Odoo cũng chưa đọc lệnh sản xuất. Chưa đối chiếu với dữ liệu máy thật. Chưa tính nhiều công đoạn nối nhau, thay khuôn, thiếu nguyên liệu.
 - **2/1/2027, 0.20.0 lên server, cả Studio và hai doanh nghiệp:** trang Vận hành trên Studio, và nút đổi khóa mã hóa của từng doanh nghiệp. [Hướng dẫn](van-hanh/theo-doi.md).
   - Cứ năm phút Studio hỏi từng doanh nghiệp đang có vấn đề gì: bộ máy dừng, hồ sơ kẹt, lỡ lịch, mất kết nối phần mềm nguồn, AI hỏng hay sắp hết ngân sách, đăng nhập công ty hỏng, sao lưu cũ, ổ đĩa sắp đầy. Mỗi vấn đề ghi bằng lời thường kèm việc cần làm.
   - Sau khi nâng, cả hai doanh nghiệp trả lời đủ, không có vấn đề nào.
