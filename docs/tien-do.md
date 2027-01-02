@@ -6,7 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio, "Minh Phát tập", `dnx` | 0.19.0 | 2/1/2027 |
+| Studio, "Minh Phát tập", `dnx` | 0.20.0 | 2/1/2027 |
 
 ## Các lát
 
@@ -19,8 +19,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 4. Quy tắc, luồng, trợ lý thiết kế | Xong, đang chạy trên server, trợ lý trả lời bằng AI giả. Còn thiếu: chạy với AI thật (chờ khóa). [Kế hoạch](superpowers/plans/2026-12-31-lat-4-quy-tac-luong-tro-ly.md) |
 | 5. Mẫu ngành, mô hình thứ hai | Xong, đang chạy trên server. Hai mẫu rút từ bản ví dụ; còn thiếu: đối chiếu với hai khách thật. [Kế hoạch](superpowers/plans/2026-12-31-lat-5-mau-nganh.md) |
 | Giao diện Studio, thêm OpenAI và Gemini cho trợ lý | Xong, đang chạy trên server từ 2/1/2027 (0.18.0). Chưa gọi AI thật của bên nào |
-| 6. Sẵn sàng cho khách | 6a (server của khách) và 6b (đăng nhập bằng tài khoản công ty) đang chạy trên server. 6c (theo dõi vận hành, đổi khóa) đang làm. [Kế hoạch](superpowers/plans/2027-01-02-lat-6-san-sang-cho-khach.md) |
-| 7. Tự xếp lịch sản xuất | Chưa bắt đầu, cần dữ liệu máy thật |
+| 6. Sẵn sàng cho khách | Xong, đang chạy trên server: server của khách, đăng nhập bằng tài khoản công ty, theo dõi vận hành, đổi khóa. Còn thiếu: thử trên server thật của khách và với Google, Microsoft thật. [Kế hoạch](superpowers/plans/2027-01-02-lat-6-san-sang-cho-khach.md) |
+| 7. Xếp lịch sản xuất | Đang làm, thử trên số liệu mẫu. Cần dữ liệu máy thật để đối chiếu trước khi cho khách dùng. [Kế hoạch](superpowers/plans/2027-01-02-lat-7-xep-lich-san-xuat.md) |
 
 ## Cần chủ dự án cung cấp
 
@@ -38,10 +38,17 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Chờ chủ dự án quyết định
 
+- **Nhận tin báo ở đâu khi một doanh nghiệp có vấn đề.** Hiện chỉ hiện ở trang Vận hành của Studio. Muốn nhận qua chat thì cần một địa chỉ webhook, cách đặt ở [theo-doi.md](van-hanh/theo-doi.md).
 - **Bật xác thực hai bước cho Studio.** Đã có trong 0.7.0 nhưng đang tắt trên server. Bật lên thì mọi tài khoản Studio phải cài ứng dụng xác thực ở lần đăng nhập kế tiếp. Cách bật ở [studio.md](van-hanh/studio.md#xác-thực-hai-bước-cho-studio). Nên bật trước khi nối Odoo của khách thật.
 
 ## Nhật ký
 
+- **2/1/2027, 0.20.0 lên server, cả Studio và hai doanh nghiệp:** trang Vận hành trên Studio, và nút đổi khóa mã hóa của từng doanh nghiệp. [Hướng dẫn](van-hanh/theo-doi.md).
+  - Cứ năm phút Studio hỏi từng doanh nghiệp đang có vấn đề gì: bộ máy dừng, hồ sơ kẹt, lỡ lịch, mất kết nối phần mềm nguồn, AI hỏng hay sắp hết ngân sách, đăng nhập công ty hỏng, sao lưu cũ, ổ đĩa sắp đầy. Mỗi vấn đề ghi bằng lời thường kèm việc cần làm.
+  - Sau khi nâng, cả hai doanh nghiệp trả lời đủ, không có vấn đề nào.
+  - Quyết định: chưa dùng Prometheus, Grafana, OpenBao. Lý do và lúc nào xét lại ở [kế hoạch lát 6](superpowers/plans/2027-01-02-lat-6-san-sang-cho-khach.md#quyết-định-6c).
+  - Giới hạn: server của Studio hỏng thì không ai được báo, nên đặt thêm một dịch vụ bên ngoài hỏi thăm trang Studio. Chưa gửi thử tin báo tới dịch vụ chat thật. Chưa bấm đổi khóa trên doanh nghiệp đang chạy, mới thử trên máy phát triển.
+  - Một test của 0.19.0 còn đợi kết quả cũ, đã sửa. Phần mềm chạy đúng.
 - **2/1/2027, 0.19.0 lên server, cả Studio và hai doanh nghiệp:** doanh nghiệp chạy được trên server của chính khách ([hướng dẫn](van-hanh/server-cua-khach.md)), và nhân viên đăng nhập được bằng tài khoản công ty Google, Microsoft hay hệ thống OpenID Connect khác ([hướng dẫn](van-hanh/dang-nhap-cong-ty.md)).
   - Server của khách không phải mở cổng vào. Trạm trên đó tự hỏi Studio có việc gì, chỉ làm việc có chữ ký của worker, và kiểm gói trước khi chạy vì nó cầm quyền Docker.
   - Mỗi ngày trạm ghi một bản sao lưu đầy đủ đã mã hóa. Chỉ khách giữ khóa mở. Khôi phục không cần Studio.
