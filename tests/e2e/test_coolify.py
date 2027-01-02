@@ -18,7 +18,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from control.drivers.base import DriverError, InstanceSpec, Untouched
+from deploy_driver.base import DriverError, InstanceSpec, Untouched
 from control.drivers.coolify import CoolifyDriver
 from control.drivers.coolify_compose import Route
 from control.models import Server

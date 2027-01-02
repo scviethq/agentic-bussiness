@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 import yaml
 
-from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, Untouched, compose_for
+from deploy_driver.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, Untouched, compose_for
 from control.drivers.coolify_compose import HOST_RE, Route, render
 
 SUPPORTED_VERSION = "4.7.13"

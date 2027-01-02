@@ -27,6 +27,28 @@ class Server(Base):
     proxy_network: Mapped[str | None] = mapped_column(Text)
     proxy_entrypoint: Mapped[str | None] = mapped_column(Text)
     proxy_cert_resolver: Mapped[str | None] = mapped_column(Text)
+    # Từ đây chỉ dùng cho driver "site": server của khách, có trạm tự gọi về Studio.
+    address: Mapped[str | None] = mapped_column(Text)  # địa chỉ trang, người của khách mở trong mạng của họ
+    join_hash: Mapped[str | None] = mapped_column(Text)
+    join_expires_at: Mapped[datetime | None]
+    token_hash: Mapped[str | None] = mapped_column(Text)
+    seen_at: Mapped[datetime | None]
+    agent: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class Errand(Base):
+    """Một việc đã ký, chờ trạm trên server của khách tới lấy. Worker đọc kết quả xong là xóa."""
+    __tablename__ = "errand"
+    __table_args__ = {"schema": "registry"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    server_key: Mapped[str] = mapped_column(ForeignKey("registry.server.key"))
+    signed: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    taken_at: Mapped[datetime | None]
+    beat_at: Mapped[datetime | None]
+    done_at: Mapped[datetime | None]
+    result: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class Business(Base):

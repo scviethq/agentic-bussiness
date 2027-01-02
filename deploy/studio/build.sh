@@ -1,7 +1,7 @@
 #!/bin/sh
-# Đóng gói hai image của trung tâm và đánh số phiên bản, cùng số với image của bản chạy (bundle/build.sh).
+# Đóng gói hai image của trung tâm và trạm cho server của khách, đánh số phiên bản, cùng số với image của bản chạy (bundle/build.sh).
 #   deploy/studio/build.sh <phiên bản> [--prefix <tiền tố>] [--platform <nền>] [--push]
-# Khi phát hành, chạy sau bundle/build.sh: có control-api trên kho nghĩa là đủ cả năm image.
+# Khi phát hành, chạy sau bundle/build.sh: có control-api trên kho nghĩa là đủ cả sáu image.
 set -eu
 
 cd "$(dirname "$0")/../.."
@@ -24,9 +24,9 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -n "$push" ]; then
-    for name in api web; do
-        if docker buildx imagetools inspect "$prefix/control-$name:$version" >/dev/null 2>&1; then
-            echo "$prefix/control-$name:$version đã có trên kho. Dùng số phiên bản mới." >&2
+    for name in control-api control-web site-agent; do
+        if docker buildx imagetools inspect "$prefix/$name:$version" >/dev/null 2>&1; then
+            echo "$prefix/$name:$version đã có trên kho. Dùng số phiên bản mới." >&2
             exit 1
         fi
     done
@@ -35,7 +35,8 @@ fi
 # $platform để trống thì phải biến mất hẳn, nên không đặt trong nháy kép.
 docker build $platform --build-arg BUNDLE_VERSION="$version" -t "$prefix/control-api:$version" -f control/Dockerfile .
 docker build $platform -t "$prefix/control-web:$version" -f web/studio/Dockerfile web
+docker build $platform --build-arg AGENT_VERSION="$version" -t "$prefix/site-agent:$version" -f services/site-agent/Dockerfile .
 
 if [ -n "$push" ]; then
-    for name in web api; do docker push "$prefix/control-$name:$version"; done
+    for name in site-agent control-web control-api; do docker push "$prefix/$name:$version"; done
 fi

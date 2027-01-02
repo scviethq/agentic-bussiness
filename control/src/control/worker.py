@@ -42,7 +42,8 @@ async def main() -> None:
     settings = Settings()
     settings.require_signing_keys()
     engine = make_engine(settings.database_url)
-    activities = ProvisionActivities(make_session_factory(engine), lambda server: make_driver(server, settings), settings)
+    sessions = make_session_factory(engine)
+    activities = ProvisionActivities(sessions, lambda server: make_driver(server, settings, sessions), settings)
     client = await Client.connect(settings.temporal_address)
     async with serve(client, ALL_WORKFLOWS, activities.all()):
         await asyncio.Event().wait()

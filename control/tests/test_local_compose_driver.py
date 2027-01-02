@@ -18,8 +18,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from control.drivers.base import DriverError, InstanceSpec, compose_for
-from control.drivers.local_compose import COMPOSE_VARIABLES, LocalComposeDriver, env_quote
+from deploy_driver.base import DriverError, InstanceSpec, compose_for
+from deploy_driver.local_compose import COMPOSE_VARIABLES, LocalComposeDriver, env_quote
 
 from .driver_contract import DriverContract
 
@@ -270,8 +270,8 @@ def test_lock_survives_worker_killed_mid_command(driver_with_slow_command, tmp_p
     script = f"""
 import dataclasses, json
 from pathlib import Path
-from control.drivers.base import InstanceSpec
-from control.drivers.local_compose import LocalComposeDriver
+from deploy_driver.base import InstanceSpec
+from deploy_driver.local_compose import LocalComposeDriver
 
 class Orphan(LocalComposeDriver):
     def _check_images(self, spec):

@@ -20,6 +20,7 @@ dependencies = [
     "agentic-login",
     "ai-gateway",
     "release-signing",
+    "deploy-driver",
 ]
 
 [tool.uv.sources]
@@ -30,6 +31,7 @@ blueprint = { workspace = true }
 agentic-login = { workspace = true }
 ai-gateway = { workspace = true }
 release-signing = { workspace = true }
+deploy-driver = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

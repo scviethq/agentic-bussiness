@@ -14,12 +14,13 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control import audit
-from control.drivers.base import DeployDriver, DriverError, InstanceSpec
+from control.drivers.site import Desk, SiteTransport
+from deploy_driver.base import DeployDriver, DriverError, InstanceSpec
 from control.models import Business, Deployment, Instance, Release, Server
 from control.operations import begin_operation
 from control.ports import allocate_port
 from control.settings import Settings
-from control.versions import is_newer
+from deploy_driver.versions import is_newer
 
 SYSTEM_ACTOR = "system:provisioning"
 ENGINE_WAIT = timedelta(minutes=2)  # trang đã trả lời mà bộ máy vẫn chưa lên: thôi chờ để còn lùi bản
@@ -79,8 +80,15 @@ class ProvisionActivities:
         with driver_errors():
             return self.driver_for(server), server
 
-    def _health(self, url: str) -> dict:
-        r = self.http.get(f"{url}/api/health", timeout=5)
+    def _client(self, session: Session, inst: Instance) -> httpx.Client:
+        """Đường gọi tới bản chạy. Server của khách không cho gọi vào, nên đi nhờ trạm trên đó."""
+        server = session.get(Server, inst.server_key)
+        if server.driver != "site":
+            return self.http
+        return httpx.Client(transport=SiteTransport(Desk(self.session_factory, server.key, self.settings.signing_private_key)))
+
+    def _health(self, http: httpx.Client, url: str) -> dict:
+        r = http.get(f"{url}/api/health", timeout=5)
         r.raise_for_status()
         return r.json()
 
@@ -99,6 +107,10 @@ class ProvisionActivities:
             inst, business = self._load(s, instance_id)
             project = project_name(business.slug, inst.environment)
             driver, server = self._driver(s, inst)
+            if server.driver == "site":
+                inst.url = server.address
+                s.commit()
+                return inst.url
             if server.driver == "coolify":
                 name = business.slug if inst.environment == "live" else f"{business.slug}-{inst.environment}"
                 inst.url = f"https://{name}.{server.base_domain}"
@@ -168,11 +180,11 @@ class ProvisionActivities:
     def wait_healthy(self, instance_id: str) -> None:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
-            url = inst.url
-        self._check_health(url, instance_id)
+            http, url = self._client(s, inst), inst.url
+        self._check_health(http, url, instance_id)
 
-    def _check_health(self, url: str, instance_id: str) -> dict:
-        health = self._health(url)
+    def _check_health(self, http: httpx.Client, url: str, instance_id: str) -> dict:
+        health = self._health(http, url)
         if health.get("status") != "ok":
             raise RuntimeError(f"Bản chạy chưa sẵn sàng: {health.get('status')}")
         if health.get("instance_id") != instance_id:
@@ -209,10 +221,10 @@ class ProvisionActivities:
         """
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
-            url = inst.url
+            http, url = self._client(s, inst), inst.url
             release = s.get(Release, self._last_deployment(s, inst).release_id)
         try:
-            health = self._check_health(url, instance_id)
+            health = self._check_health(http, url, instance_id)
         except EngineDown as e:
             if activity.in_activity():
                 info = activity.info()
@@ -259,7 +271,8 @@ class ProvisionActivities:
         with self.session_factory() as s:
             inst, _ = self._load(s, instance_id)
             dep = self._last_deployment(s, inst, lock=True)
-            readable = self._health(inst.url).get("blueprint_versions", [])
+            http = self._client(s, inst)
+            readable = self._health(http, inst.url).get("blueprint_versions", [])
             try:
                 self._check_readable(s.get(Release, dep.release_id), readable)
             except ApplicationError as e:
@@ -273,7 +286,7 @@ class ProvisionActivities:
                 dep.signature, dep.key_id = signed.signature, signed.key_id
                 s.commit()
             body = {"payload": dep.payload, "signature": dep.signature, "key_id": dep.key_id}
-            r = self.http.post(f"{inst.url}/internal/release", json=body, timeout=30)
+            r = http.post(f"{inst.url}/internal/release", json=body, timeout=30)
             if r.status_code == 401:  # không phải lỗi của bản thiết kế, nên không ghi là bị từ chối
                 raise ApplicationError("Bản chạy chưa biết khóa ký đang dùng. Hãy bấm Tạm dừng rồi Chạy lại để nó nhận "
                                        "khóa mới", non_retryable=True)
@@ -294,11 +307,12 @@ class ProvisionActivities:
     def ask_instance(self, instance_id: str, command: str, args: dict) -> dict:
         """Ký một lệnh và chờ bản chạy làm xong. Mỗi lần gọi là một chữ ký mới, tức một lần làm mới, nên không tự gọi lại."""
         with self.session_factory() as s:
-            url = self._load(s, instance_id)[0].url
+            inst, _ = self._load(s, instance_id)
+            http, url = self._client(s, inst), inst.url
         payload = {"command": command, "instance_id": instance_id, "issued_at": datetime.now(UTC).isoformat(),
                    "args": args}
         try:
-            r = self.http.post(f"{url}/internal/command", json=sign(payload, self.settings.signing_private_key).model_dump(),
+            r = http.post(f"{url}/internal/command", json=sign(payload, self.settings.signing_private_key).model_dump(),
                                timeout=ASK_SECONDS)
         except httpx.HTTPError:
             return {"status": 503, "problem": "Không gọi được bản chạy, hoặc nó trả lời quá lâu", "body": None}

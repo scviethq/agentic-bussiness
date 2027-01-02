@@ -79,6 +79,13 @@ RIGHTS = {
     ("GET", ONE + "/members"): ("member", None),
     ("PATCH", ONE + "/members"): ("member", {"add": [LAN]}),
     ("POST", ONE + "/purge"): ("member admin", NAME),
+    ("POST", ONE + "/site/install"): ("member", None),  # doanh nghiệp này không ở server của khách: 409
+    ("PUT", ONE + "/site/address"): ("member", {"address": "https://a.vn"}),
+    ("GET", "/api/site/install.sh"): ("script", None),
+    ("POST", "/api/site/join"): ("open", {"code": "sai"}),
+    ("POST", "/api/site/next"): ("agent", {}),  # chỉ trạm có khóa; đăng nhập Studio cũng không vào được
+    ("POST", "/api/site/errands/{errand_id}/beat"): ("agent", None),
+    ("POST", "/api/site/errands/{errand_id}/result"): ("agent", {}),
     ("POST", "/api/upgrades"): ("admin", None),
     ("GET", "/api/users"): ("admin", None),
     ("POST", "/api/users"): ("admin", {"email": "moi@example.vn", "name": "Mới", "is_admin": False}),
@@ -87,6 +94,7 @@ RIGHTS = {
 }
 REFUSED = {  # (ai làm được) -> mã trả về cho người ngoài, BA không tham gia, BA tham gia; None là được làm
     "open": (None, None, None),
+    "script": (None, None, None),
     "user": (401, None, None),
     "member": (401, 404, None),
     "member own": (401, 404, None),  # vào được doanh nghiệp, nhưng chỉ thấy thứ của chính mình
@@ -128,6 +136,10 @@ def test_table_of_rights(route, raw_client, client, lan, minh, shop, session):
         assert client.post(shop + "/publish").status_code == 202
     if "{view_id}" in path:
         assert client.post(shop + "/design/example", json={"revision": 1}).status_code == 200
+    if who == "agent":
+        path = path.format(errand_id=uuid.uuid4())
+        assert all(b.request(method, path, json=body).status_code == 401 for b in (raw_client, minh, lan, client))
+        return
     path = path.format(slug="thu-lan", view_id="view_my_kpi", user_id=user_id(session, MINH), version=1, no=1, turn_id=uuid.uuid4())
     for browser, refused in zip((raw_client, minh, lan, client), (*REFUSED[who], None), strict=True):
         r = browser.request(method, path, json=body)
@@ -136,6 +148,8 @@ def test_table_of_rights(route, raw_client, client, lan, minh, shop, session):
             assert refused != 404 or r.json() == UNKNOWN
         elif who == "member own":
             assert r.status_code == 404 and r.json() != UNKNOWN
+        elif who == "script":
+            assert r.text.startswith("#!/bin/sh")
         elif who == "open":
             assert r.json().get("detail") != "Hãy đăng nhập"
         else:

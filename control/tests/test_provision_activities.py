@@ -11,7 +11,7 @@ from release_signing import SignedRelease, generate_keypair, verify
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
-from control.drivers.base import BackupInfo, DriverError, RestoreRefused
+from deploy_driver.base import BackupInfo, DriverError, RestoreRefused
 from control.models import Instance
 from control.provisioning.activities import ProvisionActivities
 from control.servers import make_driver
@@ -422,7 +422,7 @@ def test_coolify_instance_gets_domain_not_port(acts, on_coolify, driver, session
 
 def test_missing_token_is_a_clear_error(session_factory, settings, on_coolify, monkeypatch):
     monkeypatch.delenv("COOLIFY_TOKEN_VN_1", raising=False)
-    acts = ProvisionActivities(session_factory, lambda server: make_driver(server, settings), settings)
+    acts = ProvisionActivities(session_factory, lambda server: make_driver(server, settings, session_factory), settings)
     with pytest.raises(ApplicationError, match="COOLIFY_TOKEN_VN_1"):
         ActivityEnvironment().run(acts.create_instance, on_coolify)
 

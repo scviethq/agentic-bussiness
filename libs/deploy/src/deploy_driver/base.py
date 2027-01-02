@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from control.versions import numbers
+from deploy_driver.versions import numbers
 
 Status = Literal["running", "unhealthy", "stopped", "missing"]
 

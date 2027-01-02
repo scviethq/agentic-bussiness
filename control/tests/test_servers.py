@@ -5,10 +5,10 @@ import sqlalchemy as sa
 
 from control import servers
 from control.db import run_migrations
-from control.drivers.base import DriverError
+from deploy_driver.base import DriverError
 from control.drivers.coolify import CoolifyDriver
 from control.drivers.coolify_compose import Route
-from control.drivers.local_compose import LocalComposeDriver
+from deploy_driver.local_compose import LocalComposeDriver
 from control.models import Server
 
 
@@ -58,7 +58,7 @@ def test_publish_uses_current_bundle_version(client, create_business):
 
 
 def test_make_driver(settings):
-    assert isinstance(servers.make_driver(Server(key="local", driver="local"), settings), LocalComposeDriver)
+    assert isinstance(servers.make_driver(Server(key="local", driver="local"), settings, None), LocalComposeDriver)
 
 
 def coolify_server(**kw) -> Server:
@@ -68,10 +68,10 @@ def coolify_server(**kw) -> Server:
 
 def test_make_coolify_driver(settings, monkeypatch):
     monkeypatch.setenv("COOLIFY_TOKEN_VN_1", " 3|bi-mat\n")
-    driver = servers.make_driver(coolify_server(), settings)
+    driver = servers.make_driver(coolify_server(), settings, None)
     assert isinstance(driver, CoolifyDriver) and driver.route == Route()
     own = servers.make_driver(coolify_server(proxy_network="traefik_web", proxy_entrypoint="websecure",
-                                             proxy_cert_resolver="le"), settings)
+                                             proxy_cert_resolver="le"), settings, None)
     assert own.route == Route("traefik_web", "websecure", "le")
 
 
@@ -81,7 +81,7 @@ def test_coolify_driver_needs_token(settings, monkeypatch, value):
     if value is not None:
         monkeypatch.setenv("COOLIFY_TOKEN_VN_1", value)
     with pytest.raises(DriverError, match="COOLIFY_TOKEN_VN_1"):
-        servers.make_driver(coolify_server(), settings)
+        servers.make_driver(coolify_server(), settings, None)
 
 
 @pytest.fixture

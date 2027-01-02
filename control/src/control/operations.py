@@ -3,6 +3,7 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from control.drivers.site import why_not
 from control.models import Instance, Server
 
 # Thao tác đưa phần mềm và dữ liệu lên server: chỉ được làm ở server đặt tại Việt Nam (K14).
@@ -28,10 +29,11 @@ def begin_operation(session: Session, inst: Instance, operation: str, *, allowed
     lock_idle(session, inst)
     if inst.status not in allowed:
         raise HTTPException(409, f"Không {VERBS[operation]} được khi bản chạy đang {STATUS_WORDS[inst.status]}")
-    if operation in NEEDS_VIETNAM:
-        server = session.get(Server, inst.server_key)
-        if server.country != "VN":
-            raise HTTPException(422, f"Server {server.name} đặt ngoài Việt Nam ({server.country}), không phát hành được: "
-                                     "dữ liệu cá nhân phải ở trong nước")
+    server = session.get(Server, inst.server_key)
+    if operation in NEEDS_VIETNAM and server.country != "VN":
+        raise HTTPException(422, f"Server {server.name} đặt ngoài Việt Nam ({server.country}), không phát hành được: "
+                                 "dữ liệu cá nhân phải ở trong nước")
+    if server.driver == "site" and (problem := why_not(server)):
+        raise HTTPException(409, problem)
     inst.operation, inst.operation_args = operation, args or {}
     inst.status, inst.status_reason = STATUS_DURING.get(operation, inst.status), None

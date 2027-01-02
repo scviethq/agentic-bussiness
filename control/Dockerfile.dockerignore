@@ -20,6 +20,7 @@
 # uv cần pyproject của mọi thành viên workspace để đọc uv.lock; mã của bản chạy không vào.
 !bundle/api/pyproject.toml
 !services/engine/pyproject.toml
+!services/site-agent/pyproject.toml
 
 **/tests
 **/__pycache__

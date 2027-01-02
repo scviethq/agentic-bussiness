@@ -15,7 +15,7 @@ def test_create_business_with_vietnamese_name(client):  # Điểm soát 1
         "instance": {"status": "draft", "status_reason": None, "url": None, "operation": None, "server": "local",
                      "bundle_version": "0.1.0", "latest_version": "0.1.0", "upgrade_available": False,
                      "removed_at": None,
-                     "purge_after": None, "purged_at": None},
+                     "purge_after": None, "purged_at": None, "site": None},
     }
 
 

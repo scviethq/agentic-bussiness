@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from control.drivers.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, compose_for
+from deploy_driver.base import BackupInfo, DriverError, InstanceSpec, RestoreRefused, Status, compose_for
 
 REASON_CHARS = 500
 ONE_SHOT_SERVICES = {"migrate", "temporal-setup"}
@@ -75,10 +75,13 @@ class LocalComposeDriver:
                 out[key.strip()] = env_unquote(raw.strip())
         return out
 
-    def _write_env(self, spec: InstanceSpec) -> Path:
-        """Ghi .env mới; DB_PASSWORD giữ nguyên nếu đã có. Ghi file tạm rồi đổi tên."""
+    def _own_values(self, spec: InstanceSpec) -> dict[str, str]:
         if spec.port is None:
             raise DriverError("Bản chạy cục bộ cần port trước khi tạo")
+        return {"WEB_PORT": str(spec.port)}
+
+    def _write_env(self, spec: InstanceSpec) -> Path:
+        """Ghi .env mới; DB_PASSWORD giữ nguyên nếu đã có. Ghi file tạm rồi đổi tên."""
         password = self._read_env(spec.project).get("DB_PASSWORD") or secrets.token_urlsafe(32)
         values = {
             "INSTANCE_ID": spec.instance_id,
@@ -87,7 +90,7 @@ class LocalComposeDriver:
             "RELEASE_PUBLIC_KEYS": ",".join(spec.release_public_keys),
             "IMAGE_PREFIX": spec.image_prefix,
             "BUNDLE_VERSION": spec.bundle_version,
-            "WEB_PORT": str(spec.port),
+            **self._own_values(spec),
             "DEPLOY_ID": secrets.token_hex(8),
         }
         content = "".join(f"{k}={env_quote(v)}\n" for k, v in values.items())
