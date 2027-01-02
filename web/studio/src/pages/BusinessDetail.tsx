@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type BusinessOut, type Me } from "../api";
+import { Building, hueOf } from "../Art";
 import { Design } from "./Design";
 import { Files } from "./Files";
 import { InstanceActions } from "./InstanceActions";
@@ -45,12 +46,12 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
   }
 
   return (
-    <main className="narrow">
+    <main className="detail">
       <button className="link" onClick={onBack}>← Danh sách</button>
       {!b && !error && <p className="muted">Đang tải…</p>}
       {b && (
         <>
-          <h1>{b.name}</h1>
+          <header className={`hero hue-${hueOf(b.slug)}`}><div><h1>{b.name}</h1>
           <dl className="facts">
             <dt>Tên miền con</dt><dd className="mono">{b.slug}</dd>
             <dt>Trạng thái</dt><dd><StatusBadge instance={b.instance} /></dd>
@@ -61,7 +62,7 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
                 ? `${b.instance.bundle_version}, có bản mới ${b.instance.latest_version}`
                 : b.instance.bundle_version}
             </dd>
-          </dl>
+          </dl></div><Building hue={hueOf(b.slug)} /></header>
           {b.instance.status_reason && (
             <pre className={b.instance.status === "error" ? "reason" : "reason note"}>{b.instance.status_reason}</pre>
           )}

@@ -74,6 +74,8 @@ services:
     environment:
       USD_VND: ${USD_VND:-27000}
       AI_MODEL_STRONG: ${AI_MODEL_STRONG:-}   # dạng model:mức-suy-nghĩ, trống là dùng mặc định của phần mềm
+      AI_OPENAI_STRONG: ${AI_OPENAI_STRONG:-}
+      AI_GEMINI_STRONG: ${AI_GEMINI_STRONG:-}
     volumes: [ai-secrets:/ai-secrets]
     mem_limit: 192m
 

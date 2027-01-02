@@ -1,6 +1,6 @@
 # Phiếu tự phân loại rủi ro AI của nền tảng
 
-Bản nháp ngày 30/12/2026, cập nhật 31/12/2026 cho phiên bản 0.16.0. **Chưa có luật sư xem.** Đây là bản tự khai để chuẩn bị theo Luật Trí tuệ nhân tạo 134/2025/QH15, không phải kết luận pháp lý. Mỗi doanh nghiệp dùng nền tảng cần một phiếu riêng, lập từ phiếu này.
+Bản nháp ngày 30/12/2026, cập nhật 2/1/2027 cho phiên bản 0.18.0. **Chưa có luật sư xem.** Đây là bản tự khai để chuẩn bị theo Luật Trí tuệ nhân tạo 134/2025/QH15, không phải kết luận pháp lý. Mỗi doanh nghiệp dùng nền tảng cần một phiếu riêng, lập từ phiếu này.
 
 ## AI làm gì
 
@@ -25,6 +25,7 @@ Bản nháp ngày 30/12/2026, cập nhật 31/12/2026 cho phiên bản 0.16.0. *
 |---|---|---|
 | Dữ liệu cá nhân ra nước ngoài | Trường đã khai được đổi thành mã; mặc định tắt với số liệu thật | Trường chưa khai và tên lạ gõ tay thì gửi nguyên |
 | Dữ liệu cá nhân nằm trong câu hỏi hay tài liệu BA dán vào Studio | Câu có điện thoại, căn cước, email thì không gửi; các chỗ như vậy trong bản nháp được che | Tên người, địa chỉ không nhận ra được |
+| Nội dung bản thiết kế đi tới bên AI mà quản trị chọn: Anthropic, OpenAI hoặc Google (trợ lý Studio, từ 0.18.0) | Trang ghi tên bên nhận trước khi lưu khóa; bỏ khóa thì không tự gửi sang bên khác; có nhật ký ai đổi | Chưa đối chiếu điều khoản giữ dữ liệu của OpenAI và Google. Khóa Gemini miễn phí cho Google dùng lại nội dung |
 | AI nói sai số | Số lấy qua tool, có nhật ký nguồn, có câu nhắc xem lại | Chưa đo tỷ lệ sai với model thật |
 | Chữ trong dữ liệu xúi AI làm bậy | AI không có tool ghi; đường dẫn AI viết ra không bấm được | Bộ câu hỏi tấn công còn ít, mới chạy với AI giả |
 | Tốn tiền ngoài ý muốn | Trần mỗi câu hỏi, ngân sách mỗi tháng | Tiền là ước lượng |

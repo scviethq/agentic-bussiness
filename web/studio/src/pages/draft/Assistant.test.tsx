@@ -95,13 +95,33 @@ test("Studio chưa có phần AI thì nói rõ", async () => {
   expect(await panel.findByRole("alert")).toHaveTextContent("chưa cài phần AI");
 });
 
-test("quản trị lưu khóa AI, khóa không hiện lại", async () => {
-  const { calls } = mockFetch([{ path: "/api/users", body: [] }, { path: "/api/assistant", body: STATUS }, { method: "PUT", path: "/api/assistant/key", body: { ...STATUS, key: true } }]);
+const SIDES = [{ id: "anthropic", label: "Anthropic", model: "claude-opus-5-6", key: true }, { id: "openai", label: "OpenAI", model: "gpt-6.2-sol", key: false }, { id: "gemini", label: "Google Gemini", model: "gemini-4-carbon", key: true }];
+async function openKeys(routes: Route[]) {
+  const { calls } = mockFetch([{ path: "/api/users", body: [] }, { path: "/api/assistant", body: { ...STATUS, key: true, provider: "anthropic", providers: SIDES } }, ...routes]);
   render(<Accounts me={{ email: "a@example.vn", name: "", is_admin: true }} />);
-  const user = userEvent.setup();
-  await user.type(await screen.findByLabelText("Khóa AI"), "khoa-thu");
+  await screen.findByRole("radio", { name: /Anthropic/ });
+  return { calls, user: userEvent.setup() };
+}
+
+test("quản trị lưu khóa của một bên khác, khóa không hiện lại", async () => {
+  const { calls, user } = await openKeys([{ method: "PUT", path: "/api/assistant/key", body: { ...STATUS, key: true, provider: "openai", providers: SIDES.map((p) => ({ ...p, key: true })) } }]);
+  expect(screen.getByText(/Anthropic đang trả lời/)).toBeInTheDocument();
+  await user.click(screen.getByRole("radio", { name: /OpenAI/ }));
+  expect(screen.getByText(/được gửi cho OpenAI, ở ngoài Việt Nam/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Khóa OpenAI"), "khoa-thu");
   await user.click(screen.getByRole("button", { name: "Lưu khóa" }));
-  expect(await screen.findByText(/Đang dùng AI thật/)).toBeInTheDocument();
-  expect(screen.getByLabelText("Khóa AI")).toHaveValue("");
-  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ key: "khoa-thu" });
+  expect(await screen.findByText(/OpenAI đang trả lời/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Khóa OpenAI")).toHaveValue("");
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ key: "khoa-thu", provider: "openai" });
+});
+
+test("bên đã có khóa thì chuyển sang không phải dán lại, và bỏ được khóa của đúng bên đó", async () => {
+  const { calls, user } = await openKeys([{ method: "PUT", path: "/api/assistant/provider", body: { ...STATUS, key: true, provider: "gemini", providers: SIDES } }, { method: "DELETE", path: "/api/assistant/key?provider=gemini", body: { ...STATUS, key: false, provider: "gemini", providers: SIDES.map((p) => ({ ...p, key: false })) } }]);
+  await user.click(screen.getByRole("radio", { name: /Gemini/ }));
+  expect(screen.getByText(/tài khoản trả tiền/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Dùng Google Gemini" }));
+  expect(await screen.findByText(/Google Gemini đang trả lời/)).toBeInTheDocument();
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ provider: "gemini" });
+  await user.click(screen.getByRole("button", { name: "Bỏ khóa" }));
+  expect(await screen.findByText(/AI giả để tập dùng/)).toBeInTheDocument();
 });

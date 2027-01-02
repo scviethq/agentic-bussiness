@@ -19,6 +19,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 3. Studio khai bằng màn hình | Xong, đang chạy trên server. [Kế hoạch](superpowers/plans/2026-12-30-lat-3-studio-khai-bang-man-hinh.md) |
 | 4. Quy tắc, luồng, trợ lý thiết kế | Xong, đang chạy trên server, trợ lý trả lời bằng AI giả. Còn thiếu: chạy với AI thật (chờ khóa). [Kế hoạch](superpowers/plans/2026-12-31-lat-4-quy-tac-luong-tro-ly.md) |
 | 5. Mẫu ngành, mô hình thứ hai | Xong, đang chạy trên server. Hai mẫu rút từ bản ví dụ; còn thiếu: đối chiếu với hai khách thật. [Kế hoạch](superpowers/plans/2026-12-31-lat-5-mau-nganh.md) |
+| Giao diện Studio, thêm OpenAI và Gemini cho trợ lý | Làm theo yêu cầu ngày 2/1/2027, trước lát 6. Chưa gọi AI thật của bên nào |
 | 6, 7 | Chưa bắt đầu. Tiếp theo là lát 6 |
 
 ## Cần chủ dự án cung cấp

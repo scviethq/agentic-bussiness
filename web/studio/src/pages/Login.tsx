@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Setup, type SignedIn } from "../api";
+import { Art } from "../Art";
 
 /** Mật khẩu, rồi bước hai nếu Studio bật. `me` có khi mật khẩu đã đúng mà còn thiếu bước hai. */
 export function Login({ me = null, expired, onDone, onRestart }: { me?: SignedIn | null; expired: boolean; onDone: (me: SignedIn) => void; onRestart: () => void }) {
@@ -30,7 +31,8 @@ function PasswordForm({ expired, onDone }: { expired: boolean; onDone: (me: Sign
   const { submit, error, busy } = useSubmit(() => api.login(email, password), onDone);
 
   return (
-    <main className="narrow">
+    <main className="door">
+      <Art scene="to-chuc" />
       <h1>Studio</h1>
       <form className="stack" onSubmit={submit}>
         {expired && !error && <p className="muted">Phiên đã hết, hãy đăng nhập lại.</p>}
@@ -61,7 +63,8 @@ function SecondStep({ me, onDone, onRestart }: { me: SignedIn; onDone: (me: Sign
   const { submit, error, busy } = useSubmit(() => api.secondStep(code.replace(/\s/g, ""), setup?.held), onDone);
   const wrong = error ?? failed;
   return (
-    <main className="narrow">
+    <main className="door">
+      <Art scene="du-lieu-ai" />
       <h1>{installing ? "Cài xác thực hai bước" : "Nhập mã xác thực"}</h1>
       <form className="stack" onSubmit={submit}>
         {installing ? (

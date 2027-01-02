@@ -92,6 +92,8 @@ docker compose exec studio-api python -m control.users invite <email> --name "<t
 
 Từ 0.4.0, mỗi bản chạy cần khoảng 370 MB thay vì 120 MB. Xem RAM còn trống của server trước khi bấm Nâng cấp tất cả.
 
+Lên 0.18.0 nên tải lại `compose.yaml` để đổi được model của OpenAI và Gemini; không tải lại thì vẫn chạy với model mặc định.
+
 Lên 0.16.0 phải tải lại `compose.yaml`: có thêm dịch vụ `studio-ai`, tốn tối đa 192 MB RAM.
 
 Trước khi lên 0.5.0, xem [lat-1c.md](lat-1c.md#trước-khi-nâng-lên-050): Docker trên server phải từ bản 25.
@@ -102,9 +104,12 @@ Trước khi lên 0.5.0, xem [lat-1c.md](lat-1c.md#trước-khi-nâng-lên-050):
 
 `studio-ai` là dịch vụ duy nhất của Studio gọi ra nhà cung cấp AI và là nơi duy nhất giữ khóa. Chưa có khóa thì AI giả trả lời, không gọi ra ngoài.
 
-- **Nhập, đổi, bỏ khóa:** đăng nhập bằng tài khoản quản trị, vào **Tài khoản**, phần **Trợ lý thiết kế**. Khóa được thử ngay khi lưu và không xem lại được. Khóa không nằm trong bản sao lưu, dựng lại server thì nhập lại.
+- **Chọn bên trả lời:** Anthropic, OpenAI hoặc Google Gemini (từ 0.18.0). Mỗi bên giữ một khóa riêng, đổi qua lại không phải dán lại. Khóa vừa lưu là bên được dùng ngay.
+- **Nhập, đổi, bỏ khóa:** đăng nhập bằng tài khoản quản trị, vào **Tài khoản**, phần **Trợ lý thiết kế**, chọn một bên rồi dán khóa. Khóa được thử ngay khi lưu và không xem lại được. Bỏ khóa của bên đang dùng thì AI giả trả lời, không tự chuyển sang bên khác. Khóa không nằm trong bản sao lưu, dựng lại server thì nhập lại.
 - **Mức tiền:** 20.000 đồng một câu, 1.000.000 đồng một tháng cho cả Studio. Đổi bằng biến `ASSIST_MAX_COST_VND` và `ASSIST_MONTH_VND` trong `.env`. Tiền là số ước lượng, một câu có thể vượt mức một lượt hỏi.
-- **Khóa này khác khóa của từng doanh nghiệp.** Khóa của doanh nghiệp nhập ở Workspace của họ.
+- **Gemini phải dùng khóa của tài khoản trả tiền.** Với khóa miễn phí, Google được dùng nội dung gửi tới để cải tiến sản phẩm của họ.
+- **Đổi model:** biến `AI_MODEL_STRONG` (Anthropic), `AI_OPENAI_STRONG`, `AI_GEMINI_STRONG` trong `.env`, dạng `model:mức-suy-nghĩ`. Mặc định là `claude-opus-5-6:high`, `gpt-6.2-sol:high`, `gemini-4-carbon:high`.
+- **Khóa này khác khóa của từng doanh nghiệp.** Khóa của doanh nghiệp nhập ở Workspace của họ, hiện chỉ nhận Anthropic.
 - Có khóa thì câu hỏi của BA và nội dung bản thiết kế được gửi ra nước ngoài. Điện thoại, số căn cước, email được che; tên người thì không.
 
 ## Sao lưu và khôi phục

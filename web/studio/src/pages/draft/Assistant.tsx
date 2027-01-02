@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type Assistant as Status, type Turn } from "../../api";
+import { Art } from "../../Art";
 import { changeText, Details } from "../Changes";
 import { readable } from "./steps";
 import type { Draft } from "./useDraft";
@@ -35,7 +36,7 @@ export function Assistant({ slug, draft, onClose }: { slug: string; draft: Draft
 
   return (
     <aside className="helper" aria-label="Trợ lý thiết kế">
-      <header className="row"><h2 className="grow">Trợ lý</h2><button onClick={onClose}>Đóng</button></header>
+      <header className="row"><Art scene="robot" /><h2 className="grow">Trợ lý</h2><button onClick={onClose}>Đóng</button></header>
       <div className="talk">
         {turns?.length === 0 && <p className="muted">Viết điều cần đổi bằng lời, hoặc dán một đoạn quy chế. Trợ lý đưa ra chỗ sửa, bạn xem rồi nhận hoặc bỏ.</p>}
         {turns?.map((t) => (
