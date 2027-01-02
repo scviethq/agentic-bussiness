@@ -140,3 +140,14 @@ def test_daily_runs_once_a_day_and_retries_after_a_failure(old, out, tmp_path, m
 
 def test_old_spec_file_is_readable():
     assert spec_from(json.loads(json.dumps({**vars(SPEC)}))) == SPEC
+
+
+def test_a_source_inside_the_customers_network_is_allowed(tmp_path):
+    """Phần mềm nguồn của khách thường nằm ngay trong mạng công ty. Trên server dùng chung thì vẫn bị chặn."""
+    import yaml
+
+    assert SiteCompose(tmp_path, "agentic")._own_values(SPEC) == {"ALLOW_PRIVATE_SOURCES": "1"}
+    services = yaml.safe_load(COMPOSE)["services"]
+    asking = {name for name, s in services.items() if "ALLOW_PRIVATE_SOURCES" in (s.get("environment") or {})}
+    assert asking == {"api", "worker"}  # hai nơi gọi phần mềm nguồn
+    assert services["api"]["environment"]["ALLOW_PRIVATE_SOURCES"] == "${ALLOW_PRIVATE_SOURCES:-}"

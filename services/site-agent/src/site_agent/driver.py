@@ -54,7 +54,7 @@ class SiteCompose(LocalComposeDriver):
         return (self._project_dir(project) / "compose.yaml").read_text(encoding="utf-8")
 
     def _own_values(self, spec: InstanceSpec) -> dict[str, str]:
-        return {}
+        return {"ALLOW_PRIVATE_SOURCES": "1"}  # phần mềm nguồn của khách thường nằm ngay trong mạng công ty
 
     def _compose(self, project: str, env_path: Path | None) -> list[str]:
         cmd = ["docker", "compose", "-p", project]

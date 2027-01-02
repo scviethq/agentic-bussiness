@@ -43,6 +43,7 @@ services:
       DEPLOY_ID: ${DEPLOY_ID:-}
       RELEASE_PUBLIC_KEYS: ${RELEASE_PUBLIC_KEYS:-}
       TEMPORAL_ADDRESS: temporal:7233
+      ALLOW_PRIVATE_SOURCES: ${ALLOW_PRIVATE_SOURCES:-}   # chỉ bật trên server của chính khách: nối được phần mềm trong mạng nội bộ
     volumes: [secrets:/secrets]
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -115,8 +116,9 @@ services:
     environment:
       <<: *db-env
       TEMPORAL_ADDRESS: temporal:7233
+      ALLOW_PRIVATE_SOURCES: ${ALLOW_PRIVATE_SOURCES:-}
       DEPLOY_ID: ${DEPLOY_ID:-}
-    volumes: [secrets:/secrets]        # mở khóa kết nối để luồng đọc và ghi phần mềm nguồn
+    volumes: [secrets:/secrets]      # mở khóa kết nối để luồng đọc và ghi phần mềm nguồn
     depends_on:
       temporal: {condition: service_healthy}
     stop_grace_period: 20s

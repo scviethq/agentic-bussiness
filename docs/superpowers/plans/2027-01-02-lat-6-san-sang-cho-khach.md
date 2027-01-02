@@ -10,7 +10,7 @@
 | **6b** | Người của doanh nghiệp đăng nhập bằng tài khoản công ty (Google Workspace, Microsoft Entra, bên khác theo chuẩn OIDC) | 0.20.0 |
 | **6c** | Theo dõi vận hành các bản chạy; quyết định về kho bí mật | 0.21.0 |
 
-Kế hoạch chi tiết bên dưới là của 6a. 6b và 6c viết tiếp vào file này khi bắt đầu.
+Kế hoạch 6a ở ngay dưới, 6b ở [cuối file](#cách-làm-6b). 6c viết tiếp khi bắt đầu.
 
 ## Cách làm 6a
 
@@ -82,3 +82,57 @@ Form tạo doanh nghiệp chọn nơi chạy. Trang doanh nghiệp có khung "Se
 ## Ngoài phạm vi 6a
 
 Nhiều doanh nghiệp trên một server của khách, server không phải amd64, tự nâng trạm, Kubernetes.
+
+---
+
+## Cách làm 6b
+
+Người của doanh nghiệp bấm **Đăng nhập bằng tài khoản công ty** ở Workspace, sang trang của Google, Microsoft hay hệ thống riêng của công ty, rồi quay lại là đã vào. Tài khoản Studio của đội BA không đổi.
+
+```
+trình duyệt ─► /api/sso/start ─► trang đăng nhập của công ty ─► /api/sso/callback ─► Workspace
+                                                                   │
+                                          api đổi mã lấy giấy tờ, kiểm chữ ký, tìm đúng tài khoản đã thêm
+```
+
+Chuẩn dùng là OpenID Connect, luồng mã ủy quyền có PKCE. Mỗi doanh nghiệp tự đăng ký ứng dụng ở bên của mình, nên nền tảng không cầm chung một khóa cho mọi khách.
+
+## Quyết định 6b
+
+1. **Không tự tạo tài khoản.** Quản trị phải thêm người trước, như hiện nay. Người lạ có email công ty vẫn không vào được, vì chưa ai giao vai trò cho họ.
+2. **Lần đầu khớp bằng email, từ lần sau khớp bằng mã người dùng ở bên kia.** Nhờ vậy đổi email không mất tài khoản. Email cũ cấp cho người mới thì bị từ chối, tới khi quản trị bấm **Bỏ nối**.
+3. **Chỉ tin email đã được bên kia xác nhận.**
+   - Google: đòi `email_verified` và đúng tên miền công ty (`hd`). Ai cũng tạo được tài khoản Google cá nhân bằng một email ngoài Gmail, nên chỉ xem email là chưa đủ.
+   - Microsoft: chỉ nhận một tenant, lấy `preferred_username`. Ô `email` của Microsoft có thể bị người dùng sửa nên không dùng.
+   - Bên khác: từ chối khi `email_verified` là false.
+4. **Quản trị vẫn phải nhập mã 6 số.** Workspace không biết chắc bên kia đã bắt xác thực hai bước chưa.
+5. **Phiên vào bằng tài khoản công ty sống tối đa 12 giờ** (phiên mật khẩu: 7 ngày). Người nghỉ việc bị khóa ở công ty thì hôm sau không vào được nữa.
+6. **Bắt buộc dùng tài khoản công ty** là một nút riêng, chỉ bật được khi đã có người đăng nhập thành công bằng cách này. Bật rồi thì mật khẩu chỉ còn dùng cho quản trị, để còn đường vào khi bên kia hỏng, và cho tài khoản thử.
+7. **Khóa của ứng dụng** mã hóa như khóa kết nối, không xem lại được. Đổi bên, tenant hay mã ứng dụng thì mọi người được nối lại từ đầu.
+8. **Không lưu token của bên kia.** Dùng xong là bỏ; Workspace không đọc thư, lịch hay danh bạ của ai.
+
+## Việc 6b
+
+| Việc | File |
+|---|---|
+| Migration `0011_sso`: bảng `registry.sso` (một dòng), `registry.sso_link` (người, mã ở bên kia), cột `login_session.sso` | `bundle/api/migrations` |
+| Nói chuyện với bên kia: đọc cấu hình, tạo đường dẫn, đổi mã, kiểm giấy tờ | `libs/login/src/login/oidc.py` |
+| Đường vào `/api/sso/*` và trang cấu hình của quản trị | `bundle/api/src/instance_api/sso_api.py` |
+| Nút ở trang đăng nhập, trang **Đăng nhập công ty**, nút **Bỏ nối** | `web/workspace` |
+| Hướng dẫn đăng ký ứng dụng ở Google và Microsoft | `docs/van-hanh/dang-nhap-cong-ty.md` |
+
+| Test | Chứng minh |
+|---|---|
+| Sai chữ ký, sai bên phát, sai ứng dụng, quá hạn, sai `nonce`, thuật toán `none` hoặc `HS256` | Không vào được |
+| Sai `state`, thiếu cookie, mở callback ở trình duyệt khác | Không vào được |
+| Google cá nhân mang email công ty; Microsoft của tenant khác | Không vào được |
+| Email chưa được thêm, tài khoản bị khóa, tài khoản thử | Không vào được, trang nói rõ phải hỏi ai |
+| Email cũ cấp cho người mới | Không vào được tới khi bỏ nối |
+| Quản trị vào bằng tài khoản công ty | Vẫn bị hỏi mã 6 số |
+| Bật bắt buộc | Nhân viên gõ đúng mật khẩu vẫn bị từ chối; quản trị vẫn vào được |
+| Bên kia trỏ vào mạng nội bộ trên server dùng chung | Bị chặn |
+| Cả đường trên trình duyệt với một máy chủ OIDC giả | Vào tới trang chính |
+
+## Ngoài phạm vi 6b
+
+Tự tạo tài khoản theo nhóm ở công ty, SAML, SCIM, đăng xuất đồng loạt, tài khoản công ty cho Studio.

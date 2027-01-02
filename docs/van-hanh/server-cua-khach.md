@@ -91,6 +91,10 @@ Trên server có một chương trình nhỏ gọi là trạm. Nó hỏi Studio 
 
 Mất kết nối với Studio thì nhân viên vẫn làm việc bình thường, sao lưu vẫn chạy. Chỉ thao tác từ Studio là phải chờ.
 
+## Nối ERP nằm trong mạng công ty
+
+Quản trị của doanh nghiệp nhập địa chỉ ở trang **Kết nối**, ví dụ `http://192.168.1.20:8069`. Địa chỉ nội bộ chỉ dùng được khi chạy trên server của khách. Server phải mở được địa chỉ đó; tên miền nội bộ thì DNS của server phải biết.
+
 ## Gỡ hẳn
 
 BA bấm **Gỡ** trên Studio trước, để có một bản sao lưu. Sau đó trên server:
