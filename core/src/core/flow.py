@@ -19,7 +19,7 @@ from .refs import MissingValue, resolve
 from .rules import NoRule
 from .worktime import add_wait
 
-MAX_LINES = 200
+MAX_LINES = 500
 #: Người xử lý chọn bỏ qua một bước loại này thì luồng đi tiếp như thể có kết quả tương ứng.
 SKIPPED_AS = {"human_task": "done", "wait_event": "received"}
 

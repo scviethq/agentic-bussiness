@@ -3,13 +3,15 @@ import { api, type BlockData, type BlockSpec, type Filters, type Row } from "../
 import { download } from "../sheet";
 import { when } from "../format";
 import { Body } from "./Body";
+import type { Drag } from "./Gantt";
 
 type Props = { view: string; spec: BlockSpec; filters: Filters; waiting?: boolean; href?: string;
   actions?: (row: Row) => ReactNode; // nút trên từng dòng
+  drag?: Drag; fresh?: number; // kéo việc trên lịch; đổi số `fresh` là tải lại
   exportLabel?: string; name?: string }; // nút tải bảng, và tên file
 
 /** Khung của mọi khối: tải số liệu, nói rõ lấy từ đâu, lúc nào, và vì sao không có. */
-export function Block({ view, spec, filters, waiting, href, actions, exportLabel, name }: Props) {
+export function Block({ view, spec, filters, waiting, href, actions, drag, fresh, exportLabel, name }: Props) {
   const [data, setData] = useState<BlockData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,7 +29,7 @@ export function Block({ view, spec, filters, waiting, href, actions, exportLabel
       .catch((e: Error) => { if (current) { setData(null); setError(e.message); } })
       .finally(() => { if (current) setBusy(false); });
     return () => { current = false; };
-  }, [view, spec.key, asked, idle, round]);
+  }, [view, spec.key, asked, idle, round, fresh]);
 
   return (
     <section className={`block ${spec.size}`} aria-busy={busy} aria-label={spec.title ?? undefined}>
@@ -40,7 +42,7 @@ export function Block({ view, spec, filters, waiting, href, actions, exportLabel
         : error ? <div className="stack tight"><p className="error" role="alert">{error}</p><div><button onClick={() => setRound(round + 1)}>Thử lại</button></div></div>
         : !data ? <p className="muted">Đang tải…</p>
         : data.reason ? <p className="note">{data.reason}</p>
-        : <Body spec={spec} data={data} actions={actions} range={Object.values(filters).find(Array.isArray) as [string, string] | undefined} />}
+        : <Body spec={spec} data={data} actions={actions} drag={drag} range={Object.values(filters).find(Array.isArray) as [string, string] | undefined} />}
       {data && !data.reason && (
         <footer>
           {data.notes.map((n) => <p key={n} className="note">{n}</p>)}

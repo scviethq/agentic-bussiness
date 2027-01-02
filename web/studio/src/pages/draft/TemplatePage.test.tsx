@@ -18,7 +18,7 @@ function open(data: Comparison, after: Comparison = BASE) {
   const { calls } = mockFetch([{ path: URL_, body: data }, { method: "PUT", path: URL_, body: after }, { method: "POST", path: `${URL_}/reset`, body: after }, { method: "POST", path: `${URL_}/upgrade`, body: after },
     { path: "/api/templates", body: [{ key: "ban-le", version: 1, name: "Bán lẻ", description: "Vài cửa hàng", origin: "Rút từ bản ví dụ", todo: [] }] }]);
   const reload = vi.fn();
-  render(<TemplatePage slug="tap-hoa" draft={{ doc: {} as Doc, findings: [], save: async () => null, reload }} />);
+  render(<TemplatePage slug="tap-hoa" draft={{ doc: {} as Doc, findings: [], busy: false, save: async () => null, reload }} />);
   return { user: userEvent.setup(), reload, sent: () => calls.filter((c) => c.method !== "GET").map((c) => c.body) };
 }
 

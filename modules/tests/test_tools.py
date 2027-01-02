@@ -1,10 +1,12 @@
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from adapters.base import equals, narrow
 
 from modules import TOOLS, ToolRefused, WriteTool
+from modules.base import LOCAL
 from modules.pairs import pair_block
 
 MANIFESTS = Path(__file__).resolve().parents[2] / "schemas" / "module" / "v1" / "modules"
@@ -97,6 +99,9 @@ def test_tools_return_exactly_the_declared_fields(ask, name):
         assert want["risk"] == "read"
         got = ask(name, **args)
         rows = got if isinstance(got, list) else [got]
+        if "rows" in want:
+            assert got["rows"] and all(set(r) == set(want["rows"]) for r in got["rows"])
+            rows = [{k: v for k, v in got.items() if k != "rows"}]
     assert rows and all(set(r) == set(want["output"]) for r in rows)
 
 
@@ -226,3 +231,114 @@ def test_jobs_running_into_the_period_count_only_the_hours_inside_it():
     assert [r["id"] for r in tool("manufacturing.list_jobs", JOBS, **span)] == ["L1", "L2", "L4"]
     assert tool("manufacturing.machine_load", JOBS, **span) == [{"day": "2026-12-02", "hours": 6.5, "capacity_hours": None}, {"day": "2026-12-03", "hours": 0.0, "capacity_hours": None}]
     assert [r["id"] for r in tool("manufacturing.list_jobs", JOBS)] == ["L1", "L2", "L4", "L5"]
+
+
+MOVE = [{"id": "L1", "job_code": "LSX-1", "machine_name": "Máy dập 1", "planned_start": "2026-12-07T08:00:00+07:00", "planned_end": "2026-12-07T11:30:00+07:00", "status": "waiting"},
+        {"id": "L2", "machine_name": "Máy hàn 2", "planned_start": "2026-12-07T08:00:00+07:00", "planned_end": None, "status": "Đang làm"}]
+
+
+def move(monkeypatch, **args):
+    monkeypatch.setattr("modules.manufacturing.now", lambda: datetime(2026, 12, 6, 9, tzinfo=LOCAL))
+    rows = lambda entity, **where: narrow([r for r in MOVE if entity == "work_order" and all(r.get(k) == v for k, v in equals(where).items())], where)
+    return TOOLS["manufacturing.reschedule_job"].prepare(rows, args)
+
+
+def test_a_moved_job_keeps_its_length(monkeypatch):
+    assert move(monkeypatch, job_id="L1", planned_start="2026-12-08T13:00:00+07:00") == {
+        "id": "L1", "machine_name": "Máy dập 1", "planned_start": "2026-12-08T13:00:00+07:00", "planned_end": "2026-12-08T16:30:00+07:00"}
+    got = move(monkeypatch, job_id="L1", planned_start="2026-12-08T06:00:00Z", machine_id="máy hàn 2", planned_end="2026-12-08T15:00", seen_start="2026-12-07T01:00:00Z")
+    assert (got["machine_name"], got["planned_start"], got["planned_end"]) == ("Máy hàn 2", "2026-12-08T13:00:00+07:00", "2026-12-08T15:00:00+07:00")
+
+
+@pytest.mark.parametrize("args, said", [
+    ({"job_id": "L9"}, "Không tìm thấy"),
+    ({"job_id": "L2"}, "đã bắt đầu làm"),
+    ({"planned_start": "2026-12-06T08:00:00+07:00"}, "đã qua"),
+    ({"seen_start": "2026-12-05T08:00:00+07:00"}, "vừa được đổi"),
+])
+def test_the_shop_floor_has_changed(monkeypatch, args, said):
+    got = move(monkeypatch, **{"job_id": "L1", "planned_start": "2026-12-08T08:00:00+07:00"} | args)
+    assert got.answer["moved"] is False and said in got.answer["reason"]
+
+
+@pytest.mark.parametrize("args, said", [
+    ({"planned_start": "mai"}, "không hợp lệ"),
+    ({"planned_end": "2026-12-08T07:00:00+07:00"}, "sau giờ bắt đầu"),
+    ({"machine_id": "Máy tiện 9"}, "Máy tiện 9"),
+])
+def test_moves_that_make_no_sense(monkeypatch, args, said):
+    with pytest.raises(ToolRefused, match=said):
+        move(monkeypatch, **{"job_id": "L1", "planned_start": "2026-12-08T08:00:00+07:00"} | args)
+
+
+HOURS = {"days": ["mon", "tue", "wed", "thu", "fri", "sat"], "start": "08:00", "end": "17:00"}
+
+
+def propose(monkeypatch, jobs, machines=None, **args):
+    """Chủ nhật 6/12/2026, 9 giờ sáng. `machines` None là bản thiết kế không khai danh sách máy."""
+    monkeypatch.setattr("modules.manufacturing.now", lambda: datetime(2026, 12, 6, 9, tzinfo=LOCAL))
+
+    def rows(entity, **where):
+        if entity == "machine" and machines is None:
+            raise ToolRefused("chưa khai")
+        return [dict(r) for r in (jobs if entity == "work_order" else machines)]
+
+    return TOOLS["manufacturing.propose_schedule"](rows, {"working_time": HOURS} | args)
+
+
+def job(id, machine="Máy dập 1", day=8, hour=8, hours=9, due=None, **more):
+    start = datetime(2026, 12, day, hour, tzinfo=LOCAL)
+    return {"id": id, "job_code": f"LSX-{id}", "machine_name": machine, "planned_start": start.isoformat(), "planned_end": start.replace(hour=hour + hours).isoformat(),
+            "status": "waiting", "due_date": due} | more
+
+
+def test_propose_puts_the_urgent_job_first(monkeypatch):
+    got = propose(monkeypatch, [job("1", day=8, due="2026-12-30"), job("2", day=9, due="2026-12-08")])
+    assert [(r["id"], r["planned_start"][:10], r["late_days"], r["old_late_days"]) for r in got["rows"]] == [("2", "2026-12-07", 0, 1), ("1", "2026-12-08", 0, 0)]
+    assert (got["has_moves"], got["move_count"]) == (True, 2) and got["notes"][0] == "Dời 2 lệnh. Lệnh xong sau hạn: 0, tổng 0 ngày. Theo lịch đang có: 1, tổng 1 ngày"
+    assert got["moves"][0] == {"id": "2", "job_code": "LSX-2", "machine_name": "Máy dập 1", "planned_start": "2026-12-07T09:15:00+07:00",
+                               "planned_end": "2026-12-08T09:15:00+07:00", "old_start": "2026-12-09T08:00:00+07:00"}
+    assert "Chưa có danh sách máy" in got["notes"][1]
+
+
+def test_propose_leaves_a_good_schedule_and_finished_jobs_alone(monkeypatch):
+    got = propose(monkeypatch, [job("1", due="2026-12-08"), job("2", day=2, due="2026-12-01", status="done"), job("3", day=5, status="Đã hủy")])
+    assert (got["has_moves"], got["moves"], got["notes"][0]) == (False, [], "Lịch đang có không cần đổi") and [r["id"] for r in got["rows"]] == ["1"]
+
+
+def test_propose_keeps_running_and_nearly_started_jobs(monkeypatch):
+    jobs = [job("1", day=5, hours=9, status="running"), job("2", day=7, hour=8, due="2026-12-01"), job("3", day=8, due="2026-12-07")]
+    got = {r["id"]: r for r in propose(monkeypatch, jobs)["rows"]}
+    assert not got["1"]["moved"] and not got["2"]["moved"] and got["2"]["planned_start"].startswith("2026-12-07T08")
+    assert not got["3"]["moved"] and got["3"]["late_days"] == 1 and "kín việc" not in (got["3"]["why"] or "") and got["2"]["why"] == "Sắp tới giờ làm nên giữ nguyên"
+    assert next(r for r in propose(monkeypatch, jobs, freeze_hours=0)["rows"] if r["id"] == "3")["late_days"] == 0
+
+
+def test_propose_uses_what_is_known_about_machines(monkeypatch):
+    jobs = [job("1", hours=9, due="2026-12-08"), job("2", day=9, hours=9, due="2026-12-08", machine_options="máy dập 1; Máy dập 2")]
+    machines = [{"name": "Máy dập 1", "hours_per_day": 9}, {"name": "Máy dập 2", "hours_per_day": 24}]
+    got = propose(monkeypatch, jobs, machines)
+    second = next(r for r in got["rows"] if r["id"] == "2")
+    assert (second["machine_name"], second["old_machine"], second["late_days"]) == ("Máy dập 2", "Máy dập 1", 0) and len(got["notes"]) == 1
+
+
+def test_propose_says_what_it_could_not_plan(monkeypatch):
+    got = propose(monkeypatch, [job("1", machine=None), job("2", planned_end=None), job("3")], working_time=None)
+    said = " ".join(got["notes"])
+    assert "1 lệnh chưa ghi máy" in said and "1 lệnh chưa biết làm trong bao lâu" in said and "Chưa khai giờ làm việc" in said and not got["has_moves"]
+
+
+def test_load_shows_capacity_when_machines_are_declared():
+    rows = lambda entity, **where: [{"name": "A", "hours_per_day": 16}, {"name": "B", "hours_per_day": 8}, {"name": "C"}] if entity == "machine" else []
+    got = TOOLS["manufacturing.machine_load"](rows, {"period": ["2026-12-05", "2026-12-07"], "working_time": HOURS | {"holidays": ["2026-12-07"]}})
+    assert [r["capacity_hours"] for r in got] == [24, 0, 0]
+
+
+def test_load_skips_the_rest_days_a_job_runs_across():
+    """Lệnh từ thứ bảy sang thứ hai: chủ nhật máy nghỉ nên 0 giờ. Lệnh xếp hẳn vào chủ nhật là làm thêm, vẫn tính."""
+    def load(start, end):
+        rows = lambda entity, **where: [{"name": "A", "hours_per_day": 8}] if entity == "machine" else [
+            {"id": "L1", "machine_name": "A", "planned_start": f"2026-12-{start}:00:00+07:00", "planned_end": f"2026-12-{end}:00:00+07:00", "status": "waiting"}]
+        return [r["hours"] for r in TOOLS["manufacturing.machine_load"](rows, {"period": ["2026-12-05", "2026-12-07"], "working_time": HOURS})]
+    assert load("05T10", "07T10") == [6, 0, 2]
+    assert load("06T09", "06T12") == [0, 3, 0]

@@ -26,7 +26,7 @@ def views(ck: Checker) -> None:
                 tool = tool_at(where, src["tool"], src.get("module_instance_id", view["module_instance_id"]), "K18")
                 if not tool:
                     continue
-                outputs[bid, side] = tool["output"]
+                fields = outputs[bid, side] = tool.get("rows", tool["output"])
                 inputs(where, src.get("with", {}), tool["input"])
                 for _, s in strings(src.get("with", {})):
                     if s.startswith("$") and s.split(".")[0] != "$params" and (s.split(".")[0] != "$filters" or s[9:] not in filters):
@@ -36,7 +36,7 @@ def views(ck: Checker) -> None:
                 if b["kind"] == "compare":
                     used = [p[side] for p in [*show["match"].values(), *show["values"].values()]]
                 for f in used:
-                    if f not in tool["output"]:
+                    if f not in fields:
                         add("K18", f"{where}: {src['tool']} không trả trường {f}")
             if b["kind"] == "form":
                 run = methods.get(show["submit"], {}).get("run")

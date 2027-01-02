@@ -19,7 +19,9 @@ CUSTOMERS = ["Đại lý Hòa Bình", "Đại lý Thành Công", "Cửa hàng B�
              "Cửa hàng Minh Tâm", "Đại lý Hưng Thịnh", "Cửa hàng Lộc Phát", "Đại lý An Khang", "Nhà phân phối Sông Hậu", "Đại lý Đại Lợi"]
 PRODUCTS = [("Hàng mẫu A", 450_000), ("Hàng mẫu B", 1_200_000), ("Hàng mẫu C", 2_800_000), ("Hàng mẫu D", 760_000),
             ("Hàng mẫu E", 3_500_000), ("Hàng mẫu F", 95_000), ("Hàng mẫu G", 1_850_000), ("Hàng mẫu H", 640_000)]
+MACHINES = ("Máy dập 1", "Máy hàn 2", "Máy sơn 3", "Máy dập 4")
 BACK, AHEAD = 100, 21  # số ngày trước và sau hôm nay có số liệu
+CHANGEABLE = {"work_order"}  # dòng mẫu mà người tập sửa được
 OVER_LIMIT = 8  # khách luôn vượt hạn mức nợ, để người tập thấy một đơn phải xin giám đốc cho qua
 
 
@@ -143,17 +145,20 @@ class DemoAdapter:
         return [{"id": t["code"], "receipt_code": t["code"], "customer_id": t["customer_id"], "amount": t["amount"], "booked_at": t["day"]} for t in self._takings() if t["kind"] != "thiếu phiếu"]
 
     def _work_order(self) -> list[dict]:
-        """Ba máy, mỗi máy làm nối tiếp trong giờ làm việc. Có lệnh trễ hẹn để người tập thấy cảnh báo."""
+        """Mỗi máy làm nối tiếp trong giờ làm việc. Có lệnh trễ hẹn để người tập thấy cảnh báo."""
         out, days = [], self._working_days()
-        for m, machine in enumerate(("Máy dập 1", "Máy hàn 2", "Máy sơn 3")):
+        for m, machine in enumerate(MACHINES):
             for n in range(0, len(days), 2):
                 rng = Random(f"lệnh {machine} {days[n]}")
                 start = datetime.combine(days[n], time(rng.choice((7, 8, 9))), LOCAL)
                 end = datetime.combine(days[min(n + rng.randint(0, 1), len(days) - 1)], time(rng.choice((14, 16, 17))), LOCAL)
                 state = "waiting" if start > self.at else "running" if end > self.at else rng.choice(("checking", "done", "done", "done")) if (self.at - end).days < 4 else "done"
-                out.append({"id": f"LSX-{m + 1}{days[n]:%y%m%d}", "job_code": f"LSX-{m + 1}{days[n]:%m%d}", "product_name": rng.choice(PRODUCTS)[0], "machine_name": machine,
+                out.append({"id": f"LSX-{m + 1}{days[n]:%y%m%d}", "job_code": f"LSX-{m + 1}{days[n]:%m%d}", "product_name": rng.choice(PRODUCTS)[0], "machine_name": machine, "machine_options": "Máy dập 1, Máy dập 4" if "dập" in machine else None,
                             "planned_start": start.isoformat(), "planned_end": end.isoformat(), "status": state, "due_date": (end.date() + timedelta(days=rng.choice((-1, 1, 2, 3, 5)))).isoformat()})
         return out
+
+    def _machine(self) -> list[dict]:
+        return [{"name": name, "shift_start": "07:00", "hours_per_day": 10} for name in MACHINES]
 
 
 class SampleAdapter(FakeAdapter):
@@ -166,6 +171,10 @@ class SampleAdapter(FakeAdapter):
     def read(self, entity: str, **where) -> list[dict]:
         if entity == "stock":
             return self._stock(where)
+        if entity in CHANGEABLE:
+            changed = {r["id"]: r for r in super().read(entity)}
+            rows = [changed.get(r["id"], r) for r in self.demo.read(entity)]
+            return narrow((r for r in rows if all(r.get(k) == v for k, v in equals(where).items())), where)
         return self.demo.read(entity, **where) + super().read(entity, **where)
 
     def _stock(self, where: dict) -> list[dict]:
@@ -187,4 +196,6 @@ class SampleAdapter(FakeAdapter):
             customer = self.demo.read("customer", customer_id=data["customer_id"])
             data = {**data, "seller": by, "ordered_at": datetime.now(LOCAL).isoformat(timespec="seconds"),
                     "customer_name": customer[0]["name"] if customer else None}
+        if op == "update" and not super().read(entity, id=data["id"]):  # lần đầu sửa một dòng mẫu: chép nó ra để sửa
+            self.seed(entity, self.demo.read(entity, id=data["id"]))
         return super().write(entity, op, data, key=key, by=by)

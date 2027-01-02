@@ -4,7 +4,7 @@ import uuid
 import pytest
 import sqlalchemy as sa
 
-from adapters import ResultUnknown, SourceDown
+from adapters import ResultUnknown, SourceDown, SourceRefused
 from adapters.fake import FakeAdapter
 
 ADMIN_URL = os.environ.get("TEST_PG_ADMIN_URL", "postgresql+psycopg://dev:dev@localhost:55433/postgres")
@@ -88,3 +88,11 @@ def test_lists_and_day_ranges():
     assert pick(at=("2026-12-31", "2026-12-31")) == [1]  # 18 giờ UTC đã là 1 giờ sáng hôm sau ở Việt Nam
     assert pick(at=("2027-01-01", None)) == [2, 3]
     assert (pick(n=[1, 4]), pick(n=[]), pick(n=None)) == ([1, 4], [], [1, 2, 3, 4, 5])
+
+
+def test_update_changes_only_that_record(fake):
+    fake.seed("work_order", [{"id": "L1", "machine_name": "A"}, {"id": "L2", "machine_name": "A"}])
+    assert fake.write("work_order", "update", {"id": "L1", "machine_name": "B"}, key="k", by=None)["machine_name"] == "B"
+    assert {r["id"]: r["machine_name"] for r in fake.read("work_order")} == {"L1": "B", "L2": "A"}
+    with pytest.raises(SourceRefused):
+        fake.write("work_order", "update", {"id": "L9", "machine_name": "B"}, key="k2", by=None)

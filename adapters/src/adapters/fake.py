@@ -12,7 +12,7 @@ from collections.abc import Iterator, Mapping
 
 import sqlalchemy as sa
 
-from .base import ResultUnknown, SourceDown, equals, narrow
+from .base import ResultUnknown, SourceDown, SourceRefused, equals, narrow
 
 IDS = {"order": ("order_id", "DH"), "einvoice": ("invoice_no", "HD"), "reservation": ("id", "GH")}
 TABLES = """
@@ -102,6 +102,12 @@ class FakeAdapter:
             made = {**data, field: f"{prefix}-{n:04d}"}
             self._run("INSERT INTO fake_source.record (n, system_id, entity, data, key, by) VALUES (:n, :s, :e, CAST(:d AS jsonb), :k, :b)",
                       n=n, e=entity, d=json.dumps(made, ensure_ascii=False), k=key, b=by)
+        elif op == "update":
+            field = IDS.get(entity, ("id", ""))[0]
+            made = self._run("UPDATE fake_source.record SET data = data || CAST(:d AS jsonb) WHERE system_id = :s AND entity = :e AND data ->> :f = :i RETURNING data",
+                             e=entity, d=json.dumps(data, ensure_ascii=False), f=field, i=data[field]).scalar_one_or_none()
+            if made is None:
+                raise SourceRefused("Phần mềm nguồn không còn bản ghi này")
         elif op == "cancel":
             made = data
             match = {k: v for k, v in data.items() if k.endswith("_id")}

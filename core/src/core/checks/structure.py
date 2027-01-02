@@ -122,7 +122,7 @@ def agents(ck: Checker) -> None:
             if tool and name.split(".")[0] not in types:
                 add("K01", f"{aid}: {name} cần một phân hệ {name.split('.')[0]} trong module_instance_ids")
             elif tool:
-                for f, o in tool["output"].items():
+                for f, o in {**tool["output"], **tool.get("rows", {})}.items():
                     if "entity" not in o:
                         continue
                     _, ad, where = source_of(doc, adapters, types[name.split(".")[0]], o["entity"], o["field"])

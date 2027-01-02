@@ -785,7 +785,7 @@ Luật 134/2025/QH15 có hiệu lực từ 1/3/2026. Tôi chưa đối chiếu b
 | Nhận diện dữ liệu cá nhân trong văn bản | Từ điển và mẫu cố định (Presidio). Giai đoạn sau thêm model nhận diện tên | MIT (Presidio) | Chạy trong bản chạy. Model tiếng Việt chưa chọn: cần đo và kiểm giấy phép từng model |
 | Truy cập CSDL, migration | SQLAlchemy, Alembic | MIT | |
 | Bảng, biểu đồ, lịch, Gantt, cột dọc | TanStack Table, Apache ECharts, FullCalendar bản chuẩn, SVAR React Gantt bản mở, dnd-kit | MIT; ECharts là Apache 2.0 | Kiểm giấy phép trên npm ngày 26/12/2026. Gantt cần thử với 300 lệnh trước khi chốt |
-| Bộ xếp lịch sản xuất (lát sau) | OR-Tools CP-SAT | Apache 2.0 | Là một tool, AI chỉ gọi và giải thích |
+| Bộ xếp lịch sản xuất | Python thuần, tìm dần lịch tốt hơn | Tự viết | Là một tool, AI không xếp lịch. Khi cần nhiều công đoạn nối nhau hay thời gian thay khuôn thì xét OR-Tools |
 | Dòng lệnh | Typer | MIT | |
 | Kho bí mật bản tối thiểu | File mã hóa bằng `age` | BSD | Kho chuyên dụng ở lát 6 |
 

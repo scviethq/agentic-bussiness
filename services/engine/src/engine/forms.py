@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 
 NUMBER = (int, float)
 
@@ -11,6 +11,13 @@ NUMBER = (int, float)
 def _is_date(v: object) -> bool:
     try:
         return isinstance(v, str) and bool(date.fromisoformat(v))
+    except ValueError:
+        return False
+
+
+def _is_moment(v: object) -> bool:
+    try:
+        return isinstance(v, str) and bool(datetime.fromisoformat(v))
     except ValueError:
         return False
 
@@ -26,6 +33,7 @@ KINDS: dict[str, tuple[Callable[[object], bool], str]] = {
     "percent": (lambda v: _number(v) and 0 <= v <= 100, "phải là số từ 0 đến 100"),
     "boolean": (lambda v: isinstance(v, bool), "phải là có hoặc không"),
     "date": (_is_date, "phải là ngày dạng năm-tháng-ngày"),
+    "datetime": (_is_moment, "phải là ngày và giờ"),
     "list": (lambda v: isinstance(v, list) and len(v) > 0, "phải có ít nhất một dòng"),
     "object": (lambda v: isinstance(v, dict), "phải là một bản ghi"),
 }

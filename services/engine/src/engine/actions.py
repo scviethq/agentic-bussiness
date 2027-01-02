@@ -1,4 +1,4 @@
-"""Nút trên màn hình: hiện nút nào, và bấm thì bắt đầu luồng nào.
+"""Nút trên màn hình: hiện nút nào, và bấm thì bắt đầu luồng nào hoặc ghi bằng tool nào.
 
 Trình duyệt chỉ nói "nút này của màn hình này, các ô này". Luồng nào, tool nào thì tra ở bản đang chạy.
 """
@@ -10,13 +10,13 @@ from datetime import date, datetime
 from typing import Any
 
 import sqlalchemy as sa
-from adapters import Adapter, SourceDown
+from adapters import Adapter, ResultUnknown, SourceDown
 from core.compiler import Program
 from core.refs import MissingValue, resolve
 from core.rules import NoRule, ancestors, decide, pick_rule
 from core.trial import all_steps
 from core.worktime import LOCAL
-from modules import ToolRefused
+from modules import TOOLS, ToolRefused, WriteTool
 
 from . import config, forms, people, trace
 from .errors import NotAllowed
@@ -26,7 +26,7 @@ from .work import form_fields
 
 
 def shown(program: Program, sources: Mapping[str, Adapter], user_id: str, held: list[tuple[str, str]], view_id: str, menu: set[str]) -> list[dict]:
-    """Các nút người này dùng được. Nút gọi thẳng một tool và nút hỏi AI chưa có ở bản này nên không hiện."""
+    """Các nút người này dùng được. Nút gọi một tool chưa viết thì không hiện."""
     out = []
     for key, m in program.doc["views"][view_id].get("methods", {}).items():
         run, mine = m["run"], [(r, u) for r, u in held if _sees(program, r, view_id) and key not in program.roles[r]["menu"][view_id].get("hide_methods", [])]
@@ -40,7 +40,23 @@ def shown(program: Program, sources: Mapping[str, Adapter], user_id: str, held: 
         elif "workflow_id" in run and (units := _units(program, mine, run["workflow_id"])):
             out.append({**one, "kind": "start", "target": None, "units": [{"id": u, "name": program.doc["org_units"][u]["name"]} for u in units],
                         "cannot": why_not(program, sources, run["workflow_id"], user_id), "fields": _fields(program, view_id, key, run["workflow_id"])})
+        elif "ask_agent" in run:
+            out.append({**one, "kind": "ask", "target": run["ask_agent"]})
+        elif "tool" in run and isinstance(TOOLS.get(run["tool"]), WriteTool) and people.allowing(program, mine, run["tool"], _module(program, view_id, m), ("write",)):
+            out.append({**one, "kind": "write", "target": None, "cannot": _cannot_write(program, sources, run["tool"], _module(program, view_id, m), user_id),
+                        "fields": _tool_fields(program, m)})
     return out
+
+
+def _module(program: Program, view_id: str, m: dict) -> str:
+    return m.get("module_instance_id", program.doc["views"][view_id]["module_instance_id"])
+
+
+def _tool_fields(program: Program, m: dict) -> list[dict]:
+    """Ô để người bấm xem và sửa: trừ những gì lấy ở dòng đang bấm hay BA đã định sẵn, và những ô không bắt buộc mà không có tên."""
+    fixed = {k for k, v in m.get("with", {}).items() if not (isinstance(v, str) and v.startswith(("$event.", "$filters.")))}
+    spec = program.catalog.tools[m["run"]["tool"]]["input"]
+    return form_fields({k: s for k, s in spec.items() if k not in fixed and ("label" in s or s.get("required"))})
 
 
 def _sees(program: Program, role_id: str, view_id: str) -> bool:
@@ -58,18 +74,23 @@ def _units(program: Program, mine: list[tuple[str, str]], workflow_id: str) -> l
 
 def why_not(program: Program, sources: Mapping[str, Adapter], workflow_id: str, user_id: str) -> str | None:
     """Luồng ghi vào một phần mềm chưa ghi được thì nói ngay, đừng để hồ sơ chạy nửa chừng rồi kẹt."""
-    modules, catalog = program.doc["module_instances"], program.catalog
+    catalog = program.catalog
     for step in all_steps(program.workflows, workflow_id):
         writes = step["type"] == "tool" and catalog.tools[step["tool"]].get("writes")
         if not writes:
             continue
-        own = modules[step["module_instance_id"]]
-        holder = own if writes["entity"] in own.get("data", {}) else next((m for m in modules.values() if m.get("data", {}).get(writes["entity"], {}).get("master")), None)
-        system = holder["data"][writes["entity"]].get("system_id", holder["system_id"]) if holder else own["system_id"]
-        why = sources[system].refuses_to_write(writes["entity"], user_id if step["as"] == "requester" else None) if system in sources else "Chưa có kết nối"
-        if why:
-            return f"Chưa ghi được vào “{program.doc['systems'][system]['name']}”, nên chưa gửi được. {why}. Tài khoản thử thì gửi được, trên số liệu mẫu."
+        if why := _cannot_write(program, sources, step["tool"], step["module_instance_id"], user_id if step["as"] == "requester" else None):
+            return why
     return None
+
+
+def _cannot_write(program: Program, sources: Mapping[str, Adapter], tool: str, module_instance_id: str, by: str | None) -> str | None:
+    modules, entity = program.doc["module_instances"], program.catalog.tools[tool]["writes"]["entity"]
+    own = modules[module_instance_id]
+    holder = own if entity in own.get("data", {}) else next((m for m in modules.values() if m.get("data", {}).get(entity, {}).get("master")), None)
+    system = holder["data"][entity].get("system_id", holder["system_id"]) if holder else own["system_id"]
+    why = sources[system].refuses_to_write(entity, by) if system in sources else "Chưa có kết nối"
+    return f"Chưa ghi được vào “{program.doc['systems'][system]['name']}”, nên chưa gửi được. {why}. Tài khoản thử thì gửi được, trên số liệu mẫu." if why else None
 
 
 def _fields(program: Program, view_id: str, method: str, workflow_id: str) -> list[dict]:
@@ -79,14 +100,45 @@ def _fields(program: Program, view_id: str, method: str, workflow_id: str) -> li
 
 def workflow_of(engine: sa.Engine, user_id: str, view_id: str, method: str) -> str:
     """Luồng của nút này, nếu người này có nút đó."""
-    program = current(engine).program
+    return _pressed(engine, current(engine).program, user_id, view_id, method, "workflow_id")[0]["run"]["workflow_id"]
+
+
+def _pressed(engine: sa.Engine, program: Program, user_id: str, view_id: str, method: str, kind: str) -> tuple[dict, list[tuple[str, str]]]:
+    """(nút, các vai trò cho người này thấy nút đó). Không có thì ghi nhật ký và từ chối."""
     m = program.doc.get("views", {}).get(view_id, {}).get("methods", {}).get(method)
     with engine.begin() as c:
-        held = people._roles(c, user_id)
-        if m and "workflow_id" in m["run"] and any(r in program.roles and _sees(program, r, view_id) and method not in program.roles[r]["menu"][view_id].get("hide_methods", []) for r, _ in held):
-            return m["run"]["workflow_id"]
+        mine = [(r, u) for r, u in people._roles(c, user_id) if r in program.roles and _sees(program, r, view_id) and method not in program.roles[r]["menu"][view_id].get("hide_methods", [])]
+        if m and kind in m["run"] and mine:
+            return m, mine
         trace.audit(c, user_id, "method.denied", view_id=view_id[:100], method=method[:100])
     raise NotAllowed("Bạn không có thao tác này")
+
+
+def write(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, view_id: str, method: str, data: dict, request_id: str) -> None:
+    """Nút ghi thẳng vào phần mềm nguồn. Cùng `request_id` thì chỉ ghi một lần."""
+    program = current(engine).program
+    m, mine = _pressed(engine, program, user_id, view_id, method, "tool")
+    tool, module, spec = m["run"]["tool"], _module(program, view_id, m), program.catalog.tools[m["run"]["tool"]]["input"]
+    able = people.allowing(program, mine, tool, module, ("write",))
+    if not able or not isinstance(TOOLS.get(tool), WriteTool):
+        raise NotAllowed("Bạn không có thao tác này")
+    # Chỗ BA đã định sẵn thì lấy của BA, trình duyệt nói gì cũng bỏ qua.
+    own = {k: v for k, v in m.get("with", {}).items() if not (isinstance(v, str) and v.startswith("$") and not v.startswith("$params."))}
+    args = {**data, **resolve(own, {"params": config.values(engine, program, org_unit_id=able[0][1]).params})}
+    if why := forms.problem(spec, args) or _cannot_write(program, sources, tool, module, user_id):
+        raise NotAllowed(why)
+    try:
+        got = Gateway(engine, sources).call(Call(tool, module, args, f"button:{user_id}:{request_id}", Caller(user_id, able[0][1])))
+    except Denied as e:
+        raise NotAllowed("Bạn không có quyền ghi việc này, hoặc lần bấm trước đã gửi với nội dung khác. Hãy tải lại màn hình") from e
+    except ToolRefused as e:
+        raise NotAllowed(str(e)) from e
+    except ResultUnknown as e:
+        raise NotAllowed("Mất kết nối giữa chừng nên chưa biết phần mềm nguồn đã ghi chưa. Hãy tải lại màn hình để xem, rồi mới làm lại") from e
+    if got.status != "ok":
+        raise NotAllowed(got.reason or "Chưa ghi được")
+    if not got.wrote:
+        raise NotAllowed(got.data.get("reason") or "Không ghi gì, vì không cần hoặc không làm được")
 
 
 def preview(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, workflow_id: str, org_unit_id: str, data: dict) -> dict:
@@ -103,13 +155,15 @@ def preview(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, wor
         step = workflow["steps"][key]
         if step["type"] != "tool" or program.catalog.tools[step["tool"]]["risk"] != "read":
             return none
+        then = workflow["steps"].get(step.get("next")) if isinstance(step.get("next"), str) else None
+        if not any(o.get("type") == "money" for o in program.catalog.tools[step["tool"]]["output"].values()) and (not then or then["type"] != "rule"):
+            return none  # không có gì để báo trước thì đừng bắt nguồn đọc hai lần
         gateway = Gateway(engine, sources)
         got = gateway.call(Call(step["tool"], step["module_instance_id"], resolve(step.get("with", {}), seen), "", Caller(user_id, org_unit_id))).data
         spec = program.catalog.tools[step["tool"]]["output"]
         money = next((k for k, o in spec.items() if o.get("type") == "money" and got.get(k) is not None), None)
         figures = [{"label": step.get("name", key), "type": "money", "value": got[money]}] if money else []
         seen[key] = got
-        then = workflow["steps"].get(step.get("next")) if isinstance(step.get("next"), str) else None
         return {"figures": figures, "approval": _approval(engine, gateway, program, then, seen, org_unit_id) if then and then["type"] == "rule" else None, "problem": None}
     except ToolRefused as e:
         return {**none, "problem": str(e)}

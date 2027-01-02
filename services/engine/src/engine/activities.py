@@ -209,7 +209,7 @@ class Activities:
             elif new.kind == "undo":  # giao cho người giữ vai trò ở gần nhất, tính ngược lên
                 unit = next((u for u in ancestors(people.org_units(c, program, unit), unit) if people.holders(c, program, role_id, "unit", u, world)), None)
             if new.kind != "stuck" and (unit is None or not people.holders(c, program, role_id, where, unit, world)):
-                raise Refused(f"Chưa có ai giữ vai trò {people.label(program, role_id)} để giao việc")
+                raise Refused(people.no_one(c, program, role_id, where, unit or p.org_unit_id))
             made = c.execute(sa.text(
                 "INSERT INTO runtime.task (id, run_id, step, visit, attempt, kind, role_id, at, org_unit_id, fields, note, due_at) "
                 "VALUES (:i, :r, :s, :v, :a, :k, :role, :at, :o, CAST(:f AS jsonb), :n, :d) ON CONFLICT (id) DO NOTHING RETURNING id"),

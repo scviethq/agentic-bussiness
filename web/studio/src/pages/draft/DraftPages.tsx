@@ -48,7 +48,8 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
           {list(wrong)}</details>
       )}
       {notes.length > 0 && <details className="hint"><summary>{notes.length} chỗ nên xem lại ở trang này</summary>{list(notes)}</details>}
-      {draft && catalog && known && {
+      {/* Khóa phần khai tới khi có bản mới: khung mở giữa chừng sẽ giữ bản cũ, lưu lên bị báo nhầm là người khác vừa sửa. */}
+      {draft && catalog && known && <div inert={draft.busy}>{{
         "to-chuc": <Organisation draft={draft} catalog={catalog} />,
         "phan-mem": <Software draft={draft} catalog={catalog} />,
         "ket-noi": <Connections draft={draft} catalog={catalog} known={known} />,
@@ -58,7 +59,7 @@ export function DraftPages({ slug, step }: { slug: string; step: Step }) {
         "luong": <Flows slug={slug} draft={draft} known={known} />,
         "man-hinh": <Screens slug={slug} draft={draft} catalog={catalog} known={known} />,
         "mau": <TemplatePage slug={slug} draft={draft} />,
-      }[step]}
+      }[step]}</div>}
     </main>
   );
 }

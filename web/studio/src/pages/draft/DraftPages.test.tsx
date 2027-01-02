@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Doc } from "../../api";
 import { CATALOG, KNOWN, design, mockFetch, type Route } from "../../testing";
 import { DraftPages } from "./DraftPages";
@@ -50,6 +50,37 @@ test("người khác vừa sửa thì báo, và giữ chữ đang gõ", async ()
   await user.click(screen.getByRole("button", { name: "Lưu" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Tổ 9");
   expect(screen.getByLabelText("Tên")).toHaveValue("Tổ bán lẻ");
+});
+
+// Khung mở giữa lúc lưu giữ bản cũ của phân hệ: lưu tiếp thì bị báo nhầm là người khác vừa sửa, và mất phần vừa khai.
+test("đang lưu thì chưa mở được mục khác; lưu xong thì mục sau nối tiếp bản vừa lưu", async () => {
+  const { user, sent } = open("ket-noi");
+  const ban1 = { ...DOC.module_instances.mi_ban1, data: { order: { mode: "live" as const }, sales_target: { mode: "live" as const, master: true } } };
+  await user.click(await screen.findByRole("button", { name: "Khai Chỉ tiêu bán hàng của BAN-01" }));
+  const usual = fetch;
+  let answer = () => {};
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const res = await usual(url, init);
+    if (init?.method !== "PATCH") return res;
+    await new Promise<void>((r) => { answer = r; });
+    return new Response(JSON.stringify({ revision: 2, doc: { ...DOC, module_instances: { mi_ban1: ban1 } } }));
+  });
+  await user.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(screen.getByRole("button", { name: "Sửa Đơn bán của BAN-01" }).closest("[inert]")).not.toBeNull();
+  await act(async () => answer());
+  const next = await screen.findByRole("button", { name: "Sửa Đơn bán của BAN-01" });
+  expect(next.closest("[inert]")).toBeNull();
+  await user.click(next);
+  await user.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(sent()[1]).toMatchObject([{ key: "mi_ban1", before: ban1 }]);
+});
+
+test("lưu hỏng thì sửa lại được ngay", async () => {
+  const { user } = open("to-chuc", { method: "PATCH", path: `${AT}/items`, status: 500, body: { detail: "Máy chủ bận" } });
+  await user.click(await screen.findByRole("button", { name: "Sửa Tổ 1" }));
+  await user.click(screen.getByRole("button", { name: "Lưu" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Máy chủ bận");
+  expect(screen.getByLabelText("Tên").closest("[inert]")).toBeNull();
 });
 
 test("bỏ một đơn vị phải hỏi lại", async () => {

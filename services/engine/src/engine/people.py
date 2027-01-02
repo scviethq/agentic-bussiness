@@ -103,6 +103,15 @@ def nobody(program: Program, levels: list[list[dict]]) -> str:
     return f"Không có ai duyệt được: cần {need}, không tính người lập hồ sơ và người nhập số liệu"
 
 
+def no_one(conn: sa.Connection, program: Program, role_id: str, at: str, org_unit_id: str) -> str:
+    """Vì sao chưa giao việc được, nói rõ thiếu người ở đơn vị nào để quản trị biết chỗ mà sửa."""
+    units, unit = org_units(conn, program, org_unit_id), place(conn, program, at, org_unit_id)
+    name = lambda u: units.get(u, {}).get("name", u)  # noqa: E731
+    if unit is None:
+        return f"{name(org_unit_id)} không nằm trong công ty nào, nên không tìm được người giữ vai trò {label(program, role_id)}. Hãy gửi lại và chọn đơn vị thuộc một công ty"
+    return f"Chưa có ai giữ vai trò {label(program, role_id)} ở {name(unit)} để giao việc"
+
+
 def is_owner(conn: sa.Connection, program: Program, user_id: str, org_unit_id: str) -> bool:
     """Chủ doanh nghiệp, khai ở approval_policy.owner_role_id: người xử lý hồ sơ bị kẹt."""
     owner = program.doc["business"].get("approval_policy", {}).get("owner_role_id")
@@ -149,7 +158,11 @@ def _may(conn: sa.Connection, program: Program, user_id: str, tool: str, module_
 
 
 def _allowing(conn: sa.Connection, program: Program, user_id: str, tool: str, module_instance_id: str, levels: tuple[str, ...]) -> list[tuple[str, str]]:
-    """Các vai trò cho phép. Cấm một tool thì hơn quyền trên cả phân hệ, trong cùng một vai trò."""
+    return allowing(program, _roles(conn, user_id), tool, module_instance_id, levels)
+
+
+def allowing(program: Program, held: list[tuple[str, str]], tool: str, module_instance_id: str, levels: tuple[str, ...]) -> list[tuple[str, str]]:
+    """Trong các vai trò đang giữ, những cái cho phép. Cấm một tool thì hơn quyền trên cả phân hệ, trong cùng một vai trò."""
     units = program.doc["org_units"]
     serves = program.doc["module_instances"][module_instance_id].get("org_unit_ids", [])
 
@@ -164,7 +177,7 @@ def _allowing(conn: sa.Connection, program: Program, user_id: str, tool: str, mo
             return "deny" not in said
         return any(a["module_access"].get(module_instance_id) in levels for a in access)
 
-    return [(role, unit) for role, unit in _roles(conn, user_id) if unit in units and in_reach(unit) and allows(role)]
+    return [(role, unit) for role, unit in held if unit in units and in_reach(unit) and allows(role)]
 
 
 # ---- ủy quyền duyệt

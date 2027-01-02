@@ -21,6 +21,7 @@ from .releases import at, current
 
 Sources = Callable[[str], Mapping[str, Adapter]]  # người → nguồn của người đó
 RECENT = 50
+MAX_ROWS = 500
 #: Ô chứa mã của một danh mục: loại dữ liệu và trường hiện ra cho người đọc.
 PICKS = {"customer_id": ("customer", "name", None), "product_id": ("product", "product_name", "product_code")}
 LINE = "product_id"  # ô kiểu danh sách là các dòng hàng {product_id, quantity}
@@ -131,6 +132,7 @@ def run_page(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, ru
         waiting = _waiting_for(c, program, run) if run["ended_at"] is None else None
         waits = c.execute(sa.text("SELECT 1 FROM runtime.event_wait WHERE run_id = :r AND event_id IS NULL AND seen_at IS NULL"), {"r": run_id}).first()
         ruled = c.execute(sa.text("SELECT step, data FROM runtime.trace_step WHERE run_id = :r AND kind = 'rule' ORDER BY id DESC LIMIT 1"), {"r": run_id}).mappings().first()
+        read = {r["step"]: r["data"] for r in c.execute(sa.text("SELECT step, data FROM runtime.trace_step WHERE run_id = :r AND kind = 'tool' ORDER BY id"), {"r": run_id}).mappings()} if tasks else {}
         unclear = c.execute(sa.text("SELECT 1 FROM runtime.tool_call WHERE run_id = :r AND status IN ('unknown', 'started') LIMIT 1"), {"r": run_id}).first()
     workflow = at(engine, run["release_seq"]).program.workflows[run["workflow_id"]]
     lines = explain(engine, run_id)
@@ -144,6 +146,7 @@ def run_page(engine: sa.Engine, sources: Mapping[str, Adapter], user_id: str, ru
         "approvals": [_ask(program, workflow, _inputs(engine, run), book, a, ruled) for a in approvals],
         "tasks": [{"id": str(t["id"]), "kind": t["kind"], "step": _step_name(engine, t), "note": t["note"], "due_at": t["due_at"],
                    "fields": [] if t["kind"] == "stuck" else form_fields(t["fields"], _form_of(program, workflow, t["step"])), "values": given.get(str(t["id"]), {}),
+                   **(_to_review(engine, run, t, read) if t["kind"] == "human" else {"blocks": [], "notes": []}),
                    "needs": _need_fields(engine, program, run, t) if t["kind"] == "stuck" else [], "can_skip": t["kind"] == "stuck" and t["fields"].get("needs") is not None,
                    "unclear": t["kind"] == "stuck" and bool(unclear)} for t in tasks],
         "can_cancel": run["ended_at"] is None and run["cancel_by"] is None and (owner or run["requester"] == user_id and "requester" in workflow.get("cancel_by", [])),
@@ -157,6 +160,24 @@ def _form_of(program: Program, workflow: dict, step: str) -> dict:
     """Tên và thứ tự ô ở màn hình BA gắn cho bước này. CSDL không giữ thứ tự các ô của việc được giao."""
     view = program.doc.get("views", {}).get(workflow["steps"].get(step, {}).get("view_id", ""), {})
     return next((b["show"].get("inputs", {}) for b in view.get("blocks", {}).values() if b["kind"] == "form"), {})
+
+
+def _to_review(engine: sa.Engine, run: sa.RowMapping, t: sa.RowMapping, read: dict[str, dict]) -> dict:
+    """Các khối của màn hình gắn với bước này, vẽ bằng đúng số mà bước trước trong hồ sơ đã tính. Tính lại thì người ta
+    đồng ý một đằng mà luồng ghi một nẻo. Khối lấy từ tool mà hồ sơ chưa chạy thì bỏ."""
+    from .views import rows_of  # views gọi actions, actions gọi work
+
+    view = at(engine, run["release_seq"]).program.doc.get("views", {}).get(_step(engine, {**run, "step": t["step"]}).get("view_id"), {})
+    here = t["step"].rpartition("/")[0]
+    known = {d["tool"]: d["result"] for step, d in read.items() if step.rpartition("/")[0] == here and d.get("result")}
+    found, notes = [], []
+    for key, b in sorted(view.get("blocks", {}).items(), key=lambda i: i[1]["order"]):
+        if (got := known.get(b.get("source", {}).get("tool"))) is None:
+            continue
+        rows = rows_of(got["items"] if set(got) == {"items"} else got)
+        notes += [n for n in got.get("notes") or [] if n not in notes]
+        found.append({"key": key, "kind": b["kind"], "title": b.get("title"), "size": b.get("size", "full"), "show": b["show"], "rows": rows[:MAX_ROWS], "more": len(rows) > MAX_ROWS})
+    return {"blocks": found, "notes": notes}
 
 
 def _review_values(workflow: dict, tasks: list, run: sa.RowMapping, lines: list) -> dict[str, dict]:

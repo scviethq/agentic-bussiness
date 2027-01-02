@@ -22,7 +22,7 @@ from core.compiler import Program
 from core.refs import MissingValue, resolve
 from core.rules import hard_rules, triggered
 from core.worktime import LOCAL, add_wait
-from modules import TOOLS, NoWrite, ToolRefused, WriteTool
+from modules import KEEPS_HOURS, TOOLS, NoWrite, ToolRefused, WriteTool
 
 from . import config, people, trace
 from .privacy import Veil
@@ -97,7 +97,7 @@ class Gateway:
         tool = TOOLS.get(call.tool)
         if tool is None:
             raise ToolRefused(f"Tool {call.tool} đã khai nhưng chưa làm")
-        args = {k: v for k, v in call.args.items() if v is not None}
+        args = self._with_hours(release.program, call)
         if isinstance(tool, WriteTool):
             return self._write(release, call, spec, tool, args)
         data = tool(self._reader(release.program, call.module_instance_id), args)
@@ -106,6 +106,13 @@ class Gateway:
         with self.engine.begin() as c:
             self._trace(c, call, "tool", tool=call.tool, args=args, result=result.data, by=call.caller.user_id, release=release.seq)
         return result
+
+    def _with_hours(self, program: Program, call: Call) -> dict:
+        """Tham số đã có giá trị, kèm giờ làm việc và ngày nghỉ của doanh nghiệp cho tool cần biết."""
+        args = {k: v for k, v in call.args.items() if v is not None}
+        if call.tool in KEEPS_HOURS and (hours := program.doc["business"].get("working_time")):
+            args["working_time"] = {**hours, "holidays": [d.isoformat() for d in sorted(config.holidays(self.engine))]}
+        return args
 
     def for_ai(self, call: Call, scope: Scope, veil: Veil) -> tuple[Any, list[tuple[str, str]], list[str]]:
         """Như `look`, cho AI: mã trong tham số được dịch lại trước khi hỏi nguồn, dữ liệu đã khai thành mã trước khi trả ra.
@@ -127,7 +134,7 @@ class Gateway:
         """Đọc cho một màn hình, chỉ các dòng trong phạm vi người xem: (kết quả, các (hệ thống, loại dữ liệu) đã đọc,
         vì sao có phần không đọc được)."""
         program = current(self.engine).program
-        self._permit(program, call)
+        spec = self._permit(program, call)
         tool, seen, refused = TOOLS.get(call.tool), [], []
         if tool is None or isinstance(tool, WriteTool):
             raise ToolRefused("Phần số liệu này sẽ có ở bản sau")
@@ -136,7 +143,8 @@ class Gateway:
             try:
                 return scoped(entity, where)
             except ToolRefused as e:  # tool có thể vẫn trả lời được phần còn lại
-                refused.append(str(e))
+                if entity in spec.get("reads", []) or self._held_at(program, call.module_instance_id, entity):  # dữ liệu tùy chọn mà không khai thì thôi
+                    refused.append(str(e))
                 raise
 
         def scoped(entity: str, where: dict) -> list[dict]:
@@ -155,7 +163,7 @@ class Gateway:
                 raise ToolRefused(str(e)) from e
             return veil.rows(program, self._held_at(program, call.module_instance_id, entity), entity, rows) if veil else rows
 
-        return tool(read, {k: v for k, v in call.args.items() if v is not None}), seen, refused
+        return tool(read, self._with_hours(program, call)), seen, refused
 
     def allow_again(self, run_id: str, step: str, visit: int, undoing: bool = False) -> None:
         """Người bấm thử lại: bỏ kết quả của các lệnh chưa ghi gì để chúng được làm lại. Lệnh đã ghi giữ nguyên kết quả.

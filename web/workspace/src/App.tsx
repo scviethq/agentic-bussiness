@@ -14,7 +14,7 @@ import { SsoSettings } from "./pages/SsoSettings";
 import { ViewPage } from "./pages/ViewPage";
 import { Work } from "./pages/Work";
 
-type Route = { page: "home" | "people" | "connections" | "ai-setup" | "sso" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "ai"; id: string | null } | { page: "password"; token: string };
+type Route = { page: "home" | "people" | "connections" | "ai-setup" | "sso" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "ai"; id: string | null; draft: string } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
   const view = hash.match(/^#\/v\/(\w+)(?:\?(.*))?$/);
@@ -23,8 +23,8 @@ function parse(hash: string): Route {
   if (run) return { page: "run", id: run[1] };
   const password = hash.match(/^#\/dat-mat-khau\/([\w-]+)$/);
   if (password) return { page: "password", token: password[1] };
-  const talk = hash.match(/^#\/ai(?:\/([\w-]+))?$/);
-  if (talk) return { page: "ai", id: talk[1] ?? null };
+  const talk = hash.match(/^#\/ai(?:\/([\w-]+))?(?:\?(.*))?$/);
+  if (talk) return { page: "ai", id: talk[1] ?? null, draft: new URLSearchParams(talk[2] ?? "").get("hoi") ?? "" };
   if (hash === "#/quan-tri-ai") return { page: "ai-setup" };
   if (hash === "#/viec-cua-toi") return { page: "work" };
   if (hash === "#/hop-duyet") return { page: "approvals" };
@@ -131,7 +131,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
     if (route.page === "connections") return me.is_admin ? <Connections /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "sso") return me.is_admin ? <SsoSettings /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "ai-setup") return me.is_admin ? <AiSettings /> : <p className="muted">Bạn không có trang này.</p>;
-    if (route.page === "ai") return <Chat key={route.id ?? "new"} id={route.id} />;
+    if (route.page === "ai") return <Chat key={route.id ?? `new${route.draft}`} id={route.id} draft={route.draft} />;
     if (route.page === "work") return <Work />;
     if (route.page === "approvals") return <Approvals />;
     if (route.page === "run") return <RunPage key={route.id} id={route.id} />;

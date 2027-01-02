@@ -21,7 +21,7 @@ export type FilterValue = string | [string, string] | null;
 export type FilterSpec = { key: string; label: string; type: string; options: string[] | null; value: FilterValue };
 export type FieldSpec = { key: string; label: string; type: string; required: boolean; default: unknown; pick: string | null };
 export type Method = {
-  key: string; label: string; kind: "start" | "open" | "export"; block: string | null; event: string; confirm: string | null;
+  key: string; label: string; kind: "start" | "open" | "export" | "write" | "ask"; block: string | null; event: string; confirm: string | null;
   with: Record<string, unknown>; target: string | null; units: Named[]; cannot: string | null; fields: FieldSpec[];
 };
 export type View = { label: string; blocks: BlockSpec[]; filters: FilterSpec[]; methods: Method[] };
@@ -77,6 +77,8 @@ export type Ask = {
 };
 export type RunTask = {
   id: string; kind: string; step: string; note: string | null; due_at: string | null; fields: FieldSpec[]; values: Values; needs: FieldSpec[]; can_skip: boolean; unclear: boolean;
+  /** Số mà bước trước đã tính, để người này xem rồi mới đồng ý. */
+  blocks: (Omit<BlockSpec, "ready"> & { rows: Row[]; more: boolean })[]; notes: string[];
 };
 export type Run = {
   id: string; title: string; status: string; reason: string | null; requester: string; org_unit: string; started_at: string; ended_at: string | null; waiting: string | null;
@@ -153,6 +155,7 @@ export const api = {
   block: (view: string, block: string, filters: Filters) =>
     request<BlockData>("GET", `/api/views/${encodeURIComponent(view)}/blocks/${encodeURIComponent(block)}?filters=${encodeURIComponent(JSON.stringify(filters))}`),
   start: (view: string, key: string, body: { request_id: string; org_unit_id: string; data: Values }) => request<{ run_id: string }>("POST", method(view, key), body),
+  write: (view: string, key: string, body: { request_id: string; data: Values }) => request<unknown>("POST", method(view, key, "write"), body),
   preview: (view: string, key: string, body: { org_unit_id: string; data: Values }) => request<Preview>("POST", method(view, key, "preview"), body),
   pick: (key: string, q: string) => request<Choice[]>("GET", `/api/pick/${encodeURIComponent(key)}?q=${encodeURIComponent(q)}`),
   work: () => request<Inbox>("GET", "/api/work"),

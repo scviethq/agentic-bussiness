@@ -17,15 +17,25 @@ function code(secret, at = Date.now()) {
 
 const browser = await chromium.launch({ channel: "chrome" });
 const troubles = [];
+let calls = []; // các lần gọi máy chủ của trang đang mở, để biết vì sao khi hỏng
 let page;
 async function open() {
   page = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => troubles.push(e.message));
+  page.on("dialog", (d) => { troubles.push(d.message()); void d.dismiss(); }); // trang báo lưu hỏng bằng hộp thoại: không nghe thì nó tự tắt, bài vẫn đi tiếp
+  calls = [];
+  const log = calls, path = (r) => `${r.method()} ${new URL(r.url()).pathname}`.replace(/(dat-mat-khau|password)\/.*/, "$1/…");
+  page.on("request", (r) => r.url().includes("/api/") && log.push({ r, at: Date.now(), said: "chưa trả lời" }));
+  const done = (r, said) => { const c = log.find((x) => x.r === r); if (c) c.said = `${said} sau ${Date.now() - c.at} ms`; };
+  page.on("requestfinished", async (r) => done(r, (await r.response())?.status()));
+  page.on("requestfailed", (r) => done(r, r.failure()?.errorText));
+  page.why = () => log.slice(-12).map((c) => `  ${path(c.r)}: ${c.said}`).join("\n");
   return page;
 }
 const button = (name, exact = true) => page.getByRole("button", { name, exact });
 const pick = (label, option) => page.getByRole("combobox", { name: label }).selectOption(option);
+// Nút đổi chữ ngay khi bấm, nên bài này làm tiếp lúc còn đang lưu, như một người bấm nhanh.
 const save = async () => { await button("Lưu").click(); await button("Lưu").waitFor({ state: "detached" }); };
 const step = (x) => console.log(x);
 
@@ -94,6 +104,7 @@ try {
   await page.getByLabel("Tên", { exact: true }).fill("Mức chiết khấu tự duyệt");
   await page.getByLabel("Mức ban đầu").fill("5");
   await save();
+  await page.getByText("Mức chiết khấu tự duyệt: 5%").waitFor(); // hỏi về con số đã thấy trên trang
   await button("Trợ lý").click();
   const helper = page.getByRole("complementary", { name: "Trợ lý thiết kế" });
   await helper.getByLabel("Bạn muốn đổi gì?").fill("Cho nhân viên tự duyệt chiết khấu tới 6%");
@@ -149,6 +160,7 @@ try {
   await page.getByRole("heading", { name: "Theo tuần" }).waitFor(); // khối tự khai nằm ở trang chủ
   await page.screenshot({ path: join(shots, "trang-chu.png"), fullPage: true });
   await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Đơn của tôi" }).click();
+  await button("Kỳ trước").click(); // mấy ngày đầu tháng có khi chưa có đơn mẫu nào, tháng trước thì luôn có
   await page.getByRole("cell").first().waitFor();
   await enter(ketoan);
   await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "So khớp tiền về" }).click();
@@ -159,6 +171,7 @@ try {
 } catch (e) {
   await page?.screenshot({ path: join(shots, "hong.png"), fullPage: true }).catch(() => {});
   console.error(e.message);
+  console.error(`Trang ${page?.url().replace(/dat-mat-khau.*/, "dat-mat-khau/…")} đang hiện:\n${(await page?.locator("body").innerText().catch(() => ""))?.slice(0, 1500)}\nCác lần gọi máy chủ gần nhất:\n${page?.why()}`);
   process.exitCode = 1;
 } finally {
   await browser.close();

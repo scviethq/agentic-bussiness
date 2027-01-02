@@ -111,6 +111,14 @@ def test_rows_and_results(words, program):
     assert veil.result(program, lambda _: None, "crm.find_customer", [{"customer_id": "12"}])[1] == ["customer_id"]
 
 
+def test_rows_inside_a_result_are_checked_too(words, program):
+    """Tool trả số chung kèm danh sách dòng: trường không biết có phải dữ liệu cá nhân không thì giữ lại ở từng dòng."""
+    data = {"has_moves": True, "notes": ["Dời 1 lệnh"], "rows": [{"job_code": "L1", "late_days": 2}], "moves": [{"job_code": "L1", "la": "?"}]}
+    out, kept = Veil(words, "chat:1").result(program, lambda _: None, "manufacturing.propose_schedule", data)
+    assert kept == ["job_code", "la"] and out["rows"][0]["late_days"] == 2 and out["rows"][0]["job_code"] == out["moves"][0]["job_code"] != "L1"
+    assert out["notes"] == ["Dời 1 lệnh"] and out["has_moves"] is True
+
+
 def test_hidden_scanned_and_undeclared(words, program, minh_phat, patched, lan):
     from core.catalog import load_catalog
     from core.compiler import compile_blueprint

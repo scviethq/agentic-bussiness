@@ -97,6 +97,8 @@ export function ViewForm({ draft, catalog, known, id, onClose }: { draft: Draft;
   const users = id ? Object.values(roles).filter((r) => r.menu?.[id]).map((r) => r.label) : [];
   const tables = blocks.filter(([k, b]) => b.kind === "table" && !Object.values(methods).some((m) => m.run.export === k));
   const rowed = blocks.filter(([, b]) => ["table", "calendar", "board", "gantt"].includes(b.kind));
+  const flows = Object.entries(workflows).filter(([k, w]) => w.start.manual && !Object.values(methods).some((m) => m.run.workflow_id === k));
+  const period = Object.keys(filters).find((k) => filters[k].type === "date_range");
   const targets = Object.entries(views).filter(([k]) => k !== id && !Object.values(methods).some((m) => m.run.open_view_id === k));
   return (
     <Form title={before ? `Sửa màn hình ${before.label}` : "Màn hình mới"} onSave={save} onClose={() => onClose(made)}
@@ -144,11 +146,12 @@ export function ViewForm({ draft, catalog, known, id, onClose }: { draft: Draft;
         </div>
       ))}
 
-      {(Object.keys(methods).length > 0 || tables.length > 0 || rowed.length > 0) && <h3>Nút</h3>}
+      {(Object.keys(methods).length > 0 || blocks.length > 0) && <h3>Nút</h3>}
       {Object.entries(methods).map(([k, m]) => (
         <div key={k} className="row field-row">
           <input aria-label={`Tên nút ${m.label}`} value={m.label} required maxLength={60} onChange={(e) => putMethod(k, { ...m, label: e.target.value })} />
           <span className="muted small">{does(m, views, workflows)}</span>
+          {m.run.ask_agent !== undefined && <input aria-label={`Câu hỏi của nút ${m.label}`} className="grow" value={m.run.ask_agent} required maxLength={500} onChange={(e) => putMethod(k, { ...m, run: { ask_agent: e.target.value } })} />}
           <button type="button" className="link" aria-label={`Bỏ nút ${m.label}`} disabled={blocks.some(([, b]) => b.show.submit === k)} onClick={() => putMethod(k, null)}>Bỏ</button>
         </div>
       ))}
@@ -159,6 +162,13 @@ export function ViewForm({ draft, catalog, known, id, onClose }: { draft: Draft;
           {rowed.flatMap(([k, b]) => targets.map(([t, x]) => <option key={`${k}|${t}`} value={`${k}|${t}`}>{rowed.length > 1 ? `${blockName(b)}: mở ${x.label}` : `Mở ${x.label}`}</option>))}
         </select>
       )}
+      {blocks.length > 0 && flows.length > 0 && (
+        <select aria-label="Thêm nút chạy luồng" value="" onChange={(e) => e.target.value && putMethod(newKey("run_", e.target.value.replace(/^wf_/, ""), methods), { label: workflows[e.target.value].name, on: { event: "toolbar" }, run: { workflow_id: e.target.value } })}>
+          <option value="">Thêm nút chạy một luồng</option>
+          {flows.map(([k, w]) => <option key={k} value={k}>{w.name}</option>)}
+        </select>
+      )}
+      {blocks.length > 0 && <div><button type="button" onClick={() => putMethod(newKey("ask_", "ai", methods), { label: "Hỏi AI", on: { event: "toolbar" }, run: { ask_agent: "Có gì đáng chú ý ở màn hình này?" }, ...(period ? { with: { period: `$filters.${period}` } } : {}) })}>Thêm nút hỏi AI</button></div>}
     </Form>
   );
 }
@@ -168,5 +178,5 @@ function does(m: ViewMethod, views: Record<string, ViewDoc>, workflows: Record<s
   if (run.export) return "tải bảng tính";
   if (run.open_view_id) return `mở ${views[run.open_view_id]?.label ?? run.open_view_id}`;
   if (run.workflow_id) return `chạy luồng ${workflows[run.workflow_id]?.name ?? run.workflow_id}`;
-  return run.ask_agent ? "hỏi AI, sẽ bấm được ở bản sau" : "ghi thẳng vào phần mềm, sẽ bấm được ở bản sau";
+  return run.ask_agent !== undefined ? "mở trang hỏi AI với câu" : m.on.event === "drag" ? "kéo trên lịch rồi ghi thẳng vào phần mềm" : "ghi thẳng vào phần mềm";
 }

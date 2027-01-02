@@ -2,8 +2,8 @@ import pytest
 from core.simulate import run_tests
 
 
-def test_all_20_sample_scenarios_pass(minh_phat, small_shop):
-    assert len(minh_phat["tests"]) + len(small_shop["tests"]) == 20
+def test_all_22_sample_scenarios_pass(minh_phat, small_shop):
+    assert len(minh_phat["tests"]) + len(small_shop["tests"]) == 22
     assert run_tests(minh_phat) == [] and run_tests(small_shop) == []
 
 
