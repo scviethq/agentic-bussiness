@@ -13,6 +13,7 @@ export async function serveStudio(page, { api, cookie, origin, dist }) {
       const file = path === "/" ? "/index.html" : path;
       return route.fulfill({ body: readFileSync(join(dist, file)), contentType: TYPE[extname(file)] });
     }
+    if (q.method() === "PATCH") await new Promise((r) => setTimeout(r, 300)); // mạng thật không trả lời ngay: bấm nhanh giữa hai lần lưu phải vẫn đúng
     const r = await fetch(api + path, { method: q.method(), body: q.postData() ?? undefined, headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie } });
     return route.fulfill({ status: r.status, body: await r.text(), contentType: "application/json" });
   });
