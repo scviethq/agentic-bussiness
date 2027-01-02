@@ -69,7 +69,7 @@ export function StartForm({ view, method, given, onCancel }: { view: string; met
 }
 
 /** randomUUID chỉ có trên https; máy thử mở bằng http thì tự ghép. */
-function newId(): string {
+export function newId(): string {
   if (crypto.randomUUID) return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 15) | 64;

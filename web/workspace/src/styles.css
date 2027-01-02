@@ -173,6 +173,8 @@ i.limit:not(.key) { position: absolute; left: 8%; right: 8%; border-top: 2px das
 .bar-item.running { background: color-mix(in srgb, var(--s1) 45%, var(--bg)); }
 .bar-item.over { border: 2px solid var(--red); line-height: 1.5rem; }
 .bar-item.clash { border-style: dashed; }
+.bar-item.movable { cursor: grab; user-select: none; }
+.bar-item.movable:active { cursor: grabbing; }
 .board { display: grid; gap: 0.75rem; align-items: start; }
 .board section { background: var(--soft); border-radius: 10px; padding: 0.6rem; display: grid; gap: 0.5rem; align-content: start; max-height: 34rem; overflow-y: auto; }
 .board h3 span { color: var(--ink2); font-weight: 500; }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, type Ask, type Run, type RunTask } from "../api";
 import { changed } from "../bell";
+import { Body } from "../blocks/Body";
 import { Fields, begin, finish } from "../forms/Fields";
 import { when } from "../format";
+import { download } from "../sheet";
 import { Facts, Status } from "./parts";
 import { Due } from "./Work";
 
@@ -60,7 +62,7 @@ export function RunPage({ id }: { id: string }) {
         : run.waiting && <p className="note" role="status">{run.waiting}</p>}
       {run.reason && <p className={run.status === "exception" ? "error" : "note"}>{run.reason}</p>}
       {run.approvals.map((a) => <Approve key={a.id} ask={a} busy={busy} act={act} />)}
-      {run.tasks.map((t) => (t.kind === "stuck" ? <Stuck key={t.id} run={run.id} task={t} busy={busy} act={act} /> : <Task key={t.id} task={t} busy={busy} act={act} />))}
+      {run.tasks.map((t) => (t.kind === "stuck" ? <Stuck key={t.id} run={run.id} task={t} busy={busy} act={act} /> : <Task key={t.id} task={t} busy={busy} act={act} canCancel={run.can_cancel} />))}
       {run.can_pretend && (
         <div className="sample stack tight"><p>Hồ sơ thử không có phần mềm nào báo tin về. Bấm nút này để đi tiếp như khi đã có tin báo.</p>
           <div><button disabled={busy} onClick={() => act(() => api.pretend(run.id))}>Giả lập tin báo</button></div></div>
@@ -98,11 +100,11 @@ function Approve({ ask, busy, act }: { ask: Ask; busy: boolean; act: Act }) {
   );
 }
 
-function Task({ task, busy, act }: { task: RunTask; busy: boolean; act: Act }) {
+function Task({ task, busy, act, canCancel }: { task: RunTask; busy: boolean; act: Act; canCancel: boolean }) {
   const [typed, setTyped] = useState(() => begin(task.fields, task.values));
   const [short, setShort] = useState<string | null>(null);
   return (
-    <form className="panel stack mine form" aria-label={task.step} onSubmit={(e) => {
+    <form className={`panel stack mine ${task.blocks.length ? "" : "form"}`} aria-label={task.step} onSubmit={(e) => {
       e.preventDefault();
       const done = finish(task.fields, typed);
       if ("problem" in done) return setShort(done.problem);
@@ -111,9 +113,17 @@ function Task({ task, busy, act }: { task: RunTask; busy: boolean; act: Act }) {
     }}>
       <div className="row"><h2 className="grow">{task.step}</h2><Due at={task.due_at} /></div>
       {task.note && <p>{task.note}</p>}
+      {task.notes.map((n) => <p key={n} className="note">{n}</p>)}
+      {task.blocks.length > 0 && <div className="blocks">{task.blocks.map((b) => (
+        <section key={b.key} className={`block ${b.size}`} aria-label={b.title ?? undefined}>
+          <header>{b.title && <h3>{b.title}</h3>}{b.show.columns && b.rows.length > 0 && <button type="button" onClick={() => download(b.title ?? task.step, b.show.columns!, b.rows)}>Tải bảng tính</button>}</header>
+          <Body spec={{ ...b, ready: true }} data={b} />
+        </section>
+      ))}</div>}
       <Fields fields={task.fields} typed={typed} onChange={setTyped} />
       {short && <p className="error" role="alert">{short}</p>}
-      <div><button className="primary" disabled={busy}>Xong việc này</button></div>
+      {task.fields.length === 0 && canCancel && <p className="muted">Không đồng ý thì bấm “Hủy hồ sơ” ở cuối trang.</p>}
+      <div><button className="primary" disabled={busy}>{task.fields.length ? "Xong việc này" : "Đồng ý, đi tiếp"}</button></div>
     </form>
   );
 }

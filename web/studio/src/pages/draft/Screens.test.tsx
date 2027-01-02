@@ -122,3 +122,20 @@ test("màn hình mới thuộc phân hệ của khối đầu tiên, và chỉ g
   const made = sent()[0].value as ViewDoc;
   expect([made.module_instance_id, made.blocks.table.source!.module_instance_id]).toEqual(["mi_crm1", undefined]);
 });
+
+test("thêm nút chạy luồng và nút hỏi AI, câu hỏi do BA gõ", async () => {
+  const flow = (name: string, start: object) => ({ name, start, steps: {} });
+  const { user, sent } = open({ ...DOC, workflows: { wf_xep: flow("Xếp lại lịch", { manual: { inputs: {} } }), wf_sang: flow("Mỗi sáng", { schedule: {} }) } } as unknown as Doc);
+  await user.click(await screen.findByRole("button", { name: "Sửa Đơn hàng" }));
+  const flows = screen.getByLabelText("Thêm nút chạy luồng");
+  expect(within(flows).queryByRole("option", { name: "Mỗi sáng" })).toBeNull();
+  await user.selectOptions(flows, "Xếp lại lịch");
+  await user.click(screen.getByRole("button", { name: "Thêm nút hỏi AI" }));
+  const question = screen.getByLabelText("Câu hỏi của nút Hỏi AI");
+  await user.clear(question);
+  await user.type(question, "Đơn nào sắp trễ?");
+  await user.click(screen.getByRole("button", { name: "Lưu" }));
+  const { methods } = sent()[0].value as ViewDoc;
+  expect(methods!.run_xep).toEqual({ label: "Xếp lại lịch", on: { event: "toolbar" }, run: { workflow_id: "wf_xep" } });
+  expect(methods!.ask_ai).toMatchObject({ label: "Hỏi AI", run: { ask_agent: "Đơn nào sắp trễ?" }, with: { period: "$filters.period" } });
+});

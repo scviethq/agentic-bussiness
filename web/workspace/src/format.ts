@@ -18,6 +18,9 @@ export const hour = (iso: string) => { const p = parts(iso); return p ? `${p.hou
 export const when = (iso: string) => `${hour(iso)} ${day(iso)}`;
 /** Ngày Việt Nam dạng 2026-12-30, để so và để gửi đi. */
 export const isoDay = (iso: string) => { const p = parts(iso); return p ? `${p.year}-${p.month}-${p.day}` : ""; };
+/** Giờ Việt Nam dạng 2026-12-30T08:15 cho ô chọn giờ, và đổi ngược lại để gửi đi. */
+export const localTime = (iso: string) => { const p = parts(iso); return p ? `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` : ""; };
+export const fromLocal = (text: string) => `${text.slice(0, 16)}:00+07:00`;
 export const today = () => isoDay(new Date().toISOString());
 
 export const vn = (n: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(n);

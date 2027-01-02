@@ -7,7 +7,7 @@ import { Facts } from "./parts";
 const EVERY = 1000;
 
 /** Hỏi AI. AI chỉ đọc; việc cần ghi thì nó đưa thẻ, người dùng bấm mới chạy. */
-export function Chat({ id }: { id: string | null }) {
+export function Chat({ id, draft = "" }: { id: string | null; draft?: string }) { // draft: câu hỏi soạn sẵn từ một nút
   const [off, setOff] = useState<string | null>(null);
   const [past, setPast] = useState<{ id: string; at: string; title: string }[] | null>(null);
   const [turns, setTurns] = useState<AiTurn[] | null>(id ? null : []);
@@ -51,7 +51,7 @@ export function Chat({ id }: { id: string | null }) {
         <div ref={end} className="last" />
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {off ? <p className="note">{off}.</p> : <Composer key={id ?? "new"} id={id} busy={running && turns !== null} onAsked={asked} />}
+      {off ? <p className="note">{off}.</p> : <Composer key={id ?? "new"} id={id} draft={draft} busy={running && turns !== null} onAsked={asked} />}
       {older.length > 0 && (
         <details open={!id}>
           <summary>Hội thoại trước</summary>
@@ -168,8 +168,8 @@ function Card({ card, onChange }: { card: AiCard; onChange: () => void }) {
 
 const AT = /(?:^|\s)@([^@\n]{0,40})$/;
 
-function Composer({ id, busy, onAsked }: { id: string | null; busy: boolean; onAsked: (conversation: string) => void }) {
-  const [text, setText] = useState("");
+function Composer({ id, draft, busy, onAsked }: { id: string | null; draft: string; busy: boolean; onAsked: (conversation: string) => void }) {
+  const [text, setText] = useState(draft);
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [found, setFound] = useState<Choice[]>([]);
   const [at, setAt] = useState(0);

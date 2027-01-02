@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FieldSpec, Values } from "../api";
-import { today, vn } from "../format";
+import { fromLocal, localTime, today, vn } from "../format";
 import { Pick } from "./Pick";
 
 type Line = { product_id: string; quantity: string };
@@ -16,6 +16,7 @@ export function begin(fields: FieldSpec[], given: Values = {}): Typed {
     if (f.type === "boolean") return [f.key, v === true];
     if (f.type === "list") return [f.key, Array.isArray(v) && v.length ? v.map((x) => ({ product_id: String(x.product_id ?? ""), quantity: typeof x.quantity === "number" ? write(x.quantity) : "" })) : [EMPTY]];
     if (f.type === "date" && v === "today") return [f.key, today()];
+    if (f.type === "datetime") return [f.key, typeof v === "string" ? localTime(v) : ""];
     if (NUMBERS.includes(f.type)) return [f.key, typeof v === "number" ? write(v) : ""];
     return [f.key, v === null || v === undefined ? "" : String(v)];
   }));
@@ -55,14 +56,14 @@ export function finish(fields: FieldSpec[], typed: Typed): { data: Values } | { 
       if (f.type === "money" && !Number.isInteger(n)) return { problem: `${f.label} phải là số tiền nguyên đồng` };
       if (f.type === "percent" && (n < 0 || n > 100)) return { problem: `${f.label} phải từ 0 đến 100` };
       data[f.key] = n;
-    } else data[f.key] = (v as string).trim();
+    } else data[f.key] = f.type === "datetime" ? fromLocal(v as string) : (v as string).trim();
   }
   return { data };
 }
 
 const UNIT: Record<string, string> = { money: " (đồng)", percent: " (%)" };
 
-export function Fields({ fields, typed, onChange }: { fields: FieldSpec[]; typed: Typed; onChange: (t: Typed) => void }) {
+export function Fields({ fields, typed, onChange, known = {} }: { fields: FieldSpec[]; typed: Typed; onChange: (t: Typed) => void; known?: Record<string, string[]> }) { // known: gợi ý cho ô chữ
   const put = (key: string, v: Typed[string]) => onChange({ ...typed, [key]: v });
   return (
     <>
@@ -74,8 +75,9 @@ export function Fields({ fields, typed, onChange }: { fields: FieldSpec[]; typed
         return (
           <label key={f.key} className="field">
             <span>{f.label}{UNIT[f.type]}</span>
-            <input type={f.type === "date" ? "date" : "text"} inputMode={NUMBERS.includes(f.type) ? "decimal" : undefined} className={NUMBERS.includes(f.type) ? "short" : undefined}
+            <input type={f.type === "date" ? "date" : f.type === "datetime" ? "datetime-local" : "text"} list={known[f.key] && `known-${f.key}`} inputMode={NUMBERS.includes(f.type) ? "decimal" : undefined} className={NUMBERS.includes(f.type) ? "short" : undefined}
               required={f.required} maxLength={5000} value={v as string} onChange={(e) => put(f.key, e.target.value)} />
+            {known[f.key] && <datalist id={`known-${f.key}`}>{known[f.key].map((x) => <option key={x} value={x} />)}</datalist>}
           </label>
         );
       })}
