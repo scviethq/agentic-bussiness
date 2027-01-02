@@ -52,7 +52,7 @@ Vào **Người dùng**, bấm **Thêm người**, điền tên, email, chọn l
 | Quản trị | Thêm người và giao vai trò. Tự nó không cho xem số liệu; muốn xem thì giao thêm vai trò |
 | Tài khoản thử | Xem thử màn hình bằng số liệu mẫu. Không đổi thành tài khoản thật được |
 
-Chọn vai trò và đơn vị, bấm **Thêm**, rồi gửi đường dẫn đặt mật khẩu cho người đó.
+Chọn vai trò và đơn vị, bấm **Thêm**, rồi gửi đường dẫn đặt mật khẩu cho người đó. Muốn họ vào bằng tài khoản Google hay Microsoft của công ty thì xem [dang-nhap-cong-ty.md](dang-nhap-cong-ty.md).
 
 **Giao vai trò cho một nhân viên thật thì nút Chạy thử trên Studio ngừng hoạt động** ở doanh nghiệp này, để hồ sơ thử không lẫn vào việc thật. Đang tập làm quen thì chỉ dùng tài khoản thử.
 
@@ -63,7 +63,7 @@ Người nghỉ việc: bấm **Sửa**, rồi **Khóa tài khoản**. Người 
 Cần có sẵn, ở phía Odoo:
 
 - Odoo từ bản 17. Đã thử với bản 17, 18 và 19 cộng đồng, chưa thử với Odoo của một khách thật.
-- Odoo mở được từ internet bằng `https://`. Địa chỉ trong mạng nội bộ thì không nối được.
+- Odoo mở được từ internet bằng `https://`. Địa chỉ trong mạng nội bộ chỉ nối được khi chạy trên [server của chính công ty](server-cua-khach.md).
 - Nếu dùng Odoo Online: theo tài liệu của Odoo, chỉ gói Custom mới cho phần mềm khác nối vào.
 - **Một tài khoản riêng.** Chỉ lấy số liệu thì cho quyền xem là đủ; muốn tạo đơn từ trang của doanh nghiệp thì xem thêm [cho ghi vào Odoo](lat-2b.md#phần-4-cho-ghi-đơn-thật-vào-odoo). Quyền xem cần có: bán hàng, kho, hóa đơn và lịch. Tài khoản phải xem được đơn của mọi người, vì nền tảng tự lọc theo từng nhân viên. Có nhiều công ty trong một Odoo thì cho tài khoản này vào đủ các công ty.
 

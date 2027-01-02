@@ -62,6 +62,7 @@ class PersonOut(BaseModel):
     is_admin: bool
     active: bool
     has_password: bool
+    sso: bool  # đã nối với tài khoản công ty
     roles: list[RoleIn]
     sources: dict[str, str]
 
@@ -84,7 +85,7 @@ class PeopleOut(BaseModel):
 
 
 class LinkOut(BaseModel):
-    token: str  # trang tự ghép với địa chỉ của chính nó
+    token: str | None  # trang tự ghép với địa chỉ của chính nó. None: người này chỉ vào bằng tài khoản công ty
 
 
 def _release(request: Request) -> Release:
@@ -113,7 +114,8 @@ def _everyone(c: sa.Connection) -> list[PersonOut]:
         roles.setdefault(r.user_id, []).append(RoleIn(role_id=r.role_id, org_unit_id=r.org_unit_id))
     for r in c.execute(sa.text("SELECT * FROM registry.source_user")):
         sources.setdefault(r.user_id, {})[r.system_id] = r.source_id
-    rows = c.execute(sa.text("SELECT u.id, u.name, u.trial, u.active, a.email, a.is_admin, a.password_hash IS NOT NULL AS has_password "
+    rows = c.execute(sa.text("SELECT u.id, u.name, u.trial, u.active, a.email, a.is_admin, a.password_hash IS NOT NULL AS has_password, "
+                             "EXISTS (SELECT 1 FROM registry.sso_link l WHERE l.user_id = a.user_id) AS sso "
                              "FROM registry.account a JOIN registry.app_user u ON u.id = a.user_id ORDER BY u.active DESC, u.name, a.email")).mappings()
     return [PersonOut(**r, roles=roles.get(r["id"], []), sources=sources.get(r["id"], {})) for r in rows]
 
@@ -160,15 +162,27 @@ def add_person(body: PersonIn, admin: Admin, c: Db, request: Request) -> LinkOut
     if body.roles:
         _put_roles(c, _release(request), user_id, body.roles)
     audit(c, admin.id, "person.added", user_id=user_id, trial=body.trial, is_admin=body.is_admin, roles=[r.model_dump() for r in body.roles])
-    return LinkOut(token=accounts.issue_link(c, user_id))
+    return LinkOut(token=accounts.issue_link(c, user_id) if accounts.may_use_password(c, user_id) else None)
 
 
 @router.post("/{user_id}/link")
 def new_link(user_id: str, admin: Admin, c: Db) -> LinkOut:
     if not _load(c, user_id)["active"]:
         raise HTTPException(409, "Tài khoản đang bị khóa, hãy mở khóa trước")
+    if not accounts.may_use_password(c, user_id):
+        raise HTTPException(409, accounts.SSO_ONLY)
     audit(c, admin.id, "person.link_issued", user_id=user_id)
     return LinkOut(token=accounts.issue_link(c, user_id))
+
+
+@router.delete("/{user_id}/sso")
+def unlink(user_id: str, admin: Admin, c: Db) -> list[PersonOut]:
+    """Lần đăng nhập công ty kế tiếp sẽ khớp lại bằng email."""
+    _load(c, user_id)
+    if c.execute(sa.text("DELETE FROM registry.sso_link WHERE user_id = :u RETURNING 1"), {"u": user_id}).first():
+        c.execute(sa.text("DELETE FROM registry.login_session WHERE user_id = :u AND sso"), {"u": user_id})
+        audit(c, admin.id, "person.sso_unlinked", user_id=user_id)
+    return _everyone(c)
 
 
 @router.put("/{user_id}/roles")

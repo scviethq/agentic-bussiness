@@ -8,7 +8,7 @@ export function People({ me, onChanged }: { me: Me; onChanged: () => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null); // mã người đang sửa, "new" là đang thêm
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string | null } | null>(null);
   const load = useCallback(() => api.people().then(setData).catch((e: Error) => setError(e.message)), []);
   useEffect(() => { void load(); }, [load]);
 
@@ -38,7 +38,7 @@ export function People({ me, onChanged }: { me: Me; onChanged: () => void }) {
       {link && <Link {...link} onClose={() => setLink(null)} />}
       {open === "new" && <NewPerson data={data} onCancel={() => setOpen(null)} onAdd={(body) => act(async () => {
         const { token } = await api.addPerson(body);
-        setLink({ email: body.email, url: linkFor(token) });
+        setLink({ email: body.email, url: token && linkFor(token) });
         setOpen(null);
         await load();
       })} />}
@@ -52,14 +52,15 @@ export function People({ me, onChanged }: { me: Me; onChanged: () => void }) {
                   {!p.active && <span className="badge">Đã khóa</span>}
                   {p.is_admin && <span className="badge">Quản trị</span>}
                   {p.trial && <span className="badge">Tài khoản thử</span>}
-                  {p.active && !p.has_password && <span className="badge">Chưa đặt mật khẩu</span>}
+                  {p.sso && <span className="badge">Tài khoản công ty</span>}
+                  {p.active && !p.has_password && !p.sso && <span className="badge">Chưa đặt mật khẩu</span>}
                 </div>
                 <p className="muted">{p.roles.length ? p.roles.map(roleName).join(" · ") : "Chưa có vai trò"}</p>
               </div>
               <button aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)} aria-label={`Sửa ${p.name}`}>{open === p.id ? "Đóng" : "Sửa"}</button>
             </div>
             {open === p.id && <Edit key={JSON.stringify(p)} person={p} data={data} self={p.email === me.email} act={act}
-              onLink={() => act(async () => { const { token } = await api.newLink(p.id); setLink({ email: p.email, url: linkFor(token) }); window.scrollTo?.(0, 0); })} />}
+              onLink={() => act(async () => { const { token } = await api.newLink(p.id); setLink({ email: p.email, url: token && linkFor(token) }); window.scrollTo?.(0, 0); })} />}
           </li>
         ))}
       </ul>
@@ -67,8 +68,14 @@ export function People({ me, onChanged }: { me: Me; onChanged: () => void }) {
   );
 }
 
-function Link({ email, url, onClose }: { email: string; url: string; onClose: () => void }) {
+function Link({ email, url, onClose }: { email: string; url: string | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
+  if (!url) return (
+    <div className="panel stack tight" role="status">
+      <p>Đã thêm. Nhắn <b>{email}</b> mở {window.location.origin} và đăng nhập bằng tài khoản công ty.</p>
+      <div><button className="link" onClick={onClose}>Đóng</button></div>
+    </div>
+  );
   return (
     <div className="panel stack tight" role="status">
       <p>Gửi đường dẫn này cho <b>{email}</b> để đặt mật khẩu. Dùng được một lần, trong 3 ngày. Đóng khung này là không xem lại được, nhưng cấp cái mới được.</p>
@@ -172,6 +179,7 @@ function Edit({ person: p, data, self, act, onLink }: { person: Person; data: Da
       )}
       <div className="row">
         {p.active && <button onClick={onLink}>Cấp đường dẫn đặt lại mật khẩu</button>}
+        {p.sso && <button onClick={() => act(() => api.unlinkSso(p.id))} title="Lần đăng nhập công ty kế tiếp sẽ khớp lại bằng email">Bỏ nối tài khoản công ty</button>}
         {!p.trial && <button onClick={() => act(() => api.setRights(p.id, { is_admin: !p.is_admin }))}>{p.is_admin ? "Thôi làm quản trị" : "Cho làm quản trị"}</button>}
         {p.active ? (sure ? <><span>Khóa thì người này bị đăng xuất ngay.</span><button className="primary" onClick={() => act(() => api.setRights(p.id, { active: false }))}>Khóa</button><button className="link" onClick={() => setSure(false)}>Thôi</button></>
           : <button disabled={self} title={self ? "Không tự khóa mình được" : undefined} onClick={() => setSure(true)}>Khóa tài khoản</button>)

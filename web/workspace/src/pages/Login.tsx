@@ -1,10 +1,45 @@
 import { useEffect, useState } from "react";
-import { api, type Me, type Setup } from "../api";
+import { api, type Me, type Setup, type SsoKind, type SsoOffer } from "../api";
 
 /** Mật khẩu, rồi bước hai nếu tài khoản cần. `me` có khi mật khẩu đã đúng mà còn thiếu bước hai. */
-export function Login({ me, expired, onDone, onRestart }: { me: Me | null; expired: boolean; onDone: (me: Me) => void; onRestart: () => void }) {
+export function Login({ me, expired, said, onDone, onRestart }: { me: Me | null; expired: boolean; said: string | null; onDone: (me: Me) => void; onRestart: () => void }) {
   if (me) return <SecondStep key={me.next} me={me} onDone={onDone} onRestart={onRestart} />;
-  return <PasswordForm expired={expired} onDone={onDone} />;
+  return <Entrance expired={expired} said={said} onDone={onDone} />;
+}
+
+const WITH: Record<SsoKind, string> = { google: "Đăng nhập bằng Google", microsoft: "Đăng nhập bằng Microsoft", other: "Đăng nhập bằng tài khoản công ty" };
+
+/** Mã do máy chủ gắn vào địa chỉ. Mã lạ thì không hiện gì: chữ trên trang không bao giờ lấy từ địa chỉ. */
+const SAID: Record<string, string> = {
+  "chua-them": "Tài khoản công ty này chưa được thêm vào đây. Nhắn quản trị của doanh nghiệp, hoặc chọn tài khoản khác.",
+  "bi-khoa": "Tài khoản của bạn ở đây đang bị khóa. Hãy nhắn quản trị của doanh nghiệp.",
+  "nguoi-khac": "Email này trước đây thuộc về một người khác. Nhắn quản trị mở trang Người dùng và bấm Bỏ nối.",
+  "het-han": "Lần đăng nhập vừa rồi đã hết hạn. Hãy bấm lại.",
+  "thoi": "Bạn đã dừng ở trang đăng nhập của công ty.",
+  "khong-goi-duoc": "Chưa gọi được trang đăng nhập của công ty. Hãy thử lại sau ít phút.",
+  "khong-nhan": "Không nhận được tài khoản này. Hãy dùng tài khoản công ty. Nếu vẫn hỏng, nhắn quản trị xem trang Đăng nhập công ty.",
+  "khai-sai": "Quản trị cần xem lại phần khai ở trang Đăng nhập công ty.",
+  "tat": "Doanh nghiệp này không dùng đăng nhập bằng tài khoản công ty.",
+};
+
+function Entrance({ expired, said, onDone }: { expired: boolean; said: string | null; onDone: (me: Me) => void }) {
+  const [offer, setOffer] = useState<SsoOffer | null>(null);
+  useEffect(() => { api.sso().then(setOffer).catch(() => setOffer({ on: false, kind: null, required: false })); }, []);
+  const why = (said && SAID[said]) || null;
+  if (!offer) return <main className="narrow"><h1>{document.title || "Đăng nhập"}</h1></main>;
+  const remember = () => { if (/^#\/(?!dang-nhap\/|dat-mat-khau\/)/.test(window.location.hash)) sessionStorage.setItem("ve-lai", window.location.hash); };
+  return (
+    <main className="narrow">
+      <h1>{document.title || "Đăng nhập"}</h1>
+      <div className="stack">
+        {expired && !why && <p className="muted">Phiên đã hết, hãy đăng nhập lại.</p>}
+        {why && <p className="error" role="alert">{why}</p>}
+        {offer.on && offer.kind && <a className="button primary" href={`/api/sso/start${why ? "?choose=true" : ""}`} onClick={remember}>{WITH[offer.kind]}</a>}
+        {offer.on && offer.required ? <details><summary>Quản trị hoặc tài khoản thử</summary><PasswordForm onDone={onDone} /></details>
+          : <>{offer.on && <p className="or"><span>hoặc</span></p>}<PasswordForm onDone={onDone} first={!offer.on} /></>}
+      </div>
+    </main>
+  );
 }
 
 function useSubmit(work: () => Promise<Me>, onDone: (me: Me) => void) {
@@ -24,24 +59,20 @@ function useSubmit(work: () => Promise<Me>, onDone: (me: Me) => void) {
   return { submit, error, busy };
 }
 
-function PasswordForm({ expired, onDone }: { expired: boolean; onDone: (me: Me) => void }) {
+function PasswordForm({ onDone, first = false }: { onDone: (me: Me) => void; first?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { submit, error, busy } = useSubmit(() => api.login(email, password), onDone);
   return (
-    <main className="narrow">
-      <h1>{document.title || "Đăng nhập"}</h1>
       <form className="stack" onSubmit={submit}>
-        {expired && !error && <p className="muted">Phiên đã hết, hãy đăng nhập lại.</p>}
         <label className="field"><span>Email</span>
-          <input type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <input type="email" autoComplete="username" required autoFocus={first} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="field"><span>Mật khẩu</span>
           <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <div><button type="submit" className="primary" disabled={busy}>Đăng nhập</button></div>
+        <div><button type="submit" className={first ? "primary" : undefined} disabled={busy}>Đăng nhập</button></div>
         <p className="muted">Quên mật khẩu? Nhắn quản trị của doanh nghiệp để nhận đường dẫn mới.</p>
       </form>
-    </main>
   );
 }
 

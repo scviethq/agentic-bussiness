@@ -10,10 +10,11 @@ import { Login } from "./pages/Login";
 import { People } from "./pages/People";
 import { RunPage } from "./pages/RunPage";
 import { SetPassword } from "./pages/SetPassword";
+import { SsoSettings } from "./pages/SsoSettings";
 import { ViewPage } from "./pages/ViewPage";
 import { Work } from "./pages/Work";
 
-type Route = { page: "home" | "people" | "connections" | "ai-setup" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "ai"; id: string | null } | { page: "password"; token: string };
+type Route = { page: "home" | "people" | "connections" | "ai-setup" | "sso" | "work" | "approvals" } | { page: "view"; id: string; given: string } | { page: "run"; id: string } | { page: "ai"; id: string | null } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
   const view = hash.match(/^#\/v\/(\w+)(?:\?(.*))?$/);
@@ -28,15 +29,31 @@ function parse(hash: string): Route {
   if (hash === "#/viec-cua-toi") return { page: "work" };
   if (hash === "#/hop-duyet") return { page: "approvals" };
   if (hash === "#/nguoi-dung") return { page: "people" };
+  if (hash === "#/dang-nhap-cong-ty") return { page: "sso" };
   if (hash === "#/ket-noi") return { page: "connections" };
   return { page: "home" };
 }
 
+const COMING_BACK = "ve-lai"; // trang đang mở trước khi sang trang đăng nhập của công ty
+
+/** Vừa từ trang công ty quay về: kết quả, và trang cần mở. */
+function returning(): { said: string | null; hash: string } {
+  const said = window.location.hash.match(/^#\/dang-nhap\/([a-z-]+)$/)?.[1] ?? null;
+  return { said, hash: said === "xong" ? sessionStorage.getItem(COMING_BACK) ?? "#/" : said ? "#/" : window.location.hash };
+}
+
 export function App() {
+  const [{ said, hash }] = useState(returning);
+  const [why, setWhy] = useState(said);
   const [me, setMe] = useState<Me | null | undefined>(undefined); // undefined: chưa hỏi máy chủ
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
+  const [route, setRoute] = useState<Route>(() => parse(hash));
+  useEffect(() => {
+    if (!said) return;
+    window.history.replaceState(null, "", hash);
+    if (said === "xong") sessionStorage.removeItem(COMING_BACK);
+  }, [said, hash]);
 
   useEffect(() => {
     const onHash = () => setRoute(parse(window.location.hash));
@@ -59,7 +76,7 @@ export function App() {
   const settingPassword = route.page === "password";
   useEffect(() => { if (!settingPassword && me === undefined) ask(); }, [settingPassword, me, ask]);
 
-  const enter = (user: Me) => { setExpired(false); setMe(user); };
+  const enter = (user: Me) => { setExpired(false); setWhy(null); setMe(user); };
 
   if (route.page === "password") {
     return (
@@ -77,7 +94,7 @@ export function App() {
       </main>
     );
   }
-  if (me === null || me.next) return <Login me={me} expired={expired} onDone={enter} onRestart={() => setMe(null)} />;
+  if (me === null || me.next) return <Login me={me} expired={expired} said={why} onDone={enter} onRestart={() => setMe(null)} />;
   return <Desk key={me.email} me={me} route={route} onOut={() => { setMe(null); setExpired(false); window.location.hash = "#/"; }} />;
 }
 
@@ -112,6 +129,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
   function page() {
     if (route.page === "people") return me.is_admin ? <People me={me} onChanged={load} /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "connections") return me.is_admin ? <Connections /> : <p className="muted">Bạn không có trang này.</p>;
+    if (route.page === "sso") return me.is_admin ? <SsoSettings /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "ai-setup") return me.is_admin ? <AiSettings /> : <p className="muted">Bạn không có trang này.</p>;
     if (route.page === "ai") return <Chat key={route.id ?? "new"} id={route.id} />;
     if (route.page === "work") return <Work />;
@@ -154,6 +172,7 @@ function Desk({ me, route, onOut }: { me: Me; route: Route; onOut: () => void })
             <span className="group-name">Quản trị</span>
             <a href="#/nguoi-dung" aria-current={here("#/nguoi-dung")}>Người dùng</a>
             <a href="#/ket-noi" aria-current={here("#/ket-noi")}>Kết nối</a>
+            <a href="#/dang-nhap-cong-ty" aria-current={here("#/dang-nhap-cong-ty")}>Đăng nhập công ty</a>
             <a href="#/quan-tri-ai" aria-current={here("#/quan-tri-ai")}>AI</a>
           </div>
         )}

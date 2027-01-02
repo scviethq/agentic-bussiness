@@ -60,9 +60,9 @@ def _me(request: Request, p: Person) -> MeOut:
     return MeOut(name=p.name, email=p.email, business=state.settings.business_name, trial=p.trial, is_admin=p.is_admin, next=next_)
 
 
-def _enter(request: Request, response: Response, user_id: str, *, second_step: bool) -> MeOut:
+def _enter(request: Request, response: Response, user_id: str, *, second_step: bool, sso: bool = False) -> MeOut:
     with request.app.state.engine.begin() as c:
-        token = accounts.open_session(c, user_id, complete=not second_step)
+        token = accounts.open_session(c, user_id, complete=not second_step, sso=sso)
         person = accounts.whose(c, token)
     set_cookie(request, response, token)
     return _me(request, person)
@@ -90,11 +90,14 @@ def login(body: LoginIn, request: Request, response: Response) -> MeOut:
     with state.engine.begin() as c:
         now = c.execute(find, {"e": email}).mappings().one_or_none()  # trong lúc băm có thể vừa bị khóa hoặc đổi mật khẩu
         right = right and now is not None and now["password_hash"] == stored
+        allowed = right and accounts.may_use_password(c, now["user_id"])
         if email:
-            audit(c, now["user_id"] if now else email, "user.login" if right else "user.login_failed")
+            audit(c, now["user_id"] if now else email, "user.login" if allowed else "user.login_failed")
     if not right:
         raise HTTPException(401, "Email hoặc mật khẩu không đúng")
     state.attempts.succeeded(email, address)
+    if not allowed:
+        raise HTTPException(403, accounts.SSO_ONLY)
     return _enter(request, response, now["user_id"], second_step=now["is_admin"])
 
 
@@ -154,4 +157,4 @@ def second_step(body: CodeIn, person: Visitor, request: Request, response: Respo
     if not ok:
         raise HTTPException(422, "Mã không đúng hoặc đã dùng rồi, hãy chờ mã kế tiếp")
     state.attempts.succeeded(f"code:{person.id}", address)
-    return _enter(request, response, person.id, second_step=False)
+    return _enter(request, response, person.id, second_step=False, sso=person.sso)

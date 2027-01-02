@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 import sqlalchemy as sa
+from adapters.outbound import open_client, private_allowed
 from blueprint import READABLE_VERSIONS
 from engine.ai import Ai
 from engine.chat import Chat
@@ -10,6 +11,7 @@ from engine.vault import open_box
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from login import Attempts, Busy
+from login.oidc import Oidc
 
 from instance_api.ai_api import router as ai_router
 from instance_api.commands import router as command_router
@@ -21,6 +23,7 @@ from instance_api.migrate import database_known
 from instance_api.people_api import router as people_router
 from instance_api.release import router as release_router
 from instance_api.settings import Settings
+from instance_api.sso_api import router as sso_router
 from instance_api.uploads import router as upload_router
 from instance_api.views_api import router as views_router
 from instance_api.work_api import router as work_router
@@ -39,6 +42,7 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.box = open_box(settings.secrets_dir)
             app.state.connections = Connections(engine, app.state.box)
             app.state.attempts = Attempts()
+            app.state.oidc, app.state.sso_problem = Oidc(open_client(), plain_http=private_allowed()), None
             app.state.chat = Chat(Ai(engine), app.state.box)
             app.state.chat.restarted()
             app.state.ai_threads = ThreadPoolExecutor(AI_TURNS, thread_name_prefix="ai")
@@ -75,6 +79,7 @@ def create_app(settings: Settings) -> FastAPI:
         return JSONResponse({"detail": "Đang có quá nhiều người đăng nhập cùng lúc, hãy thử lại sau vài giây"}, 503, headers={"Retry-After": "5"})
 
     app.include_router(login_router)
+    app.include_router(sso_router)
     app.include_router(people_router)
     app.include_router(connections_router)
     app.include_router(work_router)

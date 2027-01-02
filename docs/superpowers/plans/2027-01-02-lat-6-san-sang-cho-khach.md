@@ -7,10 +7,10 @@
 | Phần | Nội dung | Phiên bản |
 |---|---|---|
 | **6a** | Cài lên server của khách, nâng cấp, sao lưu đầy đủ ra thư mục khách chọn, dựng lại trên máy mới | 0.19.0 |
-| **6b** | Người của doanh nghiệp đăng nhập bằng tài khoản công ty (Google Workspace, Microsoft Entra, bên khác theo chuẩn OIDC) | 0.20.0 |
-| **6c** | Theo dõi vận hành các bản chạy; quyết định về kho bí mật | 0.21.0 |
+| **6b** | Người của doanh nghiệp đăng nhập bằng tài khoản công ty (Google Workspace, Microsoft Entra, bên khác theo chuẩn OIDC) | 0.19.0, cùng bản với 6a |
+| **6c** | Theo dõi vận hành các bản chạy; quyết định về kho bí mật | 0.20.0 |
 
-Kế hoạch 6a ở ngay dưới, 6b ở [cuối file](#cách-làm-6b). 6c viết tiếp khi bắt đầu.
+Kế hoạch 6a ở ngay dưới, 6b ở [phần sau](#cách-làm-6b), 6c ở [cuối file](#cách-làm-6c).
 
 ## Cách làm 6a
 
@@ -103,7 +103,7 @@ Chuẩn dùng là OpenID Connect, luồng mã ủy quyền có PKCE. Mỗi doanh
 2. **Lần đầu khớp bằng email, từ lần sau khớp bằng mã người dùng ở bên kia.** Nhờ vậy đổi email không mất tài khoản. Email cũ cấp cho người mới thì bị từ chối, tới khi quản trị bấm **Bỏ nối**.
 3. **Chỉ tin email đã được bên kia xác nhận.**
    - Google: đòi `email_verified` và đúng tên miền công ty (`hd`). Ai cũng tạo được tài khoản Google cá nhân bằng một email ngoài Gmail, nên chỉ xem email là chưa đủ.
-   - Microsoft: chỉ nhận một tenant, lấy `preferred_username`. Ô `email` của Microsoft có thể bị người dùng sửa nên không dùng.
+   - Microsoft: chỉ nhận một tenant, lấy `preferred_username`. Ô `email` của Microsoft có thể bị người dùng sửa nên không dùng. `preferred_username` cũng đổi được, nhưng chỉ do quản trị của tenant, và chỉ dùng cho lần khớp đầu.
    - Bên khác: từ chối khi `email_verified` là false.
 4. **Quản trị vẫn phải nhập mã 6 số.** Workspace không biết chắc bên kia đã bắt xác thực hai bước chưa.
 5. **Phiên vào bằng tài khoản công ty sống tối đa 12 giờ** (phiên mật khẩu: 7 ngày). Người nghỉ việc bị khóa ở công ty thì hôm sau không vào được nữa.
@@ -136,3 +136,33 @@ Chuẩn dùng là OpenID Connect, luồng mã ủy quyền có PKCE. Mỗi doanh
 ## Ngoài phạm vi 6b
 
 Tự tạo tài khoản theo nhóm ở công ty, SAML, SCIM, đăng xuất đồng loạt, tài khoản công ty cho Studio.
+
+---
+
+## Cách làm 6c
+
+Hôm nay BA chỉ biết một doanh nghiệp hỏng khi có người gọi. Phần này để Studio tự hỏi từng doanh nghiệp năm phút một lần và nói ra chỗ cần xử lý.
+
+- **Bản chạy tự xét mình.** Lệnh đã ký `watch.state` trả về danh sách vấn đề, mỗi cái một mã và vài con số. Không có tên khách, số tiền đơn hàng hay nội dung hồ sơ.
+- **Worker của Studio đi hỏi**, vì chỉ worker có khóa ký. Kết quả lưu ở `registry.watch`, mỗi bản chạy một dòng.
+- **Trang Vận hành** trên Studio: việc cần xử lý ở trên, mọi doanh nghiệp ở dưới. BA thấy doanh nghiệp của mình, quản trị thấy tất cả.
+- **Báo ra ngoài**, nếu có khai `ALERT_WEBHOOK_URL`: một tin khi có vấn đề mới và một tin khi đã hết.
+
+| Vấn đề | Khi nào |
+|---|---|
+| Không trả lời | Ba lần hỏi liền không được. Một lần thì có thể chỉ là đang khởi động lại |
+| Bộ máy chạy luồng dừng | Worker của bản chạy không còn nhịp |
+| Hồ sơ dừng vì lỗi | Có hồ sơ đang chờ người xử lý lỗi |
+| Lịch không chạy | Có lần chạy theo lịch trễ quá 30 phút |
+| Kết nối hỏng | Lần kiểm tra gần nhất của một phần mềm nguồn không đọc được |
+| Sao lưu cũ | Bản sao lưu hằng ngày gần nhất quá 26 giờ |
+| Sắp hết ổ đĩa | Server của khách còn dưới 5 GB |
+| Ngân sách AI | Đã quá 80% |
+| Đăng nhập công ty hỏng | Khóa ứng dụng không mở được, hoặc lần đăng nhập gần nhất bị bên kia từ chối vì khóa |
+
+## Quyết định 6c
+
+1. **Không dựng Prometheus, Grafana.** Hai thứ này cần thêm khoảng 500 MB RAM và một người biết đọc biểu đồ. Người dùng ở đây là BA, cần câu "doanh nghiệp nào hỏng gì, làm gì". Xem lại khi có trên 50 doanh nghiệp.
+2. **Chưa dùng kho bí mật chuyên dụng (OpenBao, Vault).** Mỗi doanh nghiệp đã có khóa riêng, nằm ngoài CSDL và ngoài bản sao lưu. Một kho chung phải có người mở khóa mỗi lần server khởi động lại, và thành một điểm mà hỏng thì mọi doanh nghiệp dừng. Thứ còn thiếu là **đổi khóa**, nên làm phần đó: lệnh đổi khóa của một bản chạy, mã hóa lại mọi bí mật bằng khóa mới.
+3. **Xem lại quyết định 2** khi khách đòi dùng kho sẵn có của họ, hoặc khi cần ghi nhật ký từng lần đọc bí mật.
+

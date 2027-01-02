@@ -2,14 +2,18 @@
 
 Cần image agentic/site-agent:test: deploy/studio/build.sh test. Chạy: uv run pytest tests/e2e/test_site.py -m e2e -q
 """
+import json
 import os
 import re
 import subprocess
+import time
 
 import httpx
 import pytest
+from login.second_step import code_at
 
-from .harness import SLUG, WORKER, container, docker, free_port, press, project, psql, wait_idle, wait_until
+from .company_login import CLIENT, SECRET, CompanyLogin
+from .harness import REPO, SLUG, WORKER, container, docker, free_port, press, project, psql, wait_idle, wait_until
 
 pytestmark = [pytest.mark.e2e, pytest.mark.xdist_group("e2e-site")]
 SITE = f"site-{WORKER}"
@@ -48,7 +52,30 @@ class Machine:
             docker("run", "--rm", "--entrypoint", "sh", "-v", f"{self.home}:/x", "agentic/site-agent:test", "-c", "rm -rf /x/* /x/.[!.]*")
 
 
-def test_business_on_the_customers_own_server(control, worker, tmp_path):
+def enter_with_the_company_account(control, slug, site, shots):
+    """Hệ thống đăng nhập nằm trong mạng của khách: địa chỉ nội bộ, http. Trên server dùng chung thì bị chặn."""
+    company = CompanyLogin("lan@example.vn")
+    token = control.http.post(f"/businesses/{slug}/admin-link", json={"email": "thu@example.vn", "name": "Chị Thu"}).json()["link"].rsplit("/", 1)[1]
+    with httpx.Client(base_url=site, headers={"Origin": site}, verify=False, timeout=40) as boss:
+        def good(r):
+            assert r.status_code < 300, r.text
+            return r.json()
+
+        try:
+            good(boss.post("/api/password", json={"token": token, "password": "mat-khau-thu-dai"}))
+            setup = good(boss.post("/api/second-step/setup"))
+            good(boss.post("/api/second-step", json={"held": setup["held"], "code": code_at(setup["secret"], int(time.time()) // 30)}))
+            good(boss.post("/api/people", json={"email": "lan@example.vn", "name": "Lan", "roles": []}))
+            told = good(boss.put("/api/sso/setup", json={"kind": "other", "place": company.issuer, "client_id": CLIENT, "secret": SECRET}))
+            assert told["back"] == f"{site}/api/sso/callback"
+            r = subprocess.run(["node", str(REPO / "tests/e2e/company-login.mjs"), json.dumps({"site": site, "name": "Lan", "shots": str(shots)})], capture_output=True, text=True, timeout=120)
+            assert r.returncode == 0, f"{r.stdout}{r.stderr}ảnh ở {shots}, {boss.get('/api/sso/setup').text}"
+            assert good(boss.post("/api/sso/required", json={"on": True}))["linked"] == 1
+        finally:
+            company.close()
+
+
+def test_business_on_the_customers_own_server(control, worker, next_images, tmp_path):
     slug = SLUG + "khach"
     name, port = project(slug), free_port()
     page = httpx.Client(base_url=f"https://localhost:{port}", verify=False, timeout=10)
@@ -69,6 +96,8 @@ def test_business_on_the_customers_own_server(control, worker, tmp_path):
         assert page.post("/internal/release", json={}).status_code == 404
         opened = docker("ps", "--filter", f"label=com.docker.compose.project={name}", "--format", "{{.Ports}}")
         assert "->" not in opened
+
+        enter_with_the_company_account(control, slug, str(page.base_url).rstrip("/"), tmp_path)
 
         psql(name, "CREATE TABLE cua_khach AS SELECT 'còn'::text v")
         assert "đang chạy" in first.run("status")
@@ -101,6 +130,7 @@ def test_business_on_the_customers_own_server(control, worker, tmp_path):
         assert psql(name, "SELECT v FROM cua_khach") == "còn"
         assert docker("exec", container(name, "api"), "cat", "/secrets/instance.key") == key_before
         assert page.get("/api/health").json()["release_version"] == 1
+        assert page.get("/api/sso").json() == {"on": True, "kind": "other", "required": True}  # khóa ứng dụng còn mở được trên máy mới
 
         # Studio điều khiển được máy mới như cũ.
         press(control, slug, "pause")

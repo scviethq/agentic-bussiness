@@ -724,6 +724,7 @@ Các điểm đã chốt ngày 25/12/2026, sơ đồ ở [so-do-du-lieu-studio.h
 - Quyền phát hành tách khỏi quyền soạn.
 - Quyền đặt luật là quyền riêng: không đi kèm vai trò quản lý và không gồm quyền sửa môi trường hay bí mật. Cấp, thu hồi và dùng quyền này đều ghi nhật ký.
 - Trung tâm quản lý chỉ nói chuyện với bản chạy qua API có xác thực: đẩy bản phát hành đã ký, đọc tình trạng. Token Coolify và khóa ký bản phát hành chỉ nằm ở biến môi trường của `control-worker`; api không cầm hai thứ này.
+- **Workspace:** quản trị của doanh nghiệp thêm từng người. Đăng nhập bằng mật khẩu, hoặc tài khoản công ty theo OpenID Connect; không tự tạo tài khoản. Lần đầu khớp bằng email do công ty cấp, từ đó khớp bằng mã người dùng cố định ở bên giữ tài khoản. Quản trị luôn phải qua mã 6 số.
 - Gỡ business phải gõ lại tên, sao lưu trước và giữ volume 30 ngày.
 - Có thể định tuyến dữ liệu nhạy cảm, như lương, sang model riêng theo khai báo của trường.
 
