@@ -1,4 +1,4 @@
-"""Worker Temporal cho hàng đợi provisioning. Chạy từ gốc kho: uv run python -m control.worker"""
+"""Worker Temporal cho hàng đợi provisioning, và vòng hỏi thăm các bản chạy. Chạy từ gốc kho: uv run python -m control.worker"""
 import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +14,7 @@ from control.provisioning.starter import ALL_WORKFLOWS
 from control.provisioning.workflow import DOCKER_STEPS, TASK_QUEUE, docker_queue
 from control.servers import make_driver
 from control.settings import Settings
+from control.watch import Watcher, forever
 
 
 SHORT_SLOTS = 16
@@ -39,6 +40,7 @@ async def serve(client: Client, workflows: list, activities: list, queue: str = 
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # nó ghi cả địa chỉ nhận tin báo, mà địa chỉ đó là bí mật
     settings = Settings()
     settings.require_signing_keys()
     engine = make_engine(settings.database_url)
@@ -46,7 +48,7 @@ async def main() -> None:
     activities = ProvisionActivities(sessions, lambda server: make_driver(server, settings, sessions), settings)
     client = await Client.connect(settings.temporal_address)
     async with serve(client, ALL_WORKFLOWS, activities.all()):
-        await asyncio.Event().wait()
+        await forever(Watcher(sessions, activities, settings.alert_webhook_url, settings.studio_origin), settings.watch_every_seconds)
 
 
 if __name__ == "__main__":

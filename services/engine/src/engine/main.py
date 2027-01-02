@@ -22,7 +22,7 @@ from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
 from .ai import Ai
-from .connections import Connections
+from .connections import Connections, recheck
 from .desk import TASK_QUEUE
 from .reader import Reader
 from .sources import Sources
@@ -91,10 +91,12 @@ async def main() -> None:
         client = await connect(os.environ.get("TEMPORAL_ADDRESS", "localhost:7233"))
         engine = open_database(url)
         box = open_box(os.environ.get("SECRETS_DIR", "/secrets"))
-        sources = Sources(engine, url, Connections(engine, box).adapter)
+        connections = Connections(engine, box)
+        sources = Sources(engine, url, connections.adapter)
         sources.prepare()
         async with asyncio.TaskGroup() as g:
             g.create_task(beat(client, engine, version, task_queue))
+            g.create_task(recheck(connections))
             g.create_task(serve(client, engine, sources, Reader(Ai(engine), box), task_queue=task_queue))
 
 

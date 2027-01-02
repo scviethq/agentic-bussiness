@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     port_range: tuple[int, int] = (20000, 20999)
     bundle_version: str = "0.1.0"
     keep_removed_days: int = 30
+    watch_every_seconds: float = 300  # bao lâu hỏi thăm mọi bản chạy một lần
+    alert_webhook_url: str = ""  # nơi nhận tin khi một doanh nghiệp có vấn đề; trống là chỉ hiện ở trang Vận hành
     ai_url: str = ""  # cổng AI của Studio; trống là Studio này không có trợ lý thiết kế
     assist_max_steps: int = 16  # số lần hỏi model cho một câu
     assist_max_cost_vnd: int = 20_000  # cho một câu
@@ -41,6 +43,13 @@ class Settings(BaseSettings):
     def _secret_key(cls, v: str) -> str:
         if v:
             Box(v)  # khóa sai thì hỏng ngay lúc khởi động, không đợi tới lúc có người đăng nhập
+        return v
+
+    @field_validator("alert_webhook_url")
+    @classmethod
+    def _webhook(cls, v: str) -> str:
+        if v and not v.startswith("https://"):
+            raise ValueError("ALERT_WEBHOOK_URL phải bắt đầu bằng https://")
         return v
 
     @field_validator("signing_public_keys", mode="before")

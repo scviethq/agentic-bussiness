@@ -99,6 +99,14 @@ def test_business_on_the_customers_own_server(control, worker, next_images, tmp_
 
         enter_with_the_company_account(control, slug, str(page.base_url).rstrip("/"), tmp_path)
 
+        # Đổi khóa mã hóa từ Studio: cả hai tiến trình dùng khóa mới, khóa đăng nhập công ty vẫn mở được.
+        secret = lambda: docker("exec", container(name, "worker"), "cat", "/secrets/instance.key")
+        before = secret(), psql(name, "SELECT secret_sealed FROM registry.sso")
+        r = control.http.post(f"/businesses/{slug}/key")
+        assert r.status_code == 200 and r.json()["resealed"] >= 2, r.text  # khóa của công ty, và xác thực hai bước của quản trị
+        assert secret() != before[0] and psql(name, "SELECT secret_sealed FROM registry.sso") != before[1]
+        assert page.get("/api/sso").json()["on"] is True
+
         psql(name, "CREATE TABLE cua_khach AS SELECT 'còn'::text v")
         assert "đang chạy" in first.run("status")
 

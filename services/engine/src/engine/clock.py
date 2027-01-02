@@ -23,6 +23,7 @@ from .releases import NoRelease, Release, at, current
 CATCH_UP = timedelta(hours=1)  # tới trễ hơn thế thì bỏ lần đó, để báo cáo buổi sáng không chạy lúc chiều
 LOOK_BACK = timedelta(days=7)
 SHOWN = 50
+NOBODY = "Chưa có ai giữ vai trò"
 MOVED = "Giờ chạy vừa đổi sang lúc đã qua hơn 1 giờ, nên hôm nay không chạy"
 MISSED = "Server hoặc bộ máy tắt lúc tới giờ, bật lại thì đã trễ quá 1 giờ"
 BROKEN = "Lỗi trong hệ thống nên chưa bắt đầu được, cần người vận hành xem nhật ký"
@@ -121,7 +122,7 @@ class Clock:
         if not _slot(c, plan, unit, moment):
             return None  # hôm nay đã chạy rồi, giờ hẹn được dời
         if who is None:
-            _settle(c, plan, unit, moment, reason=f"Chưa có ai giữ vai trò {people.label(release.program, plan.role_id)}")
+            _settle(c, plan, unit, moment, reason=f"{NOBODY} {people.label(release.program, plan.role_id)}")
         elif now - moment > CATCH_UP:
             _settle(c, plan, unit, moment, reason=too_late)
         else:

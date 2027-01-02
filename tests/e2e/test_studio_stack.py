@@ -206,9 +206,9 @@ from core.catalog import load_catalog
 from core.checks import check
 from deploy_driver.base import compose_for
 print([f for f in check(load_example("minh-phat"), load_catalog()) if f.blocking], compose_for(Path("bundle"), "0.3.0").read_text()[:0],
-      compose_for(Path("bundle"), "0.3.0"), compose_for(Path("bundle"), "0.10.0"))
+      compose_for(Path("bundle"), "0.3.0"), compose_for(Path("bundle"), "0.10.0"), compose_for(Path("bundle"), "0.19.0"))
 """
-    assert docker("run", "--rm", IMAGE, "python", "-c", code) == "[]  bundle/older/0.3.0.yaml bundle/compose.yaml"
+    assert docker("run", "--rm", IMAGE, "python", "-c", code) == "[]  bundle/older/0.3.0.yaml bundle/older/0.18.0.yaml bundle/compose.yaml"
 
 
 def test_backup_can_be_read(stack):

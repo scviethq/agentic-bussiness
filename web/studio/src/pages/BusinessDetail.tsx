@@ -9,6 +9,7 @@ import { Numbers } from "./Numbers";
 import { Site, siteProblem } from "./Site";
 import { StatusBadge } from "./StatusBadge";
 import { InviteAdmin } from "./InviteAdmin";
+import { SecretKey } from "./SecretKey";
 import { Timetable } from "./Timetable";
 import { Trial } from "./Trial";
 
@@ -80,6 +81,7 @@ export function BusinessDetail({ slug, me, onBack = () => {} }: { slug: string; 
               <Files business={b} />
               <Timetable business={b} />
               <InviteAdmin business={b} />
+              <SecretKey business={b} />
             </>
           )}
           <Trial business={b} />

@@ -63,7 +63,7 @@ def _form(words: list[str]) -> str:
     return "w:" + " ".join(map(_plain, words)) if len(words) > 1 else "1:" + unicodedata.normalize("NFC", words[0])
 
 
-def _normal(part: str, value: str) -> str:
+def normal(part: str, value: str) -> str:
     if part == "email":
         return "e:" + value.strip().casefold()
     if part in ("phone", "id_number", "bank_account", "tax_code"):
@@ -127,7 +127,7 @@ class Dictionary:
 
     def remember(self, values: Iterable[tuple[str, str, str]]) -> None:
         """(mã, phần, giá trị). Nguồn đổi tên thì tên mới thành tên hiện, tên cũ vẫn nhận ra được."""
-        rows = {(code, part, self.box.mark(_normal(part, value))): value for code, part, value in values}
+        rows = {(code, part, self.box.mark(normal(part, value))): value for code, part, value in values}
         if not rows:
             return
         with self.engine.begin() as c:
@@ -152,7 +152,7 @@ class Dictionary:
         return {f: sorted({x for x in got if not x.startswith("per_")} or got) for f, got in out.items()}
 
     def _stranger(self, part: str, value: str) -> str:
-        if known := self._known([_normal(part, value)]).get(_normal(part, value)):
+        if known := self._known([normal(part, value)]).get(normal(part, value)):
             return known[0]
         with self.engine.begin() as c:
             code = self._subject(c, "unknown")
@@ -164,7 +164,7 @@ class Dictionary:
         không nhận ra được, nên chữ tự do không cam kết sạch tuyệt đối."""
         spans: list[tuple[int, int, str, str | None]] = []  # (từ, đến, dạng chuẩn hóa, phần nếu là mẫu cố định)
         for part, name in (("email", "email"), ("phone", "số điện thoại"), ("id_number", "số CCCD")):
-            spans += [(m.start(), m.end(), _normal(part, m[0]), part) for m in re.finditer(PII[name], text)]
+            spans += [(m.start(), m.end(), normal(part, m[0]), part) for m in re.finditer(PII[name], text)]
         spans += [(m.start(), m.end(), "d:" + _digits(m[0]), None) for m in re.finditer(r"(?<!\d)\d(?:[ .-]?\d){7,18}(?!\d)", text)]
         words = [(m.start(), m.end()) for m in re.finditer(r"\w+", text)]
         for i in range(len(words)):

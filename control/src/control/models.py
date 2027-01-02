@@ -84,6 +84,21 @@ class Instance(Base):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 
+class Watch(Base):
+    """Lần hỏi thăm gần nhất của một bản chạy. Worker ghi, trang Vận hành đọc."""
+    __tablename__ = "watch"
+    __table_args__ = {"schema": "registry"}
+
+    instance_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("registry.instance.id"), primary_key=True)
+    asked_at: Mapped[datetime]
+    misses: Mapped[int] = mapped_column(default=0)
+    partial: Mapped[bool] = mapped_column(default=False)
+    problems: Mapped[list] = mapped_column(JSONB, default=list)
+    backup_asked_at: Mapped[datetime | None]
+    backup_at: Mapped[datetime | None]
+    told: Mapped[list] = mapped_column(JSONB, default=list)
+
+
 class Draft(Base):
     __tablename__ = "draft"
     __table_args__ = {"schema": "design"}

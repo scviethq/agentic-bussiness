@@ -92,6 +92,8 @@ docker compose exec studio-api python -m control.users invite <email> --name "<t
 
 Từ 0.4.0, mỗi bản chạy cần khoảng 370 MB thay vì 120 MB. Xem RAM còn trống của server trước khi bấm Nâng cấp tất cả.
 
+Lên 0.20.0 nên tải lại `compose.yaml` để nhận được tin báo ra ngoài, xem [theo-doi.md](theo-doi.md#nhận-tin-ra-ngoài). Không tải lại thì trang Vận hành vẫn đủ.
+
 Lên 0.19.0 phải tải lại `compose.yaml`: api cần thêm khóa công khai để đưa cho server của khách. Không tải lại thì không cài được server của khách.
 
 Lên 0.18.0 nên tải lại `compose.yaml` để đổi được model của OpenAI và Gemini; không tải lại thì vẫn chạy với model mặc định.

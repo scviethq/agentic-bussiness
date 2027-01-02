@@ -39,6 +39,8 @@ RIGHTS = {
     ("POST", ONE + "/assist/{turn_id}/accept"): ("member own", None),
     ("POST", ONE + "/assist/{turn_id}/drop"): ("member own", None),
     ("GET", "/api/businesses"): ("user", None),
+    ("GET", "/api/watch"): ("user", None),
+    ("POST", ONE + "/key"): ("member", None),
     ("POST", "/api/businesses"): ("user", BUSINESS | {"slug": "cai-khac"}),
     ("GET", ONE): ("member", None),
     ("GET", ONE + "/design"): ("member", None),

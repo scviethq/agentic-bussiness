@@ -9,8 +9,9 @@ import { DraftPages } from "./pages/draft/DraftPages";
 import { STEPS, type Step } from "./pages/draft/steps";
 import { Login } from "./pages/Login";
 import { SetPassword } from "./pages/SetPassword";
+import { Watch, useProblemCount } from "./pages/Watch";
 
-type Route = { page: "list" | "new" | "accounts" } | { page: "detail"; slug: string } | { page: "draft"; slug: string; step: Step } | { page: "password"; token: string };
+type Route = { page: "list" | "new" | "accounts" | "watch" } | { page: "detail"; slug: string } | { page: "draft"; slug: string; step: Step } | { page: "password"; token: string };
 
 function parse(hash: string): Route {
   const detail = hash.match(/^#\/b\/([a-z0-9-]+)$/);
@@ -22,6 +23,7 @@ function parse(hash: string): Route {
   if (password) return { page: "password", token: password[1] };
   if (hash === "#/new") return { page: "new" };
   if (hash === "#/tai-khoan") return { page: "accounts" };
+  if (hash === "#/van-hanh") return { page: "watch" };
   return { page: "list" };
 }
 
@@ -41,6 +43,8 @@ export function App() {
       window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     };
   }, []);
+
+  const problems = useProblemCount(!!me && !me.next);
 
   const ask = useCallback(() => {
     setError(null);
@@ -95,6 +99,7 @@ export function App() {
       case "new": return <CreateBusiness onCreated={(slug) => go(`#/b/${slug}`)} onCancel={() => go("#/")} />;
       case "detail": return <BusinessDetail key={route.slug} slug={route.slug} me={me} onBack={() => go("#/")} />;
       case "draft": return <DraftPages key={route.slug} slug={route.slug} step={route.step} />;
+      case "watch": return <Watch />;
       case "accounts": return me.is_admin ? <Accounts me={me} /> : list;
       default: return list;
     }
@@ -107,7 +112,8 @@ export function App() {
         <a className="brand" href="#/"><Art scene="robot" />Studio</a>
         {/* Ở trang khai thì chỗ này nhường cho các bước khai, xem DraftPages. */}
         {route.page !== "draft" && <>
-          <a className="go" href="#/" aria-current={here(route.page !== "accounts")}><Art scene="to-chuc" />Doanh nghiệp</a>
+          <a className="go" href="#/" aria-current={here(route.page !== "accounts" && route.page !== "watch")}><Art scene="to-chuc" />Doanh nghiệp</a>
+          <a className="go" href="#/van-hanh" aria-current={here(route.page === "watch")}><Art scene="van-hanh" />Vận hành{problems > 0 && <span className="count" aria-label={`, ${problems} việc cần xử lý`}>{problems}</span>}</a>
           {me.is_admin && <a className="go" href="#/tai-khoan" aria-current={here(route.page === "accounts")}><Art scene="vai-tro" />Tài khoản</a>}
         </>}
         <div className="who"><span className="muted">{me.name || me.email}</span>

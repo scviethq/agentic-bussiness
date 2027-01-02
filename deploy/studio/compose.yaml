@@ -88,6 +88,7 @@ services:
     environment:
       <<: *control-env
       SIGNING_PRIVATE_KEY: ${SIGNING_PRIVATE_KEY:?}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}   # nơi nhận tin khi một doanh nghiệp có vấn đề; trống là chỉ hiện ở trang Vận hành
       SIGNING_PUBLIC_KEYS: ${SIGNING_PUBLIC_KEYS:?}
     env_file: [coolify.env]
     depends_on:
