@@ -34,6 +34,10 @@ class SsoRefused(Exception):
     """Bên kia trả lời, nhưng giấy tờ hay khai báo không dùng được. Chuỗi là câu cho quản trị đọc."""
 
 
+class SsoMisset(SsoRefused):
+    """Chỗ hỏng nằm ở phần khai, nên ai đăng nhập cũng hỏng như nhau."""
+
+
 @dataclass(frozen=True)
 class Provider:
     kind: Kind
@@ -96,11 +100,11 @@ class Oidc:
             return kept[1]
         status, found = self._json("GET", p.issuer.rstrip("/") + "/.well-known/openid-configuration")
         if status != 200:
-            raise SsoRefused(f"Không thấy trang đăng nhập ở địa chỉ này, mã {status}")
+            raise SsoMisset(f"Không thấy trang đăng nhập ở địa chỉ này, mã {status}")
         if str(found.get("issuer")).rstrip("/") != p.issuer.rstrip("/"):  # dấu / ở cuối: người ta hay chép thiếu
-            raise SsoRefused("Địa chỉ này không khớp với tên mà trang đăng nhập tự khai")
+            raise SsoMisset("Địa chỉ này không khớp với tên mà trang đăng nhập tự khai")
         if not all(isinstance(found.get(k), str) for k in ("authorization_endpoint", "token_endpoint", "jwks_uri")):
-            raise SsoRefused("Trang đăng nhập của công ty khai thiếu địa chỉ")
+            raise SsoMisset("Trang đăng nhập của công ty khai thiếu địa chỉ")
         self._known = {p.issuer: (self.clock(), found)}
         return found
 
@@ -132,7 +136,7 @@ class Oidc:
         if status != 200 or not isinstance(found.get("id_token"), str):
             why = str(found.get("error", ""))
             if why in ("invalid_client", "unauthorized_client"):
-                raise SsoRefused("Mã ứng dụng hoặc khóa ứng dụng không đúng, hoặc khóa đã hết hạn")
+                raise SsoMisset("Mã ứng dụng hoặc khóa ứng dụng không đúng, hoặc khóa đã hết hạn")
             raise SsoRefused("Trang đăng nhập của công ty không nhận lần đăng nhập này")
         return self._claimed(p, self._verified(p, about, found["id_token"], memo["nonce"]))
 

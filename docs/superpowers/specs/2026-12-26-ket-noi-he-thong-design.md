@@ -255,7 +255,7 @@ mi_ban1:
 
 Chuyển từ lát 6 lên lát 2a, bản tối thiểu:
 
-- **Kho bí mật:** file mã hóa bằng `age`, giải mã lúc khởi động, chỉ `gateway` và `privacy` đọc được phần của mình. Kho bí mật chuyên dụng để lại lát 6.
+- **Kho bí mật:** file mã hóa bằng `age`, giải mã lúc khởi động, chỉ `gateway` và `privacy` đọc được phần của mình. Kho bí mật chuyên dụng: lát 6 đã xét và chưa dùng, thay bằng đổi khóa cho từng bản chạy, xem [quyết định 6c](../plans/2027-01-02-lat-6-san-sang-cho-khach.md#quyết-định-6c).
 - **Đăng nhập:** tài khoản và mật khẩu trong bản chạy, bắt buộc xác thực hai bước cho người có quyền đặt luật và quản trị. Đăng nhập một lần của doanh nghiệp để lại lát 6.
 
 ## 13. Phép thử hai tuần, làm song song lát 0

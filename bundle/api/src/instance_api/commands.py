@@ -1,4 +1,4 @@
-"""Nhận lệnh đã ký từ trung tâm: chạy thử một đơn, xem và đổi con số, xem lịch chạy.
+"""Nhận lệnh đã ký từ trung tâm: chạy thử một đơn, xem và đổi con số, xem lịch chạy, tự xét mình, đổi khóa.
 
 Lệnh nào ghi dữ liệu thì dùng chữ ký làm mã chống trùng: chép gói tin rồi gửi lại cũng không làm thêm lần nữa.
 """
@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 from release_signing import InvalidReleaseSignature, SignedRelease, verify
 
+from instance_api import watch
 from instance_api.identity import engine_state
 from instance_api.settings import Settings
 from instance_api.uploads import files_state, make_link
@@ -195,6 +196,17 @@ async def _schedule(state, a: NoArgs, request_id: str) -> Any:
     return await asyncio.to_thread(clock.state, state.engine, datetime.now(UTC))
 
 
+async def _watch(state, a: NoArgs, request_id: str) -> dict:
+    return await asyncio.to_thread(watch.look, state, datetime.now(UTC))
+
+
+async def _rotate(state, a: By, request_id: str) -> dict:
+    """Gửi lại gói tin này thì chỉ đổi khóa thêm một lần nữa, không hại gì."""
+    from engine import rekey
+
+    return {"resealed": await asyncio.to_thread(rekey.rotate, state.engine, state.box, a.by)}
+
+
 COMMANDS: dict[str, tuple[type[BaseModel], Callable[..., Awaitable]]] = {
     "trial": (TrialArgs, _trial),
     "config.state": (NoArgs, _config(lambda *_: None)),
@@ -205,4 +217,6 @@ COMMANDS: dict[str, tuple[type[BaseModel], Callable[..., Awaitable]]] = {
     "upload.link": (LinkArgs, _link),
     "admin.invite": (InviteArgs, _invite),
     "schedule.state": (NoArgs, _schedule),
+    "watch.state": (NoArgs, _watch),
+    "key.rotate": (By, _rotate),
 }

@@ -93,6 +93,10 @@ const SCENES = {
   "mau": <>
     <Box x={-3} y={-2.6} z={-0.4} w={5} d={5.6} h={0.7} hue="sky" /><Box x={-2} y={-3} z={1.7} w={5} d={5.6} h={0.7} hue="butter" />
     <OnTop x={-1.3} y={-2.2} z={2.4} w={3.4} d={0.6} fill="#fff" /><OnTop x={-1.3} y={-0.8} z={2.4} w={3.4} d={0.6} fill="#fff" /><OnTop x={-1.3} y={0.6} z={2.4} w={2} d={0.6} fill="#fff" /></>,
+  "van-hanh": <>
+    <Box x={-2.6} y={-2.6} z={-0.5} w={5.2} d={5.2} h={0.7} hue="mint" />
+    <Box x={-1.5} y={-1.5} z={0.2} w={3} d={3} h={6.6} hue="ink" />
+    <Ball x={0.6} y={2.1} z={5.9} r={6.6} hue="rose" /><Ball x={0.6} y={2.1} z={3.9} r={6.6} hue="butter" /><Ball x={0.6} y={2.1} z={1.9} r={6.6} hue="teal" /></>,
   robot: <>
     <Box x={-1.7} y={-1.7} z={-0.9} w={3.4} d={3.4} h={2.1} hue="snow" /><OnLeft x={-0.8} y={1.7} z={-0.3} w={1.5} h={0.8} fill="#fbcf4f" />
     <Box x={-2.6} y={-2.6} z={1.5} w={5.2} d={5.2} h={3.7} hue="teal" />
@@ -106,7 +110,7 @@ export type Scene = keyof typeof SCENES;
 /** Khung nhìn vừa khít từng hình, để hình nào cũng nằm giữa. */
 const VIEW: Record<Scene, string> = {
   "to-chuc": "-7 -27 134 134", "phan-mem": "-3 -26 127 127", "ket-noi": "7 -6 106 106", "du-lieu-ai": "-1 -24 122 122", "vai-tro": "-4 -9 128 128",
-  "quy-tac": "0 2 121 121", "luong": "6 -16 109 109", "man-hinh": "9 -23 109 109", "mau": "3 -5 114 114", robot: "3 -21 114 114",
+  "quy-tac": "0 2 121 121", "luong": "6 -16 109 109", "man-hinh": "9 -23 109 109", "mau": "3 -5 114 114", "van-hanh": "-1 -24 122 122", robot: "3 -21 114 114",
 };
 
 /** Hình trang trí, trình đọc màn hình bỏ qua. */

@@ -7,6 +7,7 @@ from blueprint import READABLE_VERSIONS
 from engine.ai import Ai
 from engine.chat import Chat
 from engine.connections import Connections
+from engine.rekey import settle
 from engine.vault import open_box
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -40,6 +41,7 @@ def create_app(settings: Settings) -> FastAPI:
             app.state.engine = engine
             app.state.settings = settings
             app.state.box = open_box(settings.secrets_dir)
+            settle(engine, app.state.box)
             app.state.connections = Connections(engine, app.state.box)
             app.state.attempts = Attempts()
             app.state.oidc, app.state.sso_problem = Oidc(open_client(), plain_http=private_allowed()), None

@@ -1,7 +1,9 @@
 """Kết nối tới phần mềm nguồn: địa chỉ, tài khoản, khóa đã mã hóa, và lần kiểm tra gần nhất."""
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 import threading
 import time
 from dataclasses import asdict, dataclass
@@ -15,6 +17,8 @@ from login import Box
 from . import trace
 from .releases import NoRelease, current
 
+RECHECK_EVERY = 60.0
+log = logging.getLogger(__name__)
 KEEP_SECONDS = 600  # sau đó hỏi lại Odoo có những trường nào, tài khoản xem được công ty nào
 
 
@@ -131,3 +135,27 @@ class Connections:
             c.execute(sa.text("UPDATE registry.connection SET checked_at = now(), findings = CAST(:f AS jsonb) WHERE system_id = :s"),
                       {"f": json.dumps(found, ensure_ascii=False), "s": system_id})
         return found
+
+
+async def recheck(connections: Connections) -> None:
+    """Thử lại các kết nối mỗi giờ, kết nối đang hỏng thì mỗi 5 phút: khóa bị thu hồi lúc nửa đêm thì sáng ra đã biết."""
+    while True:
+        try:
+            await asyncio.to_thread(recheck_due, connections)
+        except Exception:
+            log.exception("thử lại kết nối bị lỗi, lần sau làm lại")
+        await asyncio.sleep(RECHECK_EVERY)
+
+
+def recheck_due(connections: Connections) -> list[str]:
+    with connections.engine.connect() as c:
+        due = list(c.execute(sa.text("SELECT system_id FROM registry.connection WHERE checked_at < now() - CASE WHEN findings->>'reason' IS NULL "
+                                     "THEN interval '1 hour' ELSE interval '5 minutes' END ORDER BY system_id")).scalars())
+    done = []
+    for system_id in due:
+        try:
+            connections.check(system_id)
+            done.append(system_id)
+        except (KeyError, NoRelease):  # khóa không mở được, hoặc chưa có bản thiết kế: trang Kết nối đã nói
+            pass
+    return done

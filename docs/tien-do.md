@@ -6,8 +6,7 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 
 | | Phiên bản | Từ |
 |---|---|---|
-| Studio | 0.18.0 | 2/1/2027 |
-| "Minh Phát tập", `dnx` | 0.13.0 | 31/12/2026 |
+| Studio, "Minh Phát tập", `dnx` | 0.19.0 | 2/1/2027 |
 
 ## Các lát
 
@@ -20,7 +19,8 @@ File này ghi việc đang làm, quyết định tự đưa ra và những thứ
 | 4. Quy tắc, luồng, trợ lý thiết kế | Xong, đang chạy trên server, trợ lý trả lời bằng AI giả. Còn thiếu: chạy với AI thật (chờ khóa). [Kế hoạch](superpowers/plans/2026-12-31-lat-4-quy-tac-luong-tro-ly.md) |
 | 5. Mẫu ngành, mô hình thứ hai | Xong, đang chạy trên server. Hai mẫu rút từ bản ví dụ; còn thiếu: đối chiếu với hai khách thật. [Kế hoạch](superpowers/plans/2026-12-31-lat-5-mau-nganh.md) |
 | Giao diện Studio, thêm OpenAI và Gemini cho trợ lý | Xong, đang chạy trên server từ 2/1/2027 (0.18.0). Chưa gọi AI thật của bên nào |
-| 6, 7 | Chưa bắt đầu. Tiếp theo là lát 6 |
+| 6. Sẵn sàng cho khách | 6a (server của khách) và 6b (đăng nhập bằng tài khoản công ty) đang chạy trên server. 6c (theo dõi vận hành, đổi khóa) đang làm. [Kế hoạch](superpowers/plans/2027-01-02-lat-6-san-sang-cho-khach.md) |
+| 7. Tự xếp lịch sản xuất | Chưa bắt đầu, cần dữ liệu máy thật |
 
 ## Cần chủ dự án cung cấp
 
@@ -33,6 +33,8 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 | Khóa API của nhà cung cấp AI, và mức tiền tối đa mỗi tháng | Chat, agent và trợ lý thiết kế | Phần AI của 2b và lát 4 chạy bằng model giả cho tới khi có |
 | Một nơi ở Việt Nam, ngoài tino2, để chép bản sao lưu | Server hỏng thì vẫn còn dữ liệu | Không được đưa dữ liệu khách thật lên khi chưa có |
 | Ý kiến luật sư về dữ liệu cá nhân đã mã hóa thay thế | Gửi cho AI ở nước ngoài | Bật AI trên dữ liệu khách thật |
+| Một Google Workspace hoặc Microsoft 365 thử, có quyền quản trị | Đăng nhập bằng tài khoản công ty với Google, Microsoft thật | Chưa chặn gì: đã thử với hệ thống đăng nhập giả. Nên thử thật trước khi hứa với khách |
+| Một server Linux ngoài tino2, từ 4 GB RAM | Cài thử bản "server của khách" trên máy thật | Chưa chặn gì: đã thử trên máy phát triển |
 
 ## Chờ chủ dự án quyết định
 
@@ -40,6 +42,12 @@ Việc vẫn chạy tiếp khi chưa có, chỉ phần liên quan phải dừng 
 
 ## Nhật ký
 
+- **2/1/2027, 0.19.0 lên server, cả Studio và hai doanh nghiệp:** doanh nghiệp chạy được trên server của chính khách ([hướng dẫn](van-hanh/server-cua-khach.md)), và nhân viên đăng nhập được bằng tài khoản công ty Google, Microsoft hay hệ thống OpenID Connect khác ([hướng dẫn](van-hanh/dang-nhap-cong-ty.md)).
+  - Server của khách không phải mở cổng vào. Trạm trên đó tự hỏi Studio có việc gì, chỉ làm việc có chữ ký của worker, và kiểm gói trước khi chạy vì nó cầm quyền Docker.
+  - Mỗi ngày trạm ghi một bản sao lưu đầy đủ đã mã hóa. Chỉ khách giữ khóa mở. Khôi phục không cần Studio.
+  - Test đi trọn trên Docker: cài, phát hành, đăng nhập công ty bằng trình duyệt thật, nâng cấp hỏng thì lùi, máy "cháy" rồi dựng lại trên máy khác.
+  - Giới hạn: chưa thử Google, Microsoft thật; chưa cài trên server thật của khách; trạm không tự nâng chính nó; mỗi server của khách một doanh nghiệp; chỉ chạy trên máy amd64.
+  - Lúc thử, tôi chạy mọi test Docker cùng lúc làm hết RAM của Docker trên máy phát triển. Vài container khác trên máy (nhóm `hub-`, `odoo20`) tự khởi động lại, sau đó chạy bình thường. Từ nay chạy từng file một.
 - **2/1/2027, 0.18.0 lên server, chỉ Studio:** giao diện mới và trợ lý thiết kế dùng được Anthropic, OpenAI hoặc Google Gemini. [Hướng dẫn](van-hanh/studio.md). Hai doanh nghiệp vẫn ở 0.13.0.
   - Giao diện: khối 3D vẽ bằng SVG, nền sáng, màu chính xanh ngọc, mỗi bước khai và mỗi loại bước trong luồng một màu. Chỉ có nền sáng. Workspace chưa đổi.
   - Mỗi bên AI một key riêng, chọn một bên để dùng. Xóa key của bên đang dùng thì trợ lý dừng, không tự chuyển sang bên khác, vì đổi bên là đổi nơi nhận dữ liệu.

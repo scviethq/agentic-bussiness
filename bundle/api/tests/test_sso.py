@@ -267,6 +267,30 @@ def test_only_admins_set_it_up(ready, browser, idp):
     assert browser().get("/api/sso/setup").status_code == 401
 
 
+@pytest.fixture
+def watched(ready, keypair, settings):
+    def go():
+        payload = {"command": "watch.state", "instance_id": settings.instance_id, "issued_at": datetime.now(UTC).isoformat(), "args": {}}
+        return "sso_broken" in [p["code"] for p in ready.post("/internal/command", json=sign(payload, keypair[0]).model_dump()).json()["problems"]]
+
+    return go
+
+
+def test_studio_is_told_when_nobody_can_enter(ready, browser, idp, watched, signer, monkeypatch):
+    ready.post("/internal/release", json=signer())
+    idp.email = "khach@example.vn"
+    enter(browser(), idp)
+    assert not watched()  # một người không được vào là chuyện của riêng người đó
+    idp.down, ready.app.state.oidc._known = True, {}
+    browser().get("/api/sso/start")
+    assert watched()
+    idp.down, idp.email = False, "lan@example.vn"
+    enter(browser(), idp)
+    assert not watched()
+    ready.app.state.box = Box(Box.new_key())
+    assert watched()
+
+
 def test_restored_on_another_server(ready, browser):
     ready.app.state.box = Box(Box.new_key())
     assert browser().get("/api/sso").json()["on"] is False

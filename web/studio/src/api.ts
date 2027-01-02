@@ -255,6 +255,11 @@ export type Turn = {
   proposal: Proposal | null; decided: "accepted" | "dropped" | null;
 };
 
+/** Một doanh nghiệp ở trang Vận hành. `late`: đáng lẽ đã được hỏi thăm rồi mà chưa. */
+export type WatchOut = {
+  slug: string; name: string; status: string; operation: string | null; bundle_version: string; asked_at: string | null; partial: boolean; late: boolean;
+  problems: { code: string; text: string; todo: string; since: string | null }[];
+};
 export type Me = { email: string; name: string; is_admin: boolean };
 /** `next`: còn phải làm gì trước khi vào, null là vào được rồi. */
 export type SignedIn = Me & { next: "code" | "setup" | null };
@@ -329,6 +334,8 @@ export const api = {
   upgradeTemplate: (slug: string, body: { revision: number; version: number; choices: { section: string; key: string; choice: Choice }[] }) =>
     request<Comparison>("POST", at(slug, "template/upgrade"), body),
   listBusinesses: () => request<BusinessOut[]>("GET", "/api/businesses"),
+  watch: () => request<WatchOut[]>("GET", "/api/watch"),
+  rotateKey: (slug: string) => request<{ resealed: number }>("POST", at(slug, "key")),
   getBusiness: (slug: string) => request<BusinessOut>("GET", at(slug)),
   createBusiness: (body: BusinessIn) => request<BusinessOut>("POST", "/api/businesses", body),
   /** Không ghi số bản thì phát hành bản nháp; có số thì dùng lại bản đó. */

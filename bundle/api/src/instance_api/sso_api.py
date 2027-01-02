@@ -19,7 +19,7 @@ from engine.trace import audit
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from login import Box, Busy
-from login.oidc import TENANT, Claimed, Provider, SsoDown, SsoRefused
+from login.oidc import TENANT, Claimed, Provider, SsoDown, SsoMisset, SsoRefused
 from pydantic import BaseModel, Field, SecretStr, model_validator
 
 from instance_api import accounts
@@ -59,7 +59,7 @@ def _call(request: Request, work):
     try:
         return work(state.oidc)
     except (SsoDown, SsoRefused, SourceRefused) as e:
-        state.sso_problem = (datetime.now(UTC), str(e))
+        state.sso_problem = (datetime.now(UTC), str(e), not isinstance(e, SsoRefused) or isinstance(e, SsoMisset))  # cuối: hỏng với mọi người
         raise
     finally:
         _ROOM.release()
@@ -228,7 +228,7 @@ def _setup(c: sa.Connection, request: Request) -> SetupOut:
     saved, here = load(c, request.app.state.box), _here(request)
     if saved is None:
         return SetupOut(back=here + BACK)
-    at, why = request.app.state.sso_problem or (None, None)
+    at, why, _ = request.app.state.sso_problem or (None, None, None)
     return SetupOut(**{k: saved.row[k] for k in ("kind", "place", "client_id", "set_at", "required")}, secret_lost=saved.provider is None, back=here + BACK,
                     linked=c.execute(sa.text("SELECT count(*) FROM registry.sso_link")).scalar_one(), moved=saved.row["origin"] != here, problem=why, problem_at=at)
 
